@@ -2,9 +2,13 @@
 
 香港街区漫游游戏，基于 Godot 4.7.2。可在维港两岸步行、驾驶、坐电车和港铁，也可以进入写字楼、酒店和机场。
 
-这个仓库包含 0.5.5 的游戏脚本、场景入口、着色器和一个可运行的港岛电车规划器。完整三维城市依赖另行管理的模型、音频、地图分块、烘焙数据和品牌画面。只克隆本仓库能运行电车规划器，无法导出完整游戏。没有捆绑 Windows 安装包或个人存档。
+**[下载 Windows x64 游戏本体 · v0.5.5 · 1.95 GiB](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.5.5/Harbourlight-0.5.5-Windows-x64-Public.7z)**　[发布说明与文件校验](https://github.com/LysanderPhong/Harbourlight/releases/tag/v0.5.5)
 
-## 先试一段换乘
+完整解压下载的 `.7z` 文件，保留同一目录中的 `Harbourlight.exe` 和 `Harbourlight.pck`。双击 `Harbourlight.exe`，按回车开始，F1 查看操作。单人离线试玩无需安装 Godot 或 Python。
+
+## 开发者预览 · 港岛电车换乘
+
+这个仓库包含 0.5.5 的游戏脚本、场景入口、着色器和一个可运行的港岛电车规划器。完整三维城市依赖另行管理的模型、音频、地图分块和烘焙数据。只克隆本仓库能运行电车规划器，无法导出完整游戏。
 
 安装 Godot 4.7.2 和 Python 3.10 或更新版本。以下命令在仓库根目录执行，Godot 不在 PATH 时用 `--godot` 指向可执行文件。无需安装第三方 Python 包。
 
