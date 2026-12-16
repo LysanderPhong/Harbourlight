@@ -1,0 +1,13 @@
+config_version=5
+
+[application]
+config/name="Harbourlight Tram"
+run/main_scene="res://planner.tscn"
+[display]
+window/size/viewport_width=1580
+window/size/viewport_height=936
+window/size/window_width_override=1185
+window/size/window_height_override=702
+window/stretch/mode="canvas_items"
+[rendering]
+renderer/rendering_method="gl_compatibility"

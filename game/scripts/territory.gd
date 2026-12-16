@@ -1,0 +1,293 @@
+extends RefCounted
+# Sector coordinates follow the same metre grid as the original harbour survey.
+const ORIGIN_X=-37440.
+const ORIGIN_Z=-31680.
+const NX=63
+const NZ=44
+const X_COUNT=6049
+const Z_COUNT=4177
+const ROW_BYTES=3025
+const PITCH=1152.
+const PATH="res://world/territory/"
+var levels:PackedByteArray
+var land:PackedByteArray
+var index={}
+var active={}
+var queue=[]
+var centre=Vector2i(9999,9999)
+var grain=2
+var enabled=false
+var installed=0
+var requests=0
+var bridge_map={}
+var walk_faces:PackedByteArray
+var walk_bins={}
+# Vertical surface queries use the triangles that actually appear in the road
+# mesh. Only the occupied cell is decoded and there is no ray from sky level.
+func index_walks():
+ walk_faces=inflate("walk_faces")
+ var pos=0
+ while pos+8<=walk_faces.size():
+  var key=Vector2i(walk_faces.decode_s16(pos),walk_faces.decode_s16(pos+2))
+  var n=walk_faces.decode_u32(pos+4)
+  pos+=8
+  walk_bins[key]=Vector2i(pos,pos+n)
+  pos+=n
+
+func local_walk(x:float,z:float,ground:float,ref:float)->float:
+ var key=Vector2i(floori(x/12.),floori(z/12.))
+ if not walk_bins.has(key):return upper(x,z,ground,ref)
+ var span=walk_bins[key]
+ var best=ground
+ for ix in range(span.x,span.y,36):
+  var a=Vector2(walk_faces.decode_float(ix),walk_faces.decode_float(ix+8))
+  var b=Vector2(walk_faces.decode_float(ix+12),walk_faces.decode_float(ix+20))-a
+  var c=Vector2(walk_faces.decode_float(ix+24),walk_faces.decode_float(ix+32))-a
+  var delta=Vector2(x,z)-a
+  var area=b.cross(c)
+  if absf(area)<.001:continue
+  var u=delta.cross(c)/area
+  var v=b.cross(delta)/area
+  if u<-.001 or v<-.001 or u+v>1.001:continue
+  var h=walk_faces.decode_float(ix+4)*(1.-u-v)+walk_faces.decode_float(ix+16)*u+walk_faces.decode_float(ix+28)*v
+  if h<=maxf(ground,ref)+.248:best=maxf(best,h)
+ return best
+
+var elevations:PackedByteArray
+var forest_table={}
+var forest_data:PackedByteArray
+var stream_time=0
+var started=false
+var last_rebuild=0
+var cache={}
+var order=[]
+var ranges={"t":1783.,"r":10836.,"b":4016.,"d":1642.,"f":2867.,"c":1280.,"u":1924.,"p":904.,"v":975.,"j":885.}
+func inflate(file:String)->PackedByteArray:
+ var path="res://world/"+file+".hkd"
+ if not FileAccess.file_exists(path):return PackedByteArray()
+ var raw=FileAccess.get_file_as_bytes(path)
+ if raw.size()<4:return PackedByteArray()
+ return raw.slice(4).decompress(raw.decode_u32(0),FileAccess.COMPRESSION_DEFLATE)
+var near_grid=Vector2i(-500,-500)
+var lighting_tiles={}
+var field_layers={}
+var shadegrid:FileAccess
+var atlas:Texture2DArray
+func occlusion_at(city,center:Vector2i):
+ if shadegrid==null or center==near_grid:return
+ var at=Vector2i(0,0)
+ if atlas==null:
+  atlas=Texture2DArray.new()
+  var layers:Array[Image]=[]
+  var neutral=Image.create(384,384,false,Image.FORMAT_RGBA8)
+  neutral.fill(Color(0.,0.,1.,0.))
+  for i in 81:layers.append(neutral)
+  if atlas.create_from_images(layers)!=OK:
+   shadegrid=null
+   return
+ for y in range(-4,5):
+  for x in range(-4,5):
+   at=center+Vector2i(x,y)
+   var layer=posmod(at.x,9)+9*posmod(at.y,9)
+   var k=at.x+at.y*NX
+   if field_layers.get(layer,-2)==k:continue
+   if not lighting_tiles.has(k) or at.x<0 or at.x>=NX or at.y<0 or at.y>=NZ:
+    if field_layers.has(layer):
+     var neutral=Image.create(384,384,false,Image.FORMAT_RGBA8)
+     neutral.fill(Color(0.,0.,1.,0.))
+     atlas.update_layer(neutral,layer)
+     field_layers.erase(layer)
+    continue
+   var item=lighting_tiles[k]
+   shadegrid.seek(item.x)
+   var data=shadegrid.get_buffer(item.y).decompress(589824,FileAccess.COMPRESSION_DEFLATE)
+   if data.size()!=589824:continue
+   atlas.update_layer(Image.create_from_data(384,384,false,Image.FORMAT_RGBA8,data),layer)
+   field_layers[layer]=k
+ for name in ["facade","terrain","road","roof","crown","walk","track","runway"]:
+  var m=city.library.mats[name]
+  if near_grid.x== -500:m.set_shader_parameter("districts_light",atlas)
+  m.set_shader_parameter("districts_centre",Vector2(center))
+ near_grid=center
+func setup():
+ if RenderingServer.get_rendering_device()!=null and FileAccess.file_exists("res://world/shadegrid.hkd"):
+  shadegrid=FileAccess.open("res://world/shadegrid.hkd",FileAccess.READ)
+  while shadegrid.get_position()+8<=shadegrid.get_length():
+   var k=shadegrid.get_32()
+   var size=shadegrid.get_32()
+   lighting_tiles[k]=Vector2i(shadegrid.get_position(),size)
+   shadegrid.seek(shadegrid.get_position()+size)
+ levels=inflate("altitudes")
+ land=inflate("coast")
+ enabled=levels.size()==X_COUNT*Z_COUNT*2 and land.size()==ROW_BYTES*((Z_COUNT-1)*4+1)
+ if not enabled:
+  push_error("Region surface data is incomplete")
+  return
+ index_walks()
+ for file in DirAccess.get_files_at(PATH):
+  if not file.ends_with(".hkm"):continue
+  var tag=file.get_basename()
+  var k=int(tag.substr(1))
+  if not index.has(k):index[k]={}
+  index[k][tag.left(1)]=tag
+ if FileAccess.file_exists("res://world/transoms.hkd"):
+  elevations=inflate("transoms")
+  var pos=0
+  while pos+6<=elevations.size():
+   var key=Vector2i(elevations.decode_s16(pos),elevations.decode_s16(pos+2))
+   var n=elevations.decode_u16(pos+4)
+   bridge_map[key]=Vector2i(pos+6,n)
+   pos+=6+n*32
+ if FileAccess.file_exists("res://world/ranges.hkd"):
+  forest_data=inflate("ranges")
+  var pos=0
+  while pos+8<=forest_data.size():
+   var k=forest_data.decode_u32(pos)
+   var sz=forest_data.decode_u32(pos+4)
+   forest_table[k]=Vector2i(pos+8,sz)
+   pos+=8+64*sz
+   if not index.has(k):index[k]={}
+   index[k].f="f"+str(k)
+ print("Hong Kong | ",index.size()," sectors   ",bridge_map.size()," viaduct cells   ",forest_table.size()," woods")
+func raw(x:float,z:float)->float:
+ var fx=(x-ORIGIN_X)/12.
+ var fz=(z-ORIGIN_Z)/12.
+ if fx<.0 or fz<.0 or fx>=X_COUNT-1 or fz>=Z_COUNT-1 or not enabled:return .0
+ var xx=int(fx)
+ var zz=int(fz)
+ var t=(xx+zz*X_COUNT)*2
+ var u=fx-xx
+ var v=fz-zz
+ if u+v<=1.:
+  return .02*(float(levels.decode_u16(t))*(1.-u-v)+float(levels.decode_u16(t+2))*u+float(levels.decode_u16(t+X_COUNT*2))*v)
+ return .02*(float(levels.decode_u16(t+X_COUNT*2+2))*(u+v-1.)+float(levels.decode_u16(t+X_COUNT*2))*(1.-u)+float(levels.decode_u16(t+2))*(1.-v))
+func land_at(x:float,z:float)->bool:
+ if not enabled:return false
+ var i=roundi((x-ORIGIN_X)/3.)
+ var j=roundi((z-ORIGIN_Z)/3.)
+ if i<0 or i>(X_COUNT-1)*4 or j<0 or j>(Z_COUNT-1)*4:return false
+ return (land[(i>>3)+j*ROW_BYTES] & (1<<(i&7)))!=0
+func upper(x:float,z:float,baseline=-5000.,ref=-5000.)->float:
+ var pin=Vector2i(floori(x/60.),floori(z/60.))
+ if not bridge_map.has(pin):return baseline
+ var p=bridge_map[pin]
+ var best=baseline
+ var pt=Vector2(x,z)
+ var delta=absf(ref-best)
+ for j in p.y:
+  var ix=p.x+32*j
+  var a=Vector2(elevations.decode_float(ix),elevations.decode_float(ix+4))
+  var d=Vector2(elevations.decode_float(ix+8),elevations.decode_float(ix+12))
+  var frac=clampf((pt-a).dot(d)*elevations.decode_float(ix+16),0.,1.)
+  if (pt-a-d*frac).length_squared()>elevations.decode_float(ix+20):continue
+  var deck=elevations.decode_float(ix+24)+elevations.decode_float(ix+28)*frac
+  if ref< -4000.:
+   best=maxf(best,deck)
+  elif deck<=ref+.248 and absf(ref-deck)<delta:
+   best=deck
+   delta=absf(ref-deck)
+ return best
+func tree_patch(city,k:int):
+ var v=forest_table[k]
+ var mm=MultiMesh.new()
+ mm.transform_format=MultiMesh.TRANSFORM_3D
+ mm.use_custom_data=true
+ mm.mesh=city.library.model("treetop")
+ mm.instance_count=v.y
+ mm.buffer=forest_data.slice(v.x,v.x+64*v.y).to_float32_array()
+ var node=MultiMeshInstance3D.new()
+ node.multimesh=mm
+ node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ node.layers=2
+ city.surface_root.add_child(node)
+ return node
+func put(city,key:String,k:int):
+ var kind=key.left(1)
+ if active.has(key):return
+ var node
+ if kind=="f":
+  node=tree_patch(city,k)
+ else:
+  var layer=1 if kind in ["t","r","d"] else 2
+  var shade=kind in ["p","b","c","u","v","j"]
+  if cache.has(key):
+   node=cache[key]
+   cache.erase(key)
+   order.erase(key)
+   node.visible=true
+  else:
+   node=city.static_mesh(PATH+key+".hkm",city.surface_root,layer,shade)
+ node.name="HK_"+key
+ node.visibility_range_end=ranges[kind]+871.+(2535. if kind in ["f","b","c"] else .0)
+ active[key]=node
+ installed+=1
+ if kind=="t" or kind=="r":
+  var alt=("r" if kind=="t" else "t")+str(k)
+  if active.has(alt):drop(alt)
+func drop(key):
+ var obj=active[key]
+ active.erase(key)
+ if key.left(1) in ["t","r","b","d"]:
+  obj.visible=false
+  cache[key]=obj
+  order.append(key)
+  if order.size()>64:
+   var first=order.pop_front()
+   cache[first].queue_free()
+   cache.erase(first)
+ else:obj.queue_free()
+var expansion=1.
+func refresh(city,p0:Vector3,force:bool):
+ if not enabled:return
+ var p=Vector2(p0.x,p0.z)
+ var new_cell=Vector2i((p/256.).floor())
+ var full=grain!=city.world_lod
+ if new_cell!=centre or force or full:
+  requests+=1
+  centre=new_cell
+  grain=city.world_lod
+  var factor=[.62,.814,1.][grain]
+  # An uninterrupted sightline at Chek Lap Kok exposes entire ridges across
+  # the water. Extend those parts of the skyline on the highest profile.
+  var gulf=expansion*(1.-smoothstep(2617.,4986.,p.distance_to(Vector2(-25041.,-2408.)))) if grain==2 else .0
+  var center=Vector2i(((p-Vector2(ORIGIN_X,ORIGIN_Z))/PITCH).floor())
+  occlusion_at(city,center)
+  var count=ceili((ranges.r*factor+975.)/PITCH)
+  var wanted={}
+  queue.clear()
+  for j in range(maxi(0,center.y-count),mini(NZ,center.y+count+1)):
+   for i in range(maxi(0,center.x-count),mini(NX,center.x+count+1)):
+    var k=i+j*NX
+    if not index.has(k):continue
+    var d=p.distance_to(Vector2(ORIGIN_X+(i+.5)*PITCH,ORIGIN_Z+(j+.5)*PITCH))
+    var near_distance=985.+factor*823.+1435.*gulf
+    var close=d<near_distance or (d<near_distance+315. and active.has("t"+str(k)))
+    for kind in index[k]:
+     var key=index[k][kind]
+     if kind=="t" and not close or kind=="r" and close:continue
+     var keep=ranges[kind]*factor+395.+(460. if active.has(key) else .0)
+     if gulf>.0:
+      if kind=="f":keep+=2420.*gulf
+      elif kind=="b":keep+=1707.*gulf
+      elif kind=="c":keep+=625.*gulf
+     if d>keep and kind!="t":continue
+     wanted[key]=true
+     if not active.has(key):
+      queue.append([d+(.0 if kind=="t" else 4. if kind=="b" else 8.),key,k])
+  for key in active.keys():
+   if not wanted.has(key):
+    if key.left(1) in ["t","r"]:
+     var paired=("r" if key.left(1)=="t" else "t")+key.substr(1)
+     if wanted.has(paired):continue
+    drop(key)
+  queue.sort_custom(func(a,b0):return a[0]>b0[0])
+  last_rebuild=Time.get_ticks_msec()
+ var started_us=Time.get_ticks_usec()
+ var room_time=2010 if grain>=1 else 1530
+ while not queue.is_empty():
+  var next=queue.back()
+  if (not force or next[0]>4220.) and Time.get_ticks_usec()-started_us>room_time:break
+  queue.pop_back()
+  put(city,next[1],next[2])
+ stream_time=Time.get_ticks_usec()-started_us
+ started=true
