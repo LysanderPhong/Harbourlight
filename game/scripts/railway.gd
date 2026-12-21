@@ -130,7 +130,7 @@ func station_start(e,id:int,pair=false):
  exchange.start(e,self)
  update_station(.0)
 
-func update_station(dt:float):
+func update_station(dt:float,pose_riders=true):
  var prior=time
  time=fposmod(time+dt,CYCLE)
  var rolling=clampf((4.2-time)/4.2,.0,1.)
@@ -149,13 +149,14 @@ func update_station(dt:float):
   coach_doors[i].position.x=sign_dir*opened*.786
  centre.tick(time,opened)
  var led=0 if time<4.26 or time>27. else 1 if time<19.126 else 2
- if is_instance_valid(partner):partner.update_station(dt)
+ if is_instance_valid(partner):partner.update_station(dt,pose_riders)
  if (last_stage<0 or time<prior) and time<4.35:sound.cue("rollin",-1.)
  if prior<4.25 and time>=4.25:sound.cue("screenopen",-.64)
  if prior<16.5 and time>=16.5:sound.cue("screenclose",.0)
  if prior<19.8 and time>=19.8:sound.cue("takeoff",-2.)
  last_stage=led
- exchange.tick(time,cab,opened,dt)
+ exchange.tick(time,cab,opened,dt,pose_riders)
+ if not pose_riders:return
  for p in crowd:
   p.animate(dt,0.,false,false,0.)
 

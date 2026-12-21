@@ -430,6 +430,8 @@ func stationary_passengers(dt:float):
  # Interleave distant poses while keeping people beside the camera at
  # full update rate. Accumulate the interval so every watch keeps time.
  var q=local()
+ var airport=trace_layout=="metro_air"
+ var planes=g.cam.get_frustum() if airport else []
  anim_tick+=1
  if anim_saved.size()!=e.occupants.size():anim_saved.resize(e.occupants.size())
  for i in e.occupants.size():
@@ -439,6 +441,11 @@ func stationary_passengers(dt:float):
   var mask=0 if r<144. else (1 if r<760. else (3 if r<3099. else 7))
   anim_saved[i]+=dt
   if (anim_tick+i)&mask:continue
+  # Keep a generous margin behind the camera for shadows and turns.
+  # Only spread poses outside the view. Keep their full elapsed time.
+  if airport and r>400. and ((anim_tick+i)&15) and planes.size()==6:
+   var at=n.global_position
+   if planes[2].distance_to(at)>18. or planes[4].distance_to(at)>18.:continue
   n.animate(minf(anim_saved[i],.272),.0,false,false,.0)
   anim_saved[i]=.0
 

@@ -58,7 +58,7 @@ func path(lines:Array,t:float)->Vector2:
   return start[1]*(1.-3.*s+2.*u)+end[1]*(3.*s-2.*u)+d*(start[2]*(u-2.*s+f)+end[2]*(u-s))
  return lines[-1][1]
 
-func tick(clock:float,cab,amount:float,dt:float):
+func tick(clock:float,cab,amount:float,dt:float,pose_riders=true):
  if clock<last:swap=not swap
  var visible_center=cab.position.x
  var player=frame.affine_inverse()*(game.player.position-origin)
@@ -123,7 +123,7 @@ func tick(clock:float,cab,amount:float,dt:float):
   p.position=at
   p.rotation.y=yaw if first else rotate_toward(p.rotation.y,yaw,dt*(4.36 if v>.09 else 2.674))
   if first or comeback or dt>.112:p.reset_physics_interpolation()
-  if on_view:
+  if on_view and pose_riders:
    p.contact.position.y=(.008-.015)/p.scale.y
    p.move_torso(p.basis.inverse()*Vector3(delta.x,.0,delta.y),dt,.0)
    p.animate(dt,minf(v,1.84),false,false,.0)

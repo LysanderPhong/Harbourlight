@@ -12,3 +12,5 @@ fin_QF  https://raw.githubusercontent.com/abbyfour/airline-tails/main/src/qantas
 JA  https://commons.wikimedia.org/wiki/File:Japan_Airlines_Wordmark_(2011).svg
 one  https://commons.wikimedia.org/wiki/File:Oneworld_logo_(flat).svg
 Qantas  https://commons.wikimedia.org/wiki/File:Qantas_wordmark_2016.svg
+CZ  https://commons.wikimedia.org/wiki/File:China_Southern_Airlines_wordmark_logo.svg
+    China Southern Air Holdings. Unmodified SVG in art/livery_titles/CZ_wordmark.svg.hkd. PD-textlogo per Wikimedia Commons. Trademarks belong to their owners.

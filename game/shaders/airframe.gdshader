@@ -41,6 +41,25 @@ varying flat int model;
 float sat(float f){return clamp(f,.0,1.);}
 float edge(float r,float a){return 1.-smoothstep(-a,a,r);}
 float band(float d,float c,float w){return edge(abs(d)-c,w);}
+// China flag construction grid, with the small stars pointing at the large one.
+float star5(vec2 p,vec2 tip,float radius){
+ float a=atan(p.x*tip.y-p.y*tip.x,dot(p,tip)+.000001);
+ a=abs(mod(a+.62831853,1.25663706)-.62831853);
+ return length(p)*cos(1.25663706-a)-radius*.309017;
+}
+vec3 ca_flag(vec3 base,vec2 delta,float aa){
+ if(abs(delta.x)>.71||abs(delta.y)>.53)return base;
+ float unit=.0375;
+ vec2 p=delta/unit+vec2(15.,10.);
+ vec2 large=vec2(5.,5.);
+ float dist=star5(p-large,vec2(.0,-1.),3.);
+ for(int i=0;i<4;i++){
+  vec2 c=i==0?vec2(10.,2.):i==1?vec2(12.,4.):i==2?vec2(12.,7.):vec2(10.,9.);
+  dist=min(dist,star5(p-c,large-c,1.));
+ }
+ vec3 ink=mix(vec3(.821,.006,.012),vec3(1.,.81,.004),edge(dist*unit,aa));
+ return mix(base,ink,edge(max(abs(delta.x)-15.*unit,abs(delta.y)-10.*unit),aa));
+}
 float rectangle(vec2 p,vec2 r,float k){
  vec2 d=abs(p)-r+k;
  return min(.0,max(d.x,d.y))+length(max(d,vec2(.0)))-k;
@@ -247,11 +266,15 @@ vec3 fleet_color(vec3 rgb,int op,int part,int variant_id,float full,float y,floa
     rgb=mix(rgb,paint,smoothstep(-1.08,-1.02,h)*no_cockpit);
    }
    if(scheme==37){
-    // CZ China Southern: white upper, light grey belly, double navy + sky-blue cheatline below windows.
-    rgb=mix(rgb,vec3(.68,.71,.74),1.-smoothstep(-aa,aa,h+1.35));
-    float cl37=h+.64;
-    rgb=mix(rgb,stripe,band(cl37,.14,aa)*step(t,.76)*no_cockpit);
-    rgb=mix(rgb,paint,band(cl37+.22,.065,aa)*step(t,.76)*no_cockpit);
+    // Follow the A330 sill datum, then lift the bands around the tail cone.
+    float sill=variant_id==2?.0054*z-.047:0.;
+    float upturn=.72*smoothstep(.75,.96,t);
+    float cl=h-sill+.29-upturn;
+    float mask=no_cockpit*(1.-smoothstep(.87,.88,t));
+    rgb=mix(rgb,vec3(.73,.76,.78),edge(cl+.51,aa));
+    rgb=mix(rgb,paint,band(cl,.487,aa)*mask);
+    rgb=mix(rgb,vec3(.004,.014,.058),band(cl,.303,aa)*mask);
+    rgb=mix(rgb,white,band(cl+.347,.031,aa)*mask);
    }
    if(scheme==38){
     // LH Lufthansa 2018: clean white fuselage, crisp diagonal deep-navy rear sweep.
@@ -358,6 +381,29 @@ vec3 fleet_color(vec3 rgb,int op,int part,int variant_id,float full,float y,floa
    float arc_c=title_meta.a>.02?(1.+title_meta.b*1.6):2.045;
    float h_title=title_meta.a>.02?(1.4+title_meta.a*3.4):2.41;
    vec2 q=vec2(.5+sign(pos.x)*(z_start+span*.5-z)/span,.5-(arc0-arc_c)/h_title);
+   if(op==16){
+    // CZ: keep each word clear of door 2. Read the Chinese name from
+    // the nose on both sides, flipping the glyph order, never the glyphs.
+    float sill=variant_id==2?.0054*z-.047:0.;
+    float arc=rad0*atan(h-sill,max(abs(pos.x),.006));
+    float door2=variant_id==0?18.849:variant_id==1?17.09:variant_id==2?17.71:18.314;
+    vec2 uv_cz;
+    if(z<door2){
+     // Re-space the six glyphs individually using the source SVG viewBox.
+     float cell=(z-(door2-10.29))/1.59;
+     int glyph=int(floor(cell));
+     float x=pos.x<0.?fract(cell):1.-fract(cell);
+     float center=glyph==0?83.:glyph==1?222.:glyph==2?361.:glyph==3?501.:glyph==4?642.:780.;
+     uv_cz=vec2(center+(x-.5)*217.,87.-(arc-1.66)*140.);
+     if(cell<0. || cell>=6. || abs(x-.5)>.314 || uv_cz.y>163.)uv_cz.x=-20.;
+    }else{
+     float offset=arc-1.61;
+     uv_cz=vec2(427.+(sign(pos.x)*(door2+5.62-z)-.16*offset)*89.,214.-offset*128.);
+     if(uv_cz.y<166.)uv_cz.x=-20.;
+    }
+    q=(vec2(8.,6.)+uv_cz*vec2(752./841.,180./284.))/vec2(768.,192.);
+    if(uv_cz.y<0. || uv_cz.y>284.)q.x=-1.;
+   }
    if(op==25){
     float u=(z-8.15)/30.4;
     float ink=pos.x<0.?u:(u<.29?.29-u:1.15-u);
@@ -421,7 +467,8 @@ vec3 fleet_color(vec3 rgb,int op,int part,int variant_id,float full,float y,floa
      // Fin chords differ at the same normalized height. Keep round badges inside both spars.
      if(variant_id==3){z_c+=.53;box_s*=.85;}
      if(variant_id==2){z_c-=.57;box_s*=.88;}
-     if(op==1||op==49||op==12||op==16||op==4||op==30||op==58||op==0||op==53||op==5||op==61)box_s*=.83;
+     if(op==16){box_s*=1.015;z_c+=.12;}
+     if(op==1||op==49||op==12||op==4||op==30||op==58||op==0||op==53||op==5||op==61)box_s*=.83;
      if(op==31||op==33||(op==57 && variant_id==3))box_s*=.91;
      if(op==53)z_c-=.38;
     }
@@ -525,8 +572,8 @@ void fragment(){
   }
   if(line==2)rgb=mix(rgb,vec3(.009,.033,.115),edge(b+1.228+.471*(1.-smoothstep(5.,21.,z))-.531*smoothstep(full-17.,full-6.,z),aa));
   if(line==3){
-   float height=b+.505-.211*pow(max(.0,6.371-z),1.318);
-   float stripe=max(band(height,.167,aa),band(abs(height)-.292,.048,aa));
+   float height=b+.48+.32*(1.-smoothstep(.0,7.,z))-.31*smoothstep(.75,.96,z/full);
+   float stripe=max(band(height,.169,aa),band(height-.49,.054,aa));
    rgb=mix(rgb,vec3(.006,.075,.229),stripe);
   }
   if(line==5 || line==6){
@@ -692,8 +739,10 @@ void fragment(){
    rgb=paint_on(rgb,printmark(id,vec4(1375.,734.,532.,61.)));
    rgb=paint_on(rgb,printmark(vec2(.5+(z-doors.x+1.744)/2.487,.5-(b-.082)/.891),vec4(1767.,684.,279.,76.)));
   }else if(line==3){
-   vec2 cn=vec2(id.x*2.054,id.y);
-   vec2 en=vec2((id.x-.53)/.47,(id.y-.5)*1.23+.5);
+   // 777-300ER: flag and English between doors 1/2, calligraphy aft of door 2.
+   vec2 cn=vec2(.5+side*(doors.y+6.83-z)/11.54,.5-(arc-1.52)/1.36);
+   vec2 en=vec2(.5+side*(doors.x+5.87-z)/5.22,.5-(arc-1.22)/.81);
+   rgb=ca_flag(rgb,vec2(z-doors.x-1.91,1.22-arc),aa);
    vec2 ink_uv=(vec2(193.,181.)+clamp(cn,.0,1.)*vec2(400.,73.))/vec2(600.,338.);
    float brush=texture(ca_titles,ink_uv).a*step(.0,min(cn.x,cn.y))*step(max(cn.x,cn.y),1.);
    brush=smoothstep(.045,.69,brush);

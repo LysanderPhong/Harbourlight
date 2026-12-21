@@ -607,7 +607,13 @@ func paint_atlas(lib):
     var sb=clampf((float(extra.get("tarc",2.045))-1.)/1.6,0.,1.)
     var sa=clampf((float(extra.get("th",2.41))-1.4)/3.4,0.03,1.)
     fins.fill_rect(Rect2i(tile+Vector2i(56,0),Vector2i(6,6)),Color(sr,sg,sb,sa))
-   var title_img:Image=livery_image("livery_titles",code)
+   var title_img:Image
+   if code=="CZ":
+    # Keep the vector lettering separate from the check-in logo.
+    title_img=Image.new()
+    var svg=FileAccess.get_file_as_string("res://art/livery_titles/CZ_wordmark.svg.hkd")
+    if title_img.load_svg_from_string(svg,2.)!=OK:title_img=null
+   else:title_img=livery_image("livery_titles",code)
    if title_img!=null and not title_img.is_empty():
     title_img.convert(Image.FORMAT_RGBA8)
     title_img.resize(752,180,Image.INTERPOLATE_LANCZOS)
