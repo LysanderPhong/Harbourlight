@@ -4,7 +4,7 @@
 
 **[下载 Windows x64 试玩版 · 0.9.9.1 · 1.99 GiB](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.1/Harbourlight-0.9.9.1-Windows-x64.7z)**　·　[发行说明](https://github.com/LysanderPhong/Harbourlight/releases/tag/v0.9.9.1)　·　[SHA-256 校验值](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.1/SHA256SUMS.txt)
 
-![维多利亚港夜景，隔海望向中环天际线](docs/victoria-harbour.png)
+![黄昏的维多利亚港，隔海望向中环天际线](docs/victoria-harbour-dusk.png)
 
 ### 从香港街头到维港上空
 
