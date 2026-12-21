@@ -142,8 +142,8 @@ func update_guides():
    lettering(label0,value,span,height,tint)
 
 func signs():
- board(-318,-40,EAST,"←    T2   /   511 – 525","經中央門    •    Via central crossing")
- board(-318,94,EAST,"T2   /   511 – 525    →","經中央門    •    Via central crossing")
+ board(-314.3,-41.15,EAST,"←    T2   /   511 – 525","經中央門    •    Via central crossing")
+ board(-314.3,94.86,EAST,"T2   /   511 – 525    →","經中央門    •    Via central crossing")
  board(219,-109,0.,"↑   T2    /    511 – 525","South apron   •   Service road",["↑",211,391])
  board(219,-400,0.,"←   T2      ↑   511 – 525","Terminal 2      /      Remote stands",["↑",211,100])
  board(220,-490,0.,"511 – 525   →","Remote stands",["→",211,10])
