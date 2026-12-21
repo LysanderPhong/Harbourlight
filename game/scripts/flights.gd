@@ -162,8 +162,7 @@ func terminal_enter(e,j:int):
    t.passed=true
    t.stands.remote_board(t)
    var hall=t.public_hall
-   hall.remote=true
-   hall.shuttle.position=hall.road(1.)
+   hall.wait_at_stand()
    hall.bus_return=Vector2(hall.departure,-540.)
    t.land(Vector2(hall.destination,-527.-t.MID),ops.LEVEL,0.)
    e.g.notice(code+"   "+flight+"    沿梯登机    ·    原路退回机坪")

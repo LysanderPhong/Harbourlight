@@ -416,6 +416,8 @@ func mesh_from(path:String) -> ArrayMesh:
   arr[Mesh.ARRAY_INDEX]=buf.slice(offset,offset+ni*4).to_int32_array()
   offset+=ni*4
   var levels=streams.lookup(stem,idx,v,ni)
+  if path==preload("res://scripts/suburb_partner/lhp_passage.gd").TILE:
+   if preload("res://scripts/suburb_partner/lhp_passage.gd").open_bay(arr):levels={}
   mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr,[],levels)
   mesh.surface_set_name(idx,key)
   if stem=="railcar" and key=="diagram":key="diagramlive"

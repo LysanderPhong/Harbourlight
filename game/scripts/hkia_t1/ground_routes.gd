@@ -25,11 +25,13 @@ func install(f):
  for points in [SOUTH,NORTH,[[211,-98],[211,-411]]]:
   for i in range(1,points.size()):
    lane(Vector3(points[i-1][0],0,points[i-1][1]),Vector3(points[i][0],0,points[i][1]))
+ # Cross from the T2 footway to the east side of the south apron road.
+ for i in 8:box(Vector3(205.4+i*1.6,.043,-405.08),Vector3(.71,.012,2.65),WHITE,PANEL)
  terminal_front()
- signs()
  schedule=JSON.parse_string(FileAccess.get_file_as_string("res://world/hkg_departures.hkd"))
  for row in schedule:
   if row[4] in Ops.GATES and not roster.has(row[4]):roster[row[4]]=row
+ signs()
  for code in Ops.GATES:bay(code)
  bake()
  for node in get_children():
@@ -69,10 +71,10 @@ func signs():
  board(219,-109,0.,"↑   T2    /    511 – 525","South apron   •   Service road")
  board(219,-400,0.,"←   T2      ↑   511 – 525","Terminal 2      /      Remote stands")
  board(220,-490,0.,"511 – 525   →","Remote stands")
- board(220,-508,WEST,"T2   /   T1   →","South apron")
- board(200,-419,WEST,"←   511 – 525    南機坪   →","South apron    /    Remote stands")
- board(198,-403,EAST,"T1   /   T2   ↑","Terminals")
- board(-346,-419,EAST,"T1    /    T2   →","Terminals")
+ board(220,-508,EAST,"←   T2   /   T1","South apron")
+ board(200,-419,WEST,"←   511 – 525    南機坪   →","Remote stands    /    South apron")
+ board(198,-403,PI,"T1   /   T2   →    南機坪   ↑","Terminals    /    South apron")
+ board(-346,-419,EAST,"←   T1    /    T2","Terminals")
  board(-348,-402,0.,"511 – 525   →","South apron")
  board(-339,-58,0.,"↑   511 – 525","Service road    /    South apron")
  board(220,-162,PI,"↑   南機坪","South apron")
@@ -87,8 +89,16 @@ func signs():
  board(589,470,EAST,"北機坪   →","North apron")
  board(570,176,0.,"←   北機坪","North apron")
  board(218,157,EAST,"北機坪   →","North apron")
- for x in [425,760,1020,1440,1640]:
+ for x in [425,785,950,1380,1640]:
   board(x,-490,EAST,"↑    T2    /    T1","Terminals    •    South apron")
+  # Stands are not in numerical order. Name the next stand on the back
+  # of each return sign using the actual apron layout, including reserves.
+  for code in Ops.GATES:
+   var dist=roundi(Ops.portal(code).origin.x-x)
+   if dist<=0:continue
+   var sub="Next stand    •    South apron" if roster.has(code) else "備用機位    /    Reserve"
+   panel(Vector3(x-.13,3.05,-490.),6.62,"↑    R"+code+"    "+str(dist)+" m",sub,WEST,GOLD,1.44,NAVY)
+   break
 
 func terminal_front():
  # Leave a clear hammerhead off the crossing for service vehicles to turn.
@@ -106,8 +116,8 @@ func terminal_front():
   strip(DOOR+Vector3(.2,1.36,s*3.52),Vector3(.06,2.67,.13),JADE,1.3)
  for j in range(32):
   box(DOOR+Vector3(1.+1.56*j,.023,0),Vector3(.78,.016,4.4),WHITE,PANEL)
- panel(Vector3(-322.,2.58,31.),6.1,"↑   T2     ←   511 – 525","Terminal 2    /    South apron",EAST,GOLD,1.04,NAVY)
- panel(Vector3(-321.8,2.58,31.),6.1,"↑   T1     511 – 525   →","Terminal 1    /    South apron",WEST,GOLD,1.04,NAVY)
+ panel(Vector3(-322.,2.58,31.),6.1,"↑   T2     511 – 525   →","Terminal 2    /    South apron",EAST,GOLD,1.04,NAVY)
+ panel(Vector3(-321.8,2.58,31.),6.1,"←   511 – 525     T1   ↑","South apron    /    Terminal 1",WEST,GOLD,1.04,NAVY)
  for z in [28.4,33.6]:box(Vector3(-322,1.,z),Vector3(.15,2.1,.15),SILVER,METAL)
 
 func bay(code):
@@ -118,7 +128,8 @@ func bay(code):
  for s in [-1.,1.]:
   box(p+Vector3(41*s,.03,-33),Vector3(.18,.015,91),WHITE,PANEL)
  box(p+Vector3(-5.16,.03,-38),Vector3(.22,.014,76),GOLD,PANEL)
- for j in 13:box(p+Vector3(0,.039,4+j*1.6),Vector3(2.8,.012,.71),WHITE,PANEL)
+ # Cross the full service road to the footway at Z=-494.08.
+ for j in 20:box(p+Vector3(0,.043,4+j*1.6),Vector3(2.8,.012,.71),WHITE,PANEL)
  var label0="R"+code
  var sub="Reserve" if not roster.has(code) else roster[code][1]
  var start=get_child_count()

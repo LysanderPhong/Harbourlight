@@ -10,6 +10,7 @@ var centre=Vector3.ZERO
 var aspect=Vector2.ZERO
 var half=Vector2.ZERO
 var boundary=7.91
+var room_bounds=AABB()
 var last_axis=Vector3.INF
 var finished=Vector3(128.,130.,131.)
 var material
@@ -45,6 +46,8 @@ func build(e,idx,mat,aperture=[]):
  if idx==12 and best.is_empty():best=[e.back_position.x,e.back_position.z,.0]
  if best.is_empty():return
  var upper=mat.get_shader_parameter("upper")
+ var lower=mat.get_shader_parameter("lower")
+ room_bounds=AABB(lower,upper-lower).grow(1.)
  front_axis=Basis(Vector3.UP,best[2])
  centre=g.city.grounded(best[0],best[1])
  if idx==5:centre.y=clampf(float(e.building_data[2])-3.63,centre.y+4.205,centre.y+32.)
@@ -123,6 +126,9 @@ func update(force=false):
  if not running or not is_instance_valid(window) or not g.air.indoors:return
  frames+=1
  var eye=g.cam.get_global_transform_interpolated() if not force and g.cam.is_physics_interpolated_and_enabled() else g.cam.global_transform
+ # The door can finish a tick before the camera moves from street to room.
+ # Never project that distant world pose through a room-sized window.
+ if not eye.is_finite() or not room_bounds.has_point(eye.origin-explore.ORIGIN):return
  var local=room_axis*(eye.origin-explore.ORIGIN)
  var from=maxf(.161,boundary-local.z)
  var aim=Vector3(-local.x,half.y-local.y,from)

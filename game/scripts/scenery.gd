@@ -46,6 +46,8 @@ signal build_slice(immediate:bool)
 var pending=false
 var pending_cell=Vector2i(99999,99999)
 var deferred_models:Array=[]
+const Passage=preload("res://scripts/suburb_partner/lhp_passage.gd")
+var has_passage=false
 var shell_data={}
 var catch_data={}
 var shell_cache={}
@@ -102,6 +104,7 @@ func build(d,b,q:int):
  bank.mats.terrain.set_shader_parameter("bank_detail",bank.tex("rocky_terrain_02_diff.jpg"))
  for pack in ["walls","ranges_walls","walk_edges","district_shell","garden_shell","parks_shell","ridge_shell"]:
   index_shell_pack(city.region.inflate(pack),shell_data)
+ if shell_data.has(Passage.CELL):has_passage=Passage.open_wall(shell_data[Passage.CELL])
  index_shell_pack(city.region.inflate("ridge_catch"),catch_data)
  architecture=preload("res://scripts/architecture.gd").new()
  add_child(architecture)
@@ -420,6 +423,10 @@ func load_cell(k:Vector2i,streamed:bool=false):
  area.add_child(sb)
  var destructible=[]
  if k==Vector2i(26,6):rail_arcade(area,sb)
+ if k==Passage.CELL and has_passage:
+  var passage=Passage.new()
+  area.add_child(passage)
+  passage.install(self)
  if shell_data.has(k):
   if not shell_cache.has(k):
    var polygon=ConcavePolygonShape3D.new()

@@ -18,10 +18,13 @@ func smooth_grade(z):
 
 func camera_fit(q,player):
  var p=inverse*player
- if p.x>(.88 if model>=4 else 1.4):return super.camera_fit(q,player)
+ # The waiting lane is wider than the stairs. Only cross to the cabin
+ # clamp at the top landing, never when sidestepping beside the coach.
+ if p.z>15.6 and p.x>(.88 if model>=4 else 1.4):return super.camera_fit(q,player)
  var eye=inverse*q
+ # The coach door is at -7.02 in the L1 frame. Leave room for the lens.
+ eye.z=clampf(eye.z,-6.78,18.1)
  eye.y=maxf(eye.y,drop*smooth_grade(eye.z)+.35)
- eye.z=minf(eye.z,18.1)
  if model>=4 and eye.z>foot():eye.x=clampf(eye.x,-.79,.79)
  else:eye.x=minf(eye.x,1.75 if eye.z>8. else 3.)
  return transform*eye
@@ -142,7 +145,7 @@ func stair_frame():
   box(Vector3(.88,drop-.11,16.91),Vector3(4.22,.22,2.88),"54677a",METAL)
   block(Vector3(-1.17,drop+.55,16.9),Vector3(.13,1.1,2.86),ENAMEL,PANEL)
   box(Vector3(-1.17,drop+1.11,16.9),Vector3(.14,.082,2.91),GOLDEN,METAL)
-  panel(Vector3(0,drop+.68,18.19),2.09,flight[1]+"    →",flight[3],PI,GOLDEN,.7,NAVY_BLUE)
+  panel(Vector3(0,drop+.68,18.19),2.09,"←    "+flight[1],flight[3],PI,GOLDEN,.7,NAVY_BLUE)
  for s in [-1.,1.]:
   box(Vector3(1.18*s,.52,1.1),Vector3(.13,1.04,.15),NAVY_BLUE,METAL)
   strip(Vector3(1.18*s,1.05,1.1),Vector3(.145,.12,.16),GOLDEN)
