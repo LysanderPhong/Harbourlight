@@ -30,6 +30,31 @@ func build():
  # Share the new cabin's palette, slope shader and light rig before building
  # the air-stair surround. This subclass does not run Cabin.build() itself.
  prepare_cabin_style()
+ stair_frame()
+ cabin()
+
+# Outside the terminal only the ladder is required. Share its exact tread
+# and handrail geometry, without a second passenger deck or moving bodies.
+func exterior(field,tf,kind,row):
+ transform=tf
+ transform.origin.y=0.
+ model=kind
+ flight=row
+ drop=LEVEL[kind]-.31
+ origin=Vector3(AXIS,drop,DEPTH)
+ airborne=true
+ finishes(field.bank)
+ surface.set_shader_parameter("deck",field.position.y)
+ stair_frame()
+ bake()
+ camera_solids.clear()
+ for child in get_children():
+  if child is GeometryInstance3D:
+   child.layers=2
+   child.visibility_range_end=390.
+   child.visibility_range_end_margin=35.
+
+func stair_frame():
  var nb=model>=4
  var bottom=foot()
  var half=.91 if nb else 1.17
@@ -134,6 +159,3 @@ func build():
   if nb:
    box(at,Vector3(2.62-half,.086,.1),GOLDEN,METAL)
    post(at-Vector3.UP*.5,.05,1.,NAVY_BLUE,METAL)
- # Body geometry is provided by the shared cabin implementation.
- if has_method("cabin"):call("cabin")
- else:super.build()

@@ -160,7 +160,9 @@ func vestibule(z,id):
     bar.position.y=y
     leaf.add_child(bar)
  panel(p(28.,3.61,z),4.52,str(id)+"   一號客運大樓","Terminal 1    •    Departures",-PI*.5,SUN,.88,BLUE)
- panel(p(32.42,3.53,z),4.3,"出口   "+str(id),"Exit    /    Road",PI*.5,SUN,.81,BLUE)
+ if z==25.:
+  panel(p(32.42,3.53,z),5.1,"出口 B    ↑    T2","Terminal 2    /    511 – 525",PI*.5,SUN,.94,BLUE)
+ else:panel(p(32.42,3.53,z),4.3,"出口   "+str(id),"Exit    /    Road",PI*.5,SUN,.81,BLUE)
 func northern():
  # Explicit north check point. A common cross corridor behind the exit
  # desks leads south to the East Hall without crossing passenger queues.

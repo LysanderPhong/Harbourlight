@@ -19,7 +19,7 @@ func place(street,net,id:int,p:Vector3,yaw:float,ext:Vector3,sb):
   "open":viaduct(street,sb,desc,info,p,ext)
   _:linkway(street,sb,desc,info,p,ext)
  if info.code=="TSY" and id==net.gate_id(int(desc.mid)):tsing_yi_arcade()
- if net.collars.has(str(id)):
+ if net.collars.has(str(id)) and not (info.code=="AIR" and desc.ref=="B"):
   flashing(net.collars[str(id)],street,sb,p,ext,desc.design)
  close_mesh()
 
@@ -465,7 +465,8 @@ func viaduct(street,sb,d,info,p:Vector3,ext:Vector3):
  text3(info.en+" Station",at+Vector3(.886,-.029,.032),.114,WHITE,.0,1.263)
  roundel(at+Vector3(-1.164,.0,.041),.307)
  var back="d1cdc7" if kwt else info.tile
- box(Vector3(.0,1.586,-recess),Vector3(span,3.679,.149),back,TILE)
+ var through=info.code=="AIR" and d.ref=="B"
+ if not through:box(Vector3(.0,1.586,-recess),Vector3(span,3.679,.149),back,TILE)
  # A double row of finish bands leads to a recessed, open concourse.
  for z in [front-.311,front+.097]:
   box(Vector3(.0,.035,z),Vector3(span,.061,.134),"474747",MARBLE)
@@ -489,7 +490,10 @@ func viaduct(street,sb,d,info,p:Vector3,ext:Vector3):
    text3("A",pier+Vector3(.0,.382,.354),.298,WHITE)
    box(pier-Vector3.UP*1.384,Vector3(.585,.489,.601),DARK_STEEL,METAL)
  var plac=Vector3(.0,2.598,-.823)
- panel(plac,2.996,"↑   客務中心　　月台","Customer Service     Platforms",.0,"74ad92",.463,MART)
+ if through:
+  panel(plac,3.48,"↑   T2   /   機場快綫","Terminal 2    /    Airport Express",.0,"74ad92",.463,MART)
+  panel(plac-Vector3.BACK*.14,3.48,"↑   T1   /   機場快綫","Terminal 1    /    Airport Express",PI,"74ad92",.463,MART)
+ else:panel(plac,2.996,"↑   客務中心　　月台","Customer Service     Platforms",.0,"74ad92",.463,MART)
  for s in [-1.,1.]:rod(plac+Vector3(s*1.197,.2,.0),plac+Vector3(s*1.197,.527,.0),.018,SILVER)
  if kwt:
   for k in [-1,1]:
@@ -525,6 +529,7 @@ func viaduct(street,sb,d,info,p:Vector3,ext:Vector3):
    box(pt+Vector3(.0,2.022,-4.257),Vector3(2.134,.329,11.849),"d3cec3",PANEL)
    box(pt+Vector3(.0,-1.382,.734),Vector3(2.143,.224,.074),"46747d",METAL)
    if abs(j) in [4,7]:box(pt+Vector3(.0,-5.117,-5.672),Vector3(1.043,6.521,1.049),stone,MARBLE)
+ elif through:return
  else:
   stair_window(side-.071,2.795,.027,-2.575,info.tile,"9f9c83",-.285,.414)
  guard(street,sb,p,ext,Vector3(.0,1.444,-1.778),Vector3(span-.013,3.37,1.518))

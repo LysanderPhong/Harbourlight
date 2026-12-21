@@ -239,6 +239,8 @@ func label():
  if current==1 and suites.upper_floor:return "乘电梯回大堂"
  if current==7:return "选择列车目的地"
  if current>=0:return "回到街上"
+ if airport_gate==3:return "进入  二号客运大楼  ·  T2"
+ if airport_gate>=4:return "前往登机梯  ·  "+city.airport.ops.GATES[airport_gate-4]
  if airport_gate>=0:return "进入  一号客运大楼  ·  "+"ABC"[airport_gate]+" 门"
  if poi==999:return "乘坐摩天轮"
  if poi>=20 and poi<26:return "驾车过海  ·  "+STOP_NAMES[poi ^ 1]
@@ -268,6 +270,10 @@ func follow_gate(move:Vector3,dt:float):
    if term>=0:
     city.airport.terminal_enter(self,term)
     return
+   # The airport express entrance overlaps the signed T1–T2 crossing.
+   # Leave E available for the station without capturing through pedestrians.
+   var curb=city.airport.to_local(p)
+   if curb.x> -370. and curb.x< -304. and absf(curb.z-25.93)<3.:return
   var hit=metro.near(Vector2(p.x,p.z),Vector2(move.x,move.z).normalized())
   if hit>=0:
    metro.opener(self,hit)

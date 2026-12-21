@@ -30,7 +30,7 @@ const ITEMS=[
  ["T2 海關","Customs · Preview",-366.5,-4.],
  ["T2 接機大堂","Meet · Preview",-380.,0.],
  ["T2 巴士落客區","Bus stop",-423.,0.],
- ["T2 抵港樓梯","Stairs",-408.,-16.],
+ ["T2 抵港樓梯","Stairs",-408.,-24.],
  ["T1 入境檢查","Immigration",151.,21.6],
  ["T1 行李認領","Baggage reclaim",125.,21.6],
  ["T1 北翼共用值機","L7   Check-in",66.,106.],
@@ -59,6 +59,30 @@ func key(g,k):
   KEY_UP,KEY_W:cursor=step(-4)
   KEY_DOWN,KEY_S:cursor=step(4)
   KEY_ENTER,KEY_KP_ENTER,KEY_SPACE:click(g,4100+cursor)
+func remember(hall):
+ var checked=hall.ticket==hall.flight_pick
+ return_trip={"flight":hall.schedule[hall.flight_pick][1],"checked":checked,
+  "screened":checked and hall.screened,"bag":checked and hall.bag_accepted,
+  "entry":hall.entry_ok,"case":hall.case_two,"channel":hall.channel_two,
+  "claimed":hall.claimed,"customs":hall.customs,"souvenirs":hall.souvenirs}
+
+func restore_trip(e):
+ if is_instance_valid(e.interior) and not return_trip.is_empty() and e.interior.has_method("goal_station"):
+  var hall=e.interior
+  var idx=hall.schedule.find_custom(func(row):return row[1]==return_trip.flight)
+  if idx>=0:
+   hall.choose(idx)
+   hall.ticket=idx if return_trip.checked else -1
+   hall.screened=return_trip.screened
+   hall.bag_accepted=return_trip.bag
+   hall.entry_ok=return_trip.entry
+   hall.case_two=return_trip.case
+   hall.channel_two=return_trip.channel
+   hall.claimed=return_trip.claimed
+   hall.customs=return_trip.customs
+   hall.souvenirs=return_trip.souvenirs
+  return_trip.clear()
+
 func click(g,n):
  if n==4199:
   g.close_panel()
@@ -78,36 +102,24 @@ func click(g,n):
   if e.current>=0:
    var hall=e.interior
    if hall.apm.active:hall.apm.reset(hall)
-   var checked=hall.ticket==hall.flight_pick
-   return_trip={"flight":hall.schedule[hall.flight_pick][1],"checked":checked,
-    "screened":checked and hall.screened,"bag":checked and hall.bag_accepted,
-    "entry":hall.entry_ok,"case":hall.case_two,"channel":hall.channel_two,
-    "claimed":hall.claimed,"customs":hall.customs,"souvenirs":hall.souvenirs}
+   remember(hall)
    e.leave(false)
-  g.warp(pos.x,pos.z,FIELD.ROT+(PI+.88 if id==20 else -1.1))
+  g.warp(pos.x,pos.z,FIELD.ROT+(.0 if id==20 else PI))
   g.city.air_traffic(g.player.position,g.time,true)
+  if not return_trip.is_empty():
+   var routes=g.city.airport.ground_routes
+   for row in routes.schedule:
+    if row[1]==return_trip.flight:
+     routes.select(row)
+     break
   g.avatar.rotation.y=g.yaw+PI
   g.cars.apron_pool(g.player.position,g.yaw,id)
   g.pitch=.06
-  g.notice("机坪工作车    F 上车    ·    下车后 F3 返回航站楼")
+  g.notice("F 工作车   ·   沿黄线行车、青色步道步行    T2 / 511 – 525",5.)
   return
  if e.current<0:
   e.metro.opener(e,e.metro.gate_id(int(e.metro.codes.AIR)))
-  if is_instance_valid(e.interior) and not return_trip.is_empty() and e.interior.has_method("goal_station"):
-   var hall=e.interior
-   var idx=hall.schedule.find_custom(func(row):return row[1]==return_trip.flight)
-   if idx>=0:
-    hall.choose(idx)
-    hall.ticket=idx if return_trip.checked else -1
-    hall.screened=return_trip.screened
-    hall.bag_accepted=return_trip.bag
-    hall.entry_ok=return_trip.entry
-    hall.case_two=return_trip.case
-    hall.channel_two=return_trip.channel
-    hall.claimed=return_trip.claimed
-    hall.customs=return_trip.customs
-    hall.souvenirs=return_trip.souvenirs
-   return_trip.clear()
+  restore_trip(e)
  if not is_instance_valid(e.interior) or not e.interior.has_method("goal_station"):return
  var t=e.interior
  if t.apm.active:t.apm.reset(t)

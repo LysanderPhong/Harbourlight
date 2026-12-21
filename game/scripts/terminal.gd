@@ -1784,8 +1784,8 @@ func height_at(q:Vector3)->float:
   if is_finite(level0):return level0
  if q.x< -270.:
   var z2=q.z-MID
-  if absf(q.x+408.)<2.02 and z2>=-13. and z2<=3.:
-   var sl=h+LOWER*(z2+13.)/16.
+  if absf(q.x+408.)<2.02 and z2>=-21. and z2<=-5.:
+   var sl=h+LOWER*(z2+21.)/16.
    if q.y>=sl-.23:return sl
   return h+LOWER if q.y<h-3.86 else h
  if q.x>753. or q.z<MID-49. or (q.x>112. and q.z<MID-21.):return h
@@ -1808,14 +1808,14 @@ func fit(q:Vector3):
  for id in stands.extensions:
   var tf=extra_ports[id]
   var at=tf.affine_inverse()*local()
-  if absf(at.x)<1.7 and at.z>=-18.15 and at.z<.1:
+  if absf(at.y)<1.25 and absf(at.x)<1.7 and at.z>=-18.15 and at.z<.1:
    var v=tf.affine_inverse()*q
    return tf*Vector3(clampf(v.x,-1.29,1.29),clampf(v.y,.16,2.54),clampf(v.z,-19.,-.07))
  var a=xy()
  if a.x>42. and a.x<108. and a.y>64. and a.y<126. and local().y>h+.35:
   return Vector3(q.x,clampf(q.y,local().y+.16,h+14.),minf(q.z,MID+127.7))
  if a.x< -270.:
-  if absf(a.x+408.)<2.13 and a.y>=-13. and a.y<=3.:
+  if absf(a.x+408.)<2.13 and a.y>=-21. and a.y<=-5.:
    return Vector3(clampf(q.x,-409.8,-406.2),clampf(q.y,local().y+.18,local().y+2.48),q.z)
   if below():return Vector3(clampf(q.x,-416.7,-277.3),clampf(q.y,h+LOWER+.16,h-1.91),clampf(q.z,MID-30.8,MID+30.8))
   var edge=-425.98 if a.x< -417. or absf(a.y)<3.6 else -416.7
@@ -1849,12 +1849,12 @@ func at_platform():
 func at_surface():
  return not apm.active and absf(local().x)<19.71 and super.at_surface()
 func t2_service(q):
- if absf(q.x+408.)<2.04 and q.y>=-13. and q.y<=3.:return "t2steps"
+ if absf(q.x+408.)<2.04 and q.y>=-21. and q.y<=-5.:return "t2steps"
  if q.distance_to(Vector2(-408.,16.55))<2.13:return "t2lift"
  if not below():
   if q.x< -416.95:return "t2kerb"
-  if q.distance_to(Vector2(-408.,-15.))<2.25:return "t2steps"
-  if q.distance_to(Vector2(-408.,5.))<2.4:return "t2guard"
+  if q.distance_to(Vector2(-408.,-23.))<2.25:return "t2steps"
+  if q.distance_to(Vector2(-408.,-3.))<2.4:return "t2guard"
   if q.x< -400.:return "t2land"
   return ""
  if q.distance_to(Vector2(-284.,-3.52))<2.6:return "t2rail"
@@ -1863,7 +1863,7 @@ func t2_service(q):
   if absf(q.x+342.)<9. and absf(absf(q.y-z)-2.22)<.79:return "t2collect"
  if q.x> -369.:return "t2customsguide" if q.x< -363. and absf(q.y)<8. else "t2bags"
  if q.x>=-376. and absf(q.y)<8.:return "t2channel"
- if q.distance_to(Vector2(-408.,4.85))<2.06:return "t2steps"
+ if q.distance_to(Vector2(-408.,-3.15))<2.06:return "t2steps"
  if q.x< -387. and absf(q.y)<5.:return "t2express"
  return "t2meet"
 func terminal_zone():
@@ -1915,7 +1915,7 @@ func label()->String:
   "northlift":return "升降机    ↓    L6 离港检查" if local().y>h+3. else "升降机    ↑    L7 值机"
   "express":return "查看离港航班"
   "t2lift":return "升降机    ↑    离港大堂" if below() else "升降机    ↓    抵港大堂"
-  "t2kerb":return "巴士落客区   ·   查看交通指引"
+  "t2kerb":return "巴士落客区   ·   正门直行往 T1 和机坪"
   "t2rail":return "升降机    ↓    捷运月台"
   "t2entryguide":return "查看入境检查指引"
   "t2entry":return "查验入境证件" if not entry_ok else "查看行李带"
@@ -1974,7 +1974,7 @@ func hints()->String:
  if carts.active!="":return "W/S 加减速    A/D 转向    F 下车"
  if carts.nearby()!="":return "F  驾驶机场电瓶车"
  var k=terminal_zone()
- if k=="remote_return":return "E 乘车返回    ·    向前走上客梯    ·    Q 返回 T1"
+ if k=="remote_return":return "E 乘车返回    ·    向前登梯    ·    后退步行回机坪"
  if k=="remote_cabin":return "登梯后 E 进舱    ·    Q 返回 T1"
  if k=="remote_door":return "E 进舱    ·    可原路返回"
  if k=="bus_seat":return "WASD 走动    ·    E 扶稳 / 松手    ·    空格 跳过" if public_hall.bus_time>0. else "E 下车"
@@ -2058,7 +2058,7 @@ func interact():
   "t2steps","t2guard","t2land":g.notice("面向值机区    左侧楼梯或右侧升降机可往返抵港层")
   "t2meet":g.notice("中央通道可前往机场快线    两侧设有等候座椅")
   "t2bags":g.notice("靠近行李带长边按 E 提取行李    海关设在接机区前")
-  "t2kerb":g.notice("中央入口进入离港大堂    经机场快线连接 T1")
+  "t2kerb":g.notice("从中央斑马线步行至 T1    ·    沿青色步道往 511 – 525")
   "dining":g.notice("港式茶餐厅    ·    粥面家    ·    烘焙坊    靠近柜台按 E 点餐")
   "shops":g.notice("咖啡    ·    美妆    ·    书报    ·    免税店    进店按 E 选购")
   "t2meal":
@@ -2191,11 +2191,48 @@ func use():
  if apm.active:apm.use(self)
  elif terminal_zone() in ["bag","check","express","bridge","transfer","gate","retail","control","east","concourse","bus"]:selector.open(g,self)
  else:interact()
+func road_exit(point:Vector3,heading:float):
+ var field=g.city.airport
+ if not is_instance_valid(field):
+  g.city.air_traffic(preload("res://scripts/flights.gd").WORLD,g.time,true)
+  field=g.city.airport
+ g.airport_menu.remember(self)
+ field.ground_routes.select(traveller())
+ e.back_position=field.to_global(point)
+ e.back_yaw=wrapf(field.ROT+heading,-PI,PI)
+ e.back_pitch=-.066
+ e.leave()
+ g.player.reset_physics_interpolation()
+ g.city.update_area(g.player.position,true)
+ g.scenery.spread(g.player.position,true)
+ g.notice("T1 / T2    ·    沿青色步道往 511 – 525 号机位",4.)
+
+func walk_out():
+ if apm.active or not public_hall or public_hall.riding or carts.active!="" or not g.grounded:return false
+ var pos=xy()
+ if public_hall.remote:
+  if local().z> -522.15 and absf(pos.x-public_hall.destination)<4.:
+   road_exit(Vector3(public_hall.destination,.08,-520.),PI)
+   return true
+  return false
+ if absf(local().y-h)>.25 or g.motion.x>=-.05:return false
+ if pos.x< -423. and absf(pos.y)<1.85:
+  road_exit(Vector3(-363.,.08,25.93),-PI*.5)
+  return true
+ if pos.x<28.1 and pos.x>24.:
+  for j in 4:
+   if absf(pos.y-public_hall.DOORS[j])<2.:
+    var door=[0,1,1,2][j]
+    road_exit(Vector3(-308.1,.08,preload("res://scripts/flights.gd").CURB_Z[door]),PI*.5)
+    return true
+ return false
+
 func tick(dt:float):
  if trip.active:
   detail=trip.phase+"   /   "+trip.flight_no
   trip.tick(dt)
   return
+ if walk_out():return
  carts.recover(dt)
  if passed:stands.tick(self)
  move_bag(dt)
