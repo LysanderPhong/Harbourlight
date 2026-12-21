@@ -138,6 +138,52 @@ func draw_limits(control,g,bounds:Rect2,mid:Vector2,rate:float)->String:
  if edge!="":caption+="    /    "+edge
  return caption
 
+# Plan from the closest usable entrance on the regional map. This preview
+# never sets metro.legs or changes the click-to-travel destination.
+func rail_preview(ui,g,coords,selected:int,boundary:PackedVector2Array)->String:
+ var m=g.explore.metro
+ var pin=m.marked_gate(g)
+ if selected<0 and pin>=0:selected=int(m.doors[pin].mid)
+ if not m.valid(selected):return ""
+ var pos=g.player.position
+ var entry=m.nearest_gate(Vector2(pos.x,pos.z))
+ if entry<0:return ""
+ var origin=int(m.doors[entry].mid)
+ if origin==selected:return ""
+ var route=m.find(origin,selected)
+ if route.is_empty():return ""
+ var start=m.stops[origin].cn+" "+m.doors[entry].ref+"口"
+ var first=route[0]
+ var kind=int(first[0])
+ var steps=0
+ var transfers=[]
+ for leg in route:
+  var idx=int(leg[0])
+  if idx!=10:steps+=leg[1].size()-1
+  var points=PackedVector2Array()
+  for k in leg[1]:points.append(coords[int(k)])
+  var end=int(leg[1][-1])
+  if end!=selected:transfers.append(m.stops[end].cn)
+  for stroke in Geometry2D.intersect_polyline_with_polygon(points,boundary):
+   if stroke.size()<2:continue
+   ui.draw_polyline(stroke,ui.INK,11.,true)
+   ui.draw_polyline(stroke,ui.PAPER,8.,true)
+   ui.draw_polyline(stroke,Color(m.line_data(idx).color),4.6,true)
+  for k in [int(leg[1][0]),end]:
+   var at=coords[k]
+   if ui.mp.grow(-13.).has_point(at):ui.ring(at.x,at.y,10.,ui.GOLD,2.7)
+ var direction="步行换乘"
+ if kind!=10:
+  var terminal=int(first[2])
+  direction=m.line_data(kind).cn+"往"+m.stops[terminal].cn
+  var no=m.platform_no(origin,kind,terminal)
+  if no!="":direction+=" "+no+"号月台"
+ var via="经"+"、".join(transfers) if not transfers.is_empty() else ("直达" if kind!=10 else "通道")
+ var last=pin if pin>=0 and int(m.doors[pin].mid)==selected else m.gate_id(selected)
+ var goal=m.stops[selected].cn+" "+m.doors[last].ref+"口"
+ var count="   ·   %d 站"%steps if steps>0 else ""
+ return "%s   →   %s    /    %s    ·    %s%s"%[start,goal,direction,via,count]
+
 # The street scene streams out between visits. Derive its location from
 # the same exit and local offset as Stalls.build, even while it is unloaded.
 func shop_anchor(ui,metro,id:int,site)->Vector2:

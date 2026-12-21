@@ -609,7 +609,10 @@ func resume_file(current:String,earlier:String)->Dictionary:
 func write_progress(path:String,data:Dictionary) -> bool:
  # Keep the last good file on disk at every stage, including after interrupted startups.
  var dst=ProjectSettings.globalize_path(path)
- var tmp=dst+".new"
+ # A previous run may have stopped after rotating the primary and before
+ # promoting .new. Never open that last readable checkpoint for writing.
+ var pending=dst+".new"
+ var tmp=dst+".writing"
  var previous=dst+".bak"
  var out=FileAccess.open(tmp,FileAccess.WRITE)
  if not out:return false
@@ -617,13 +620,23 @@ func write_progress(path:String,data:Dictionary) -> bool:
  out.flush()
  var ok=out.get_error()==OK
  out.close()
- if not ok or read_slot(tmp).is_empty():return false
+ if not ok or read_slot(tmp).is_empty():
+  DirAccess.remove_absolute(tmp)
+  return false
+ # Recover an interrupted promotion before rotating again. A valid primary
+ # always wins, matching read_progress's priority.
+ if FileAccess.file_exists(pending):
+  if read_slot(dst).is_empty() and not read_slot(pending).is_empty():
+   if FileAccess.file_exists(dst) and DirAccess.remove_absolute(dst)!=OK:return false
+   if DirAccess.rename_absolute(pending,dst)!=OK:return false
+  elif DirAccess.remove_absolute(pending)!=OK:return false
+ if DirAccess.rename_absolute(tmp,pending)!=OK:return false
  if FileAccess.file_exists(dst):
   if not read_slot(dst).is_empty():
    if FileAccess.file_exists(previous) and DirAccess.remove_absolute(previous)!=OK:return false
    if DirAccess.rename_absolute(dst,previous)!=OK:return false
   elif DirAccess.remove_absolute(dst)!=OK:return false
- if DirAccess.rename_absolute(tmp,dst)!=OK:
+ if DirAccess.rename_absolute(pending,dst)!=OK:
   if FileAccess.file_exists(previous):DirAccess.copy_absolute(previous,dst)
   return false
  return true

@@ -246,6 +246,10 @@ func rod(a:Vector3,z:Vector3,r:float,code,finish=METAL):
 func load_bounce():
  if not g or DisplayServer.get_name()=="headless" or OS.get_cmdline_user_args().has("--no-gather"):return
  var path="res://world/illumination/"+trace_layout+".hkd"
+ # The original 52,338-surface concourse has a different chart order.
+ # Keep its asset intact for older layouts. Never attach it to new geometry.
+ if trace_layout=="metro_air" and primitives==52644:
+  path="res://world/illumination/metro_air_52644.hkd"
  if not FileAccess.file_exists(path):return
  var a=FileAccess.get_file_as_bytes(path)
  if a.size()<24 or a.slice(0,4).get_string_from_ascii()!="HGI2":return
@@ -654,16 +658,17 @@ func roundel(at:Vector3,d:float,yaw=.0):
    part(2,p,Vector3(t,t,t),Basis.IDENTITY,WHITE,BASIC,1.46)
    last=p
 
-func exit_tile(at:Vector3,code:String,yaw=.0,sz=1.):
+func exit_tile(at:Vector3,code:String,yaw=.0,sz=1.,station="Hong Kong West Kowloon"):
  var v=Basis(Vector3.UP,yaw)
  box(at,Vector3(.557,.871,.047)*sz,RAIL,BASIC,yaw,.75)
  strip(at+v*Vector3(.0,.162,.028)*sz,Vector3(.432,.428,.012)*sz,"487da2",.96,yaw)
- text3(code,at+v*Vector3(.0,.163,.044)*sz,.344*sz,WHITE,yaw,.397*sz)
+ var badge=text3(code,at+v*Vector3(.0,.163,.044)*sz,.344*sz,WHITE,yaw,.397*sz)
  strip(at+v*Vector3(.0,-.146,.028)*sz,Vector3(.555,.078,.017)*sz,"dad4c6",.85,yaw)
  text3("港鐵車站出入口",at+v*Vector3(.0,-.146,.044)*sz,.052*sz,RAIL,yaw,.47*sz)
  text3("06:00 – 24:00",at+v*Vector3(.0,-.254,.041)*sz,.064*sz,WHITE,yaw,.489*sz)
  strip(at+v*Vector3(.0,-.319,.03)*sz,Vector3(.534,.009,.013)*sz,WHITE,1.,yaw)
- text3("Hong Kong West Kowloon",at+v*Vector3(.0,-.37,.046)*sz,.032*sz,WHITE,yaw,.49*sz)
+ text3(station,at+v*Vector3(.0,-.37,.046)*sz,.032*sz,WHITE,yaw,.49*sz)
+ return badge
 
 # A unit cube with support loops near the edges. The vertex shader rounds
 # it in metres after scaling, preserving a consistent piping radius.

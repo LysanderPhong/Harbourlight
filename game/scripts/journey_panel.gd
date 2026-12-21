@@ -28,6 +28,28 @@ var map_tex
 var regions={}
 var cached_scale=0.
 var last_sel=-1
+var planned_stop=-1
+var planned_gate=-1
+
+func plan_begin(m):
+ planned_stop=m.selected
+ planned_gate=m.booked_gate if planned_stop==m.target else -1
+
+func planned_exit(g):
+ var m=g.explore.metro
+ if planned_stop==m.selected and planned_gate in m.stops[m.selected].gates:return planned_gate
+ return m.suggested_gate(g,m.selected)
+
+func cycle_exit(ui):
+ var g=ui.g
+ var m=g.explore.metro
+ if g.panel!="rail" or m.selected==g.explore.stop or not m.valid(m.selected):return
+ var exits=m.stops[m.selected].gates
+ if exits.size()<2:return
+ var current=planned_exit(g)
+ planned_stop=m.selected
+ planned_gate=int(exits[posmod(exits.find(current)+1,exits.size())])
+ g.sound.cue("click",-6.)
 
 func open(ui):
  var g=ui.g
@@ -80,7 +102,7 @@ func confirm(ui):
  var k=m.selected
  if not m.valid(k):return
  if g.panel=="rail":
-  m.pick(g.explore,k)
+  m.pick(g.explore,k,planned_gate if planned_stop==k else -1)
   return
  var gates=m.stops[k].gates
  var id=int(gates[posmod(gate_index,gates.size())])
@@ -102,6 +124,7 @@ func key_input(ui,key):
  if key in [KEY_M,KEY_I,KEY_ESCAPE,KEY_Q]:ui.back()
  elif key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE,KEY_E]:confirm(ui)
  elif key==KEY_F:cycle(ui)
+ elif key==KEY_R:cycle_exit(ui)
  elif key in [KEY_LEFT,KEY_A,KEY_PAGEUP]:switch(ui,m.focus-1)
  elif key in [KEY_RIGHT,KEY_D,KEY_PAGEDOWN,KEY_TAB]:switch(ui,m.focus+1)
  elif key>=KEY_0 and key<=KEY_9:switch(ui,9 if key==KEY_0 else key-KEY_1)
@@ -210,6 +233,19 @@ func draw(ui):
   var path=m.find(g.explore.stop,m.selected)
   allowed=not path.is_empty()
   itinerary(ui,m,ax,y+308.,inner,path)
+  if allowed:
+   var exit_id=planned_exit(g)
+   var door=m.doors[exit_id]
+   var multiple=sel.gates.size()>1
+   var caption0=door.ref+" 出口"
+   if door.label!="":caption0+="   "+door.label
+   if planned_stop==m.selected and planned_gate==exit_id:caption0+="   ·   已选"
+   elif m.marked_gate(g)==exit_id:caption0+="   ·   近标点"
+   if multiple:
+    row(ui,Vector2(ax,y+635.),Vector2(inner,51.),2926,"r_exit")
+    ui.keycap("R",ax+13.,y+660.,GOLD)
+    ui.txt("换出口",end-10.,y+660.,17,GOLD,REG,2)
+   ui.txt(caption0,ax+(63. if multiple else .0),y+660.,19,PAPER,BOLD,0,inner-(145. if multiple else .0))
   if not allowed:caption="当前所在车站"
   elif int(path[0][0])==10:caption="步行换乘指引"
   elif g.explore.interior.at_platform():
@@ -256,7 +292,7 @@ func itinerary(ui,m,px:float,py:float,span:float,path):
  if path.is_empty():
   ui.txt("请选择其他目的地",px,py+61.,21,GRAY,REG,0,span)
   return
- var stride=minf(78.,316./path.size())
+ var stride=minf(72.,268./path.size())
  for j in path.size():
   var leg=path[j]
   var idx=int(leg[0])
@@ -268,7 +304,9 @@ func itinerary(ui,m,px:float,py:float,span:float,path):
   ui.fill(px+6.,y,5.,stride,col)
   ui.cx(px+8.5,y,7.,PAPER)
   var toward="   往 "+m.stops[int(leg[2])].cn if leg.size()>2 else ""
-  ui.txt(line.cn+toward,px+31.,y+6.,18,col.lightened(.44),BOLD,0,span-107.)
+  var platform=m.platform_no(begin,idx,int(leg[2])) if idx!=10 else ""
+  var prefix=platform+"号月台   " if platform!="" else ""
+  ui.txt(prefix+line.cn+toward,px+31.,y+6.,18,col.lightened(.44),BOLD,0,span-107.)
   ui.txt("%d 站"%(leg[1].size()-1) if idx!=10 else "通道",px+span,y+6.,16,GRAY,REG,2)
   ui.txt(m.stops[begin].cn+"    →    "+m.stops[finish].cn,px+31.,y+32.,21,PAPER,BOLD,0,span-38.)
  ui.cx(px+8.5,py+49.+stride*path.size(),7.,PAPER)

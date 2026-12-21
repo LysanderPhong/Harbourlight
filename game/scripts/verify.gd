@@ -286,7 +286,12 @@ func run(g):
  check(g.read_progress(probes).get("weather",-1)==2,"interrupted save fallback")
  check(g.write_progress(probes,after) and g.read_progress(probes).get("weather",-1)==1,"recovery after interrupted save")
  check(not g.write_progress(probes,{"v":1,"x":0,"z":"bad"}) and g.read_progress(probes).get("weather",-1)==1,"reject malformed save")
- for suffix in ["",".new",".bak"]:
+ # Power loss between rotating the main file and promoting the staged save.
+ var disk=ProjectSettings.globalize_path(probes)
+ check(DirAccess.rename_absolute(disk,disk+".new")==OK,"stage interrupted promotion")
+ check(not g.write_progress(probes,{"v":1,"x":0,"z":"bad"}) and g.read_progress(probes).get("weather")==1,"failed retry preserves pending checkpoint")
+ check(g.write_progress(probes,test_save) and g.read_slot(probes).get("weather")==2 and g.read_slot(probes+".bak").get("weather")==1,"rotate recovered checkpoint")
+ for suffix in ["",".new",".bak",".writing"]:
   if FileAccess.file_exists(probes+suffix):DirAccess.remove_absolute(ProjectSettings.globalize_path(probes+suffix))
  tap(KEY_F1)
  check(g.panel=="help","help from play")
@@ -1486,7 +1491,10 @@ func endurance(g):
  var m=g.explore.metro
  var start=Time.get_ticks_msec()
  var duration=3600000
- if g.debug_args.has("--short"):duration=60000
+ var short_legs=g.debug_args.has("--short")
+ if short_legs:
+  duration=60000
+  if g.debug_args.has("--repeat-route"):duration=180000
  var routes=[3,0,"TUC","shop","YUL","market",9,"SHT",11,"FAN","TUM",6]
  var leg=0
  var report=FileAccess.open("user://endurance.tsv",FileAccess.WRITE)
@@ -1521,7 +1529,7 @@ func endurance(g):
   var times=[]
   var prev=Time.get_ticks_usec()
   var origin=prev
-  var until=prev+(4000000 if duration<100000 else 55000000)
+  var until=prev+(4000000 if short_legs else 55000000)
   while prev<until and Time.get_ticks_msec()-start<duration:
    await RenderingServer.frame_post_draw
    var now=Time.get_ticks_usec()
@@ -1531,6 +1539,10 @@ func endurance(g):
   if times.is_empty():break
   times.sort()
   var result=[Time.get_ticks_msec()-start,place,times.size(),snappedf(times.size()*1000000./(prev-origin),.1),times[times.size()/2],times[int(times.size()*.99)],times[-1],RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)/1048576,OS.get_static_memory_usage()/1048576,get_tree().get_node_count(),r.active,g.air.scaler]
+  if g.debug_args.has("--repeat-route"):
+   var draws=RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+   print("ROUTE ",[leg,place,draws,Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)])
+   check(g.player.position.is_finite() and g.cam.global_transform.is_finite() and draws>0,"rendered scene",place)
   print("SOAK ",result)
   report.store_line(str(result))
   report.flush()

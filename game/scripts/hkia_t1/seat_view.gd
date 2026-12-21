@@ -6,6 +6,7 @@ const CLEAR=.074
 var cabin
 var actor
 var rows=[]
+var plan=preload("res://scripts/hkia_t1/seat_plan.gd").new()
 var row=0
 var column=0
 var selected=Vector3.ZERO
@@ -80,6 +81,15 @@ func build(tr):
     nearest=cost
     row=rows.size()-1
     column=i%letters.length()
+ # Both sides use the same cut-outs. Cache them per row so the seat
+ # selector and the first-person lens agree, including at exit rows.
+ for info in rows:
+  var best=Vector2.INF
+  var z=info.p[0].z
+  for w in cabin.sightlines:
+   var dz=w.x-z
+   if dz>=-.405 and dz<=.075 and absf(dz+.155)<absf(best.x-z+.155):best=w
+  info.window=best
  actor=Human.new()
  cabin.add_child(actor)
  actor.build(tr.g.avatar.skin_id,true)
@@ -111,12 +121,7 @@ func select_seat(r:int,idx:int):
   settled=.0
   motion(.0)
   actor.set_deck(cabin.origin.y,cabin.origin.y+.504)
- aperture=Vector2.INF
- if column==0 or column==info.p.size()-1:
-  for w in cabin.sightlines:
-   var dz=w.x-selected.z
-   if dz>=-.405 and dz<=.075 and absf(dz+.155)<absf(aperture.x-selected.z+.155):
-    aperture=w
+ aperture=info.window if column==0 or column==info.p.size()-1 else Vector2.INF
  # Build only on changing seat. A swept, padded lens tests the nearby backrests,
  # suite shells, dividers, exit plugs, bins and sidewalls before placing the eye.
  near_boxes.clear()
@@ -152,19 +157,28 @@ func motion(dt):
  if actor.visible and dt>.0:actor.animate(dt,.0,false,false,.0)
  Pose.rest(actor,cabin.origin+selected,weight,rest_time)
 
+func next_column(from_row,from_col,to_row,dc):
+ var dest=rows[to_row]
+ var source=rows[from_row]
+ if dest.letters==source.letters:return clampi(from_col+dc,0,dest.p.size()-1)
+ # Preserve the letter across a cabin change where possible, especially
+ # C/H (aisle) on narrow bodies. For missing letters use physical proximity.
+ var idx=dest.letters.find(source.letters[from_col])
+ if idx>=0:return idx
+ var best=INF
+ for i in dest.p.size():
+  var d=absf(dest.p[i].x-source.p[from_col].x)
+  if d<best:
+   best=d
+   idx=i
+ return idx
+
 func shift(dr,dc):
  var r=clampi(row+dr,0,rows.size()-1)
- var idx=column+dc
- if rows[r].letters!=rows[row].letters:
-  var best=INF
-  for i in rows[r].p.size():
-   var d=absf(rows[r].p[i].x-selected.x)
-   if d<best:
-    best=d
-    idx=i
- select_seat(r,idx)
+ select_seat(r,next_column(row,column,r,dc))
 
 func toggle(tr,on):
+ plan.active=false
  cut=true
  if on and not is_instance_valid(cabin):build(tr)
  seated=on
@@ -176,6 +190,7 @@ func toggle(tr,on):
  if not seated:tr.g.notice("机外跟拍    ·    E 回到 "+label)
 
 func input_key(tr,k):
+ if plan.key(self,tr,k):return true
  if k==KEY_R:
   yaw=0.
   pitch=0.
@@ -241,6 +256,7 @@ func limit_arm(start:Vector3,end:Vector3)->Vector3:
  return finish
 
 func camera(tr):
+ if tr.g.hide_hud:plan.active=false
  var tf=cabin.global_transform.translated_local(cabin.origin)
  cabin.surface.set_shader_parameter("to_cabin",tf.affine_inverse())
  var cam=tr.g.cam
@@ -255,9 +271,15 @@ func camera(tr):
   # At A/K the swept shoulder sits inboard of the curved side of the bin.
   var focus0=pivot
   pivot.x=clampf(pivot.x,-2.195 if cabin.model<4 else -1.35,2.195 if cabin.model<4 else 1.35)
-  var arm=Basis(Vector3.UP,yaw)*Vector3.BACK
+  # Swing the default rear view towards the nearest aisle. A short straight
+  # boom looks through the top of the seat shell. Fade this bias towards
+  # the front, retaining at least half-speed at every orbit angle.
+  var shoulder=-signf(selected.x)
+  if cabin.model<4 and absf(selected.x)<1.:shoulder=-shoulder
+  var bias=.95 if high else .86
+  var angle=yaw+shoulder*bias*.5*(1.+cos(yaw))
+  var arm=Basis(Vector3.UP,angle)*Vector3.BACK
   var target=pivot+arm*zoom
-  target.x-=signf(selected.x)*.223*maxf(.0,arm.z)**3
   # Sweep over the raised cushion first. Tilting changes the look direction
   # without driving the lens down into the headrest or up through the bins.
   # Keep the near plane below the vent trim (1.58 m), even when
@@ -286,7 +308,15 @@ func camera(tr):
  observer=eye
  cam.fov=73. if third else fov
  cam.global_transform=tf*Transform3D(rot,eye)
- if cut or last_eye.distance_squared_to(eye)>.018:
+ # Two clear endpoints do not ensure an interpolated camera misses a
+ # divider or overhead trim. Only sweep the local neighbourhood on motion.
+ var jump=cut or last_eye.distance_squared_to(eye)>.018
+ if not jump and last_eye!=eye:
+  for box in near_boxes:
+   if box.intersects_segment(last_eye,eye)!=null:
+    jump=true
+    break
+ if jump:
   # Never interpolate through the cabin when changing rows or retracting the lens.
   tr.jet.reset_physics_interpolation()
   cam.reset_physics_interpolation()

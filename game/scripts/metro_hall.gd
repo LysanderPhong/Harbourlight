@@ -50,6 +50,8 @@ var ready_exit=false
 var ambience=[]
 var view_maps=[]
 var exit_signs=[]
+var exit_badges=[]
+const EXIT_SCALE=1.823
 var fixed_hall=false
 var transfer_dim=28.52
 var rich_window=false
@@ -505,7 +507,7 @@ func guides():
  panel(Vector3(.0,top+2.759,D+.147),4.214,step,"Concourse  •  Tickets",.0,accent,.81)
  for s in [-1.,1.]:
   var d=Vector3(3.412*s,top+1.686,D+2.183)
-  exit_tile(d,str(net.doors[net.primary].ref),PI*-.5*s,1.823)
+  exit_badges.append(exit_tile(d,str(net.doors[net.exit_number].ref),PI*-.5*s,EXIT_SCALE,plan.en+" Station"))
 func line_titles():
  var result=PackedStringArray()
  for i in members:result.append(net.lines[i].zh)
@@ -524,6 +526,10 @@ func refresh_gates():
  var index=net.exit_number
  var gate=net.doors[index]
  for el in exit_signs:el.text="↑   出口   "+gate.ref+"     Way out"
+ for badge in exit_badges:
+  badge.text=gate.ref
+  var span=badge.font.get_string_size(badge.text,HORIZONTAL_ALIGNMENT_LEFT,-1,badge.font_size).x
+  badge.pixel_size=EXIT_SCALE*minf(.344/float(badge.font_size),.397/maxf(1.,span))
 func gallery(side:float,is_west:bool):
  var x=half*side
  var angle=-side*PI*.5

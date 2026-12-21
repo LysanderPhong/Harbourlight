@@ -115,7 +115,7 @@ func click(g,n):
   g.avatar.rotation.y=g.yaw+PI
   g.cars.apron_pool(g.player.position,g.yaw,id)
   g.pitch=.06
-  g.notice("F 工作车   ·   沿黄线行车、青色步道步行    T2 / 511 – 525",5.)
+  g.notice("F 工作车   ·   "+g.city.airport.ground_routes.direction_hint(),5.)
   return
  if e.current<0:
   e.metro.opener(e,e.metro.gate_id(int(e.metro.codes.AIR)))
