@@ -20,6 +20,7 @@ var portico
 var name_cards=[]
 var noticed=Vector3.INF
 const PLATE_FONT=preload("res://ui/strong.otf")
+const Venue=preload("res://scripts/venue.gd")
 const SUITES=preload("res://scripts/suites.gd")
 const BRAND=["南風冰室","金海茶餐廳","榕記麵家","海岸咖啡","港匯大廈","雲庭中心","景泰商業","明川大廈","山海旅館","璟灣酒店","海風賓館","灣岸酒店","昌盛百貨","友利便利店","合興士多","好日鮮果","銀河唱片","浮光畫廊","半島書屋","拾光藝廊","海景大廈","東昇樓","寧安閣","翠園大廈","海港茶室","海鷗餅家","天際餐廳","海風小築"]
 
@@ -76,6 +77,7 @@ func build(d,bank,q:int):
    var tag=int(line[5])
    if int(line[7])!=2 and (not primary.has(tag) or prominence(tag,line)>prominence(tag,primary[tag])):primary[tag]=line
  for tag in city.fronts:
+  if city.units.address.has(tag):continue
   var site=city.fronts[tag]
   var cell=grid(site[1],site[2])
   if int(site[5])!=0:
@@ -121,11 +123,14 @@ func advance(eye:Vector3,immediate:bool=false):
    for z in range(-r,r+1):
     if x*x+z*z>r*r+r+1:continue
     var idx=center+Vector2i(x,z)
-    if not raw.has(idx) and not rows.has(idx) and not new_rows.has(idx) and not joinery.directory.has(idx):continue
+    if not raw.has(idx) and not rows.has(idx) and not new_rows.has(idx) and not joinery.directory.has(idx) and not city.units.visual.has(idx):continue
     wanted[idx]=true
     if not active.has(idx):queued.append(idx)
   for idx in active.keys():
    if not wanted.has(idx):
+    # A footstep across the same grid line should not rebuild the shopfronts.
+    var delta=(Vector2(idx)+Vector2(.5,.5))*STEP-Vector2(eye.x,eye.z)
+    if not immediate and delta.length_squared()<pow((r+.72)*STEP,2):continue
     doors.drop(idx)
     active[idx].queue_free()
     active.erase(idx)
@@ -138,12 +143,23 @@ func advance(eye:Vector3,immediate:bool=false):
   if not immediate and Time.get_ticks_usec()-tm>613:break
  previous=eye
 
+# profile.gdshader expands a unit strip in +X and +Y using INSTANCE_CUSTOM.
+# The profile pack contains yaw-only transforms. Bound both endpoints, with
+# room for projecting mullions, the shop eave and the ledge above the roof.
+func profile_bounds(buf:PackedFloat32Array)->AABB:
+ var box=AABB(Vector3(buf[3],buf[7],buf[11]),Vector3.ZERO)
+ for j in range(0,buf.size(),16):
+  var base=Vector3(buf[j+3],buf[j+7],buf[j+11])
+  var width=maxf(buf[j+12],buf[j+15])
+  var top=base+Vector3(buf[j]*width,maxf(buf[j+13],6.64),buf[j+8]*width)
+  box=box.expand(base).expand(top)
+ return box.grow(2.5)
+
 func show_cell(k:Vector2i):
  var holder=Node3D.new()
  holder.name="Plinth"+str(k.x)+"_"+str(k.y)
  add_child(holder)
  active[k]=holder
- var rel=(Vector2(k)+Vector2(.5,.5))*STEP
  for pair in raw.get(k,[]):
   var style:int=pair[0]
   var buf:PackedFloat32Array=pair[1]
@@ -153,7 +169,8 @@ func show_cell(k:Vector2i):
   mm.mesh=b.model("profile"+str(style))
   mm.instance_count=buf.size()/16
   mm.buffer=buf
-  mm.custom_aabb=AABB(Vector3(rel.x-89.,-6.,rel.y-89.),Vector3(178.,325.,178.))
+  if pair.size()==2:pair.append(profile_bounds(buf))
+  mm.custom_aabb=pair[2]
   var mi=MultiMeshInstance3D.new()
   mi.multimesh=mm
   mi.layers=2
@@ -166,6 +183,20 @@ func show_cell(k:Vector2i):
  var batches={}
  var leaves={}
  for row in rows.get(k,[]):gather(row,batches)
+ for site in city.units.visual.get(k,[]):
+  var tag=site[0]
+  var pt=city.grounded(site[1],site[2])
+  var tr=Transform3D(Basis(Vector3.UP,site[3]),pt)
+  if tag<city.units.BASE:
+   var trade=city.shop_id(tag,0)
+   var design={0:"diner",3:"market",4:"books",6:"tea"}[trade/4]
+   var tf=tr.scaled_local(Vector3((site[4]-.1)/8.54,1.14,1.))
+   for model in ["trade_"+design,"shop_"+str(trade),"letters_shop"+str(trade),"seal_shop","leaf_shop_a","leaf_shop_b"]:push(batches,model,tf)
+  else:
+   var width=site[4]/3.
+   var tf=tr.translated_local(Vector3(.0,.0,.16)).scaled_local(Vector3(width,1.,1.))
+   push(batches,"arcade_infill"+str(posmod(tag,4)),tf)
+   for model in ["leaf_shop_a","leaf_shop_b"]:push(batches,model,tf.translated_local(Vector3(.0,.023,.053)))
  for site in new_rows.get(k,[]):
   var p=city.grounded(site[1],site[2])
   var tf=Transform3D(Basis(Vector3.UP,site[3]),p)
@@ -190,6 +221,7 @@ func show_cell(k:Vector2i):
   var inside=name.begins_with("atrium_") or name.begins_with("trade_")
   var near=name.begins_with("letters_")
   mi.visibility_range_end=[54.,81.,133.][quality] if inside else ([53.,86.,121.][quality] if near else [73.,127.,180.][quality])
+  mi.visibility_range_end_margin=[3.,5.,7.][quality]
   if not outside or near:mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   holder.add_child(mi)
  for line in ["hall","shop"]:
@@ -263,7 +295,7 @@ func gather(row,batches):
   var id=city.shop_id(tag,room_code)
   var scale=Vector3(width/8.54,height/4.14,1.)
   var tf=outside.scaled_local(scale)
-  if city.public_front.has(tag):
+  if city.public_front.has(tag) or address_kind(tag)!="":
    push(batches,"bay_civic",tf)
    push(batches,"seal_shop",tf)
    push(batches,"leaf_shop_a",tf)
@@ -316,11 +348,16 @@ func gather(row,batches):
   elif kind==5:push(batches,"letters_pier",tf)
   elif not apt:push(batches,"letters_office"+str(variant),tf)
 
+var mapped_venues={}
+func address_kind(tag:int):
+ if not city.accessible.has(tag):return ""
+ if not mapped_venues.has(tag):mapped_venues[tag]=Venue.category(city.accessible[tag])
+ return mapped_venues[tag]
 func has_title(tag:int):
  if not city.accessible.has(tag):return false
  if SUITES.LANDMARKS.has(tag):return true
  var row=city.accessible[tag]
- return int(row[3]) in [1,2,5] and row[4]!=""
+ return row[4]!="" and (int(row[3]) in [1,2,5] or address_kind(tag)!="")
 
 func plate(tag:int):
  var item=city.accessible[tag]
@@ -348,7 +385,7 @@ func update_signs(eye:Vector3):
     if offset.length_squared()>34.*34.:continue
     var style=int(gate[4])
     if style==1 and not has_title(tag):continue
-    if style==2 and not SUITES.LANDMARKS.has(tag) and not city.public_front.has(tag):continue
+    if style==2 and not SUITES.LANDMARKS.has(tag) and not city.public_front.has(tag) and address_kind(tag)=="":continue
     items.append([offset.length_squared(),tag])
  items.sort()
  for pair in items:

@@ -93,15 +93,15 @@ vec3 radiance(vec3 place,vec3 incoming,vec3 n,uvec2 data,float reach){
   optic+=daylight*direct*(.094+flare*1.46);
   float cover=office?.85:.54;
   shade*=.65+.35*m;
-  shade=mix(shade,(optic+inside)*(.71+.53*paint.rgb),cover*frame);
+  shade=mix(shade,(optic+inside)*(.71+.53*tint),cover*frame);
   if(v<6.3)shade+=vec3(1.,.58,.25)*frame*(.018+.17*night);
  }else if(type==60u){
   shade+=vec3(.244,.134,.072)*(.37+.76*night);
  }else if(type==68u){
   shade*=.69+grain(floor(place.xz*.137))*.33;
  }
- vec3 veil=sky*.743+daylight*(.061+.091*warm)*lens.solar.w;
- float optical=exp2(-reach*(.00054+.00086*rain));
+ vec3 veil=mix(sky*.743+daylight*(.061+.091*warm)*lens.solar.w,vec3(.52,.56,.62)*(.62+.38*lens.solar.w),lens.forward.w*.45);
+ float optical=exp2(-reach*((.00038+.00016*(1.-lens.forward.w))+.00086*rain));
  return mix(veil,shade,optical);
 }
 void main(){
@@ -159,6 +159,8 @@ var triangles=0
 var calls=0
 var building_ms=0
 var frame_buffer=RID()
+var unpacked_vertices=PackedByteArray()
+var unpacked_props=PackedByteArray()
 func hold(id:RID):
  if id.is_valid():keep.append(id)
  else:failure="allocation"
@@ -192,12 +194,7 @@ func uniform_slot(type,i:int,id:RID):
  u.binding=i
  u.add_id(id)
  return u
-func setup(rd:RenderingDevice,bytes:PackedByteArray)->bool:
- device=rd
- var tick=Time.get_ticks_msec()
- if not rd or not rd.has_feature(RenderingDevice.SUPPORTS_RAYTRACING_PIPELINE):
-  failure="unsupported"
-  return false
+func unpack(bytes:PackedByteArray)->bool:
  if bytes.size()<16 or bytes.slice(0,4).get_string_from_ascii()!="BV02":
   failure="missing survey"
   return false
@@ -206,6 +203,22 @@ func setup(rd:RenderingDevice,bytes:PackedByteArray)->bool:
  if triangles<3 or triangles>2500000 or bytes.size()!=16+count+bytes.decode_u32(12):
   failure="data size"
   return false
+ unpacked_vertices=bytes.slice(16,16+count).decompress(triangles*36,FileAccess.COMPRESSION_DEFLATE)
+ unpacked_props=bytes.slice(16+count).decompress(triangles*8,FileAccess.COMPRESSION_DEFLATE)
+ if unpacked_vertices.size()!=triangles*36 or unpacked_props.size()!=triangles*8:
+  unpacked_vertices=PackedByteArray()
+  unpacked_props=PackedByteArray()
+  failure="geometry"
+  return false
+ return true
+func setup(rd:RenderingDevice,bytes:PackedByteArray=PackedByteArray())->bool:
+ device=rd
+ var tick=Time.get_ticks_msec()
+ if not rd or not rd.has_feature(RenderingDevice.SUPPORTS_RAYTRACING_PIPELINE):
+  failure="unsupported"
+  return false
+ if unpacked_vertices.is_empty() or unpacked_props.is_empty():
+  if not unpack(bytes):return false
  var rg=shader(GENERATOR,RenderingDevice.SHADER_STAGE_RAYGEN)
  var ms=shader(MISS,RenderingDevice.SHADER_STAGE_MISS)
  var ch=shader(CLOSEST,RenderingDevice.SHADER_STAGE_CLOSEST_HIT)
@@ -224,8 +237,10 @@ func setup(rd:RenderingDevice,bytes:PackedByteArray)->bool:
   failure="table"
   return false
  rd.hit_sbt_range_update(table,hit_range,0,PackedInt32Array([0]))
- var vertices=bytes.slice(16,16+count).decompress(triangles*36,FileAccess.COMPRESSION_DEFLATE)
- var props=bytes.slice(16+count).decompress(triangles*8,FileAccess.COMPRESSION_DEFLATE)
+ var vertices=unpacked_vertices
+ var props=unpacked_props
+ unpacked_vertices=PackedByteArray()
+ unpacked_props=PackedByteArray()
  if vertices.size()!=triangles*36 or props.size()!=triangles*8:
   failure="geometry"
   return false
@@ -275,6 +290,8 @@ func remove_targets():
   device.free_rid(normals)
   normals=RID()
 func screen(extent:Vector2i,readback=false)->bool:
+ if extent.x<1 or extent.y<1:
+  failure="extent";return false
  remove_targets()
  size=extent
  returns=image_for(extent,readback)
@@ -294,7 +311,7 @@ static func constants(tf:Transform3D,fov:float,aspect:float,solar:Vector3,energy
  var d=-tf.basis.z
  return PackedFloat32Array([a.x,a.y,a.z,night,h.x,h.y,h.z,warmth,v.x,v.y,v.z,rain,d.x,d.y,d.z,gold,solar.x,solar.y,solar.z,energy]).to_byte_array()
 func trace(parameters:PackedByteArray):
- if not layout.is_valid():return
+ if not device or not layout.is_valid() or size.x<1 or size.y<1 or parameters.size()!=80:return
  device.buffer_update(frame_buffer,0,parameters.size(),parameters)
  var cmd=device.raytracing_list_begin()
  device.raytracing_list_bind_raytracing_pipeline(cmd,pipeline)

@@ -95,8 +95,8 @@ func update(city:City,axle:Node3D,shell:Node3D,dt:float,speed:float,angular:floa
  var load_g=clampf((speed-last_v)/h,-16.3,11.7)
  acceleration=lerpf(acceleration,load_g,step)
  var lean=clampf(-angular*speed,-14.8,14.8)
- var pitch=clampf(acceleration*(.00126 if heavy else .00192),-.04,.03)
- var roll=clampf(lean*(.00363 if heavy else .00281),-.062,.062)
+ var pitch=clampf(acceleration*(.00153 if heavy else .00228),-.04,.03)
+ var roll=clampf(lean*(.00408 if heavy else .00328),-.062,.062)
  var weight=clampf(absf(lean)*.00069+absf(acceleration)*.00063,.0,.015)
  if brake and absf(speed)>.45:weight+=.0014
  home=support+Vector3(pitch,-weight,roll)

@@ -11,7 +11,7 @@ void fragment(){
  float lit=max(.0,UV2.x);
  float electric=UV2.y;
  float day=1.;
- if(electric>.5&&electric<1.5)day=.17+.96*night;
+ if(electric>.5&&electric<1.5)day=.17+.96*night+.19*smoothstep(.58,1.,night)*smoothstep(.32,.81,lit);
  if(electric>1.5&&electric<2.5){
   vec2 cell=UV*vec2(3072.,2048.)/3.;
   float r=length(fract(cell)-.5);

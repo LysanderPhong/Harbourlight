@@ -5,6 +5,7 @@ render_mode cull_disabled,diffuse_burley,specular_schlick_ggx;
 uniform sampler2D weathering:filter_linear_mipmap,repeat_enable;
 uniform sampler2D satin:filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D groundfield:filter_linear_mipmap,repeat_disable;
+uniform sampler2D taxi_lane : filter_linear,repeat_disable,hint_default_black;
 uniform sampler2D concrete:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D flow:filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D relief:hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
@@ -203,6 +204,31 @@ void fragment(){
  }else{
   lum=paint*(1.252+night*3.66);
   rough=.347;
+ }
+ if(style==0){
+  vec2 apron=v.xz;
+  float lane=texture(taxi_lane,(apron+vec2(512.,900.))/vec2(3200.,1800.)).r;
+  bool remote=(apron.x>66. && apron.x<3400. && abs(abs(apron.y)-635.)<48. && (apron.x<1925. || apron.x>2130.));
+  remote=remote || (apron.x>409. && apron.x<543. && apron.y< -498. && apron.y> -598.);
+  remote=remote || (apron.x>819. && apron.x<1702. && abs(abs(apron.y)-455.)<48.);
+  vec3 chip=texture(aggregate,apron*.089).rgb;
+  vec2 slab=abs(fract(apron/6.)-.5);
+  float seam=1.-.27*smoothstep(.482,.5,max(slab.x,slab.y));
+  vec3 asphalt=vec3(.091,.101,.116)+chip*.32;
+  vec3 apron_base=(vec3(.21,.219,.239)+chip*.38)*seam;
+  if(remote || lane>.05){
+   base=mix(remote?apron_base:base,asphalt,smoothstep(.05,.35,lane));
+   base=mix(base,vec3(.94,.58,.045),smoothstep(.964,.998,lane));
+   rough=.77;
+   // The underlying terrain mixes wet apron, concrete and grass lighting.
+   // Use one matte asphalt response across the whole temporary taxi ribbon.
+   metal=.0;
+   spec=.16;
+   lum=vec3(.0);
+   normal=normalize(n);
+   AO=1.;
+   AO_LIGHT_AFFECT=1.;
+  }
  }
  ALBEDO=base;
  NORMAL=normalize((VIEW_MATRIX*vec4(normal,0.)).xyz);

@@ -26,6 +26,7 @@ var selected=-1
 var target=-1
 var legs=[]
 var waiting=false
+var wait_left=0.
 var visited={}
 var recent=[]
 var trip_cache={}
@@ -68,6 +69,17 @@ func setup(c):
   for i in station.gates.size():station.gates[i]=int(station.gates[i])
   for i in station.lines.size():station.lines[i]=int(station.lines[i])
  codes=data.by_code
+ # Kowloon E4 on the Elements side of Nga Cheung Road. Move the module,
+ # walk-up axis and exit together, before indexing any spatial cells.
+ var kow=gate_id(int(codes.KOW))
+ var street=doors[kow]
+ street.x=-964.6852
+ street.z=-1131.1971
+ street.yaw=-1.9426
+ street.s=1.
+ street.spawn=[street.x+sin(street.yaw)*4.6,street.z+cos(street.yaw)*4.6]
+ # The old filler skirt was measured against the internal podium wall.
+ collars.erase(str(kow))
  for link in data.walks:
   walks[int(link[0])]=int(link[1])
   walks[int(link[1])]=int(link[0])
@@ -191,6 +203,8 @@ func record(id:int):
  recent.push_front(id)
  if recent.size()>7:recent.pop_back()
 func show(e):
+ if e.current!=7 or e.ride_id>=0 or not is_instance_valid(e.interior) or e.g.boarding.busy:return
+ waiting=false
  var id=e.stop
  if target>=0:
   selected=target
@@ -203,9 +217,18 @@ func show(e):
  e.g.open_panel("rail")
  e.g.hud.choice=selected
 func pick(e,to:int):
- if to==e.stop or not valid(to):return
+ if not valid(to) or e.ride_id>=0 or e.current!=7 or e.g.boarding.busy or not is_instance_valid(e.interior):return
+ if to==e.stop:
+  e.g.close_panel()
+  clear_path()
+  e.interior.route_mark()
+  e.g.notice("已在本站，路线已取消")
+  return
  var draft=find(e.stop,to)
- if draft.is_empty():return
+ if draft.is_empty():
+  e.g.close_panel()
+  e.g.notice("暂无可用行程，按 M 重新选择")
+  return
  legs=draft.duplicate(true)
  target=to
  selected=to
@@ -264,12 +287,20 @@ func action(e):
  if legs.is_empty() or walk_next():show(e)
  else:board(e)
 func board(e):
- if legs.is_empty() or walk_next() or e.ride_id>=0:return
+ if legs.is_empty() or walk_next() or e.ride_id>=0 or e.g.boarding.busy:return
+ if not is_instance_valid(e.interior) or e.interior.moving_lift() or not e.interior.at_platform():return
  if e.interior.different_island():
   e.interior.take_lift()
   return
- if e.rail and e.interior.chosen_rail().opened<.76:
+ var train=e.interior.chosen_rail()
+ if not is_instance_valid(train):
+  waiting=false
+  e.g.notice("列车未就绪，按 M 重新选择")
+  return
+ if train.opened<.76:
+  if waiting:return
   waiting=true
+  wait_left=train.CYCLE+1.
   e.g.notice("列车到站开门后自动上车    ·    Q  取消",3.6)
   return
  depart(e)
@@ -278,10 +309,17 @@ func depart(e):
  if id<0 or id==e.stop:return
  waiting=false
  if not e.g.boarding.busy:e.g.boarding.metro(e.g,true,id)
-func station_tick(e):
+func station_tick(e,dt:float):
  if not waiting:return
- if not e.interior.at_platform():waiting=false
- elif e.rail and e.interior.chosen_rail().opened>.88:depart(e)
+ if not is_instance_valid(e.interior) or not e.interior.at_platform() or e.interior.moving_lift() or e.interior.different_island() or legs.is_empty():
+  waiting=false
+  return
+ wait_left-=dt
+ var train=e.interior.chosen_rail()
+ if not is_instance_valid(train) or wait_left<=0.:
+  waiting=false
+  e.g.notice("候车已取消，按 E 重试或按 M 改路线")
+ elif train.opened>.88:depart(e)
 func same_stop(e,id):
  return id>=0 and e.current==7 and e.stop==id
 
@@ -305,8 +343,13 @@ func reach(e,id:int,on_foot=false):
  if not legs.is_empty() and not walk_next():service=int(legs.front()[0])
  focus=service
  e.leave(false)
- var row=doors[exit_id]
- g.warp(row.spawn[0],row.spawn[1],sight(exit_id),false)
+ # While underground there is no need to synchronously build two blocks
+ # of traffic, street props and collision around every transfer.
+ g.player.position=arrival_point(exit_id)
+ g.yaw=sight(exit_id)
+ g.cars.impacts.clear_player()
+ e.poi=-1
+ e.door=null
  e.stop=id
  e.enter(7,e.STOP_NAMES[id]+"站")
  e.back_position=arrival_point(exit_id)
@@ -332,11 +375,18 @@ func surface(e):
  e.back_yaw=sight(id)
  e.back_pitch=-.072
  clear_path()
- e.leave()
- e.g.city.update_area(e.g.player.position,true)
- e.g.scenery.spread(e.g.player.position,true)
- e.g.cars.clear_beyond(e.g.player.position)
- e.g.atlas.set_point(Vector2(e.back_position.x,e.back_position.z),e.g.point_way,true)
+ var pos=e.back_position
+ var view=e.back_yaw
+ var first=e.g.first
+ e.leave(false)
+ e.g.warp(pos.x,pos.z,view,false,true)
+ e.g.first=first
+ e.g.avatar.visible=not first
+ e.g.shadow.visible=not first
+ e.g.pitch=-.072
+ e.g.player.reset_physics_interpolation()
+ e.until_clear=true
+ e.return_lock=.972
  e.g.notice(e.STOP_NAMES[e.stop]+"站    ·    "+doors[id].ref+" 出口")
 func from_west(e,code:String):
  var g=e.g

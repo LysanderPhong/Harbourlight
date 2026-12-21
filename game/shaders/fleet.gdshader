@@ -48,7 +48,7 @@ void fragment(){
   float lamp=smoothstep(.46,.744,dot(col,vec3(.255,.644,.101)));
   energy=e*(v+(1.-v)*night)*(.018+.982*power);
   energy*=mix(1.,.674+.326*night,lamp);
-  energy*=mix(1.,1.68,tail*braking);
+  energy*=mix(1.,1.68+.38*night,tail*braking);
   col*=mix(.48+.47*power,.076+.296*power+.114*night,lamp);
   r=mix(.327,.224,lamp);
   metal=mix(.22,.37,lamp);

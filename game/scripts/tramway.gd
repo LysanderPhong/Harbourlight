@@ -62,10 +62,10 @@ func refuge_clear(a:Vector2,b:Vector2)->bool:
  return true
 
 static func at(line:Dictionary,t:float)->Vector2:
- if t<=.0:return line.p[0]
+ if not is_finite(t) or t<=.0:return line.p[0]
  if t>=line.total:return line.p[-1]
  var i=clampi(line.s.bsearch(t),1,line.s.size()-1)
- var alpha=(t-line.s[i-1])/(line.s[i]-line.s[i-1])
+ var alpha=(t-line.s[i-1])/maxf(.0001,line.s[i]-line.s[i-1])
  return line.p[i-1].lerp(line.p[i],clampf(alpha,.0,1.))
 
 static func axles(line:Dictionary,t:float)->Vector2:
@@ -131,11 +131,14 @@ func nearby(pos:Vector2,maximum:float):
  parts.sort_custom(func(a,b):return a[0]<b[0])
  return parts
 
-func board(host,id:int,along:float):
+func board(host,id:int,along:float,first:bool=false):
+ if not is_finite(along):return null
  var route=routes[id]
  if along<3. or along>=route.total-15.:return null
  var pt=chassis(route,along)
  var pos=host.d.grounded(pt.x,pt.z)
+ var tram_vel=Vector3(-sin(pt.y),.0,-cos(pt.y))*7.91
+ if not host.spawn_clear(pos,tram_vel,first and not host.driving,false):return null
  if not host.impacts.can_park(pos,8,pt.y):return null
  if not schedules.is_empty():
   for other in host.moving:
@@ -218,6 +221,7 @@ func match_train(p:Vector2,yaw:float):
  return candidates[dispatch%candidates.size()]
 
 func run_local(o,dt,solver,gap):
+ if dt<=.00001 or not is_finite(dt) or not is_instance_valid(o.node):return
  var host=solver.host
  var node=o.node
  var line=o.line
@@ -290,7 +294,8 @@ func run_local(o,dt,solver,gap):
  if obstruction:o.speed=.0
  if o.speed<.001:
   o.wait+=dt
-  if o.wait>18. and gap>65.*65.:host.remove_car(o)
+  var hidden=solver.observing and (node.position-solver.observer).dot(solver.sight)<.0
+  if o.wait>18. and not host.protected_view(o.node.position) and (gap>(152.*152. if host.driving else 65.*65.) or (hidden and gap>42.*42.)):host.remove_car(o)
   return
  o.wait=.0
  o.cursor=t
@@ -301,23 +306,51 @@ func run_local(o,dt,solver,gap):
  pivot(o)
 
 func launch(host,pos:Vector3,first:bool)->bool:
+ if not pos.is_finite():return false
  if host.guide and host.guide.get("passenger",false):return false
  var needed=1 if host.config==0 else 2
  for vehicle in host.moving:
   if vehicle.t==8:needed-=1
  if needed<=0:return false
  var v=Vector2(pos.x,pos.z)
- var picks=nearby(v,91.)
- var initial=[-37.8,45.,-66.] if first else [-68.,-93.,88.]
+ if first and not host.driving:
+  var picks_init=nearby(v,91.)
+  var count_init=0
+  for p in picks_init:
+   for n in [-37.8,45.,-66.]:
+    var t=p[2]+n
+    var gap=at(routes[p[1]],t).distance_to(v)
+    if gap<18.9 or gap>132.:continue
+    count_init+=1
+    if board(host,p[1],t,true)!=null:return true
+    if count_init>7:return false
+  return false
+ var fmin=host.traffic_forward_min()
+ var fmax=host.traffic_outer_max()
+ var picks=[]
+ if host.driving:
+  var fwd=host.primary_forward()
+  var ahead=v+Vector2(fwd.x,fwd.z)*(fmin+34.)
+  picks=nearby(ahead,118.)
+  for extra in nearby(v,136.):
+   if picks.size()<10:picks.append(extra)
+ else:
+  picks=nearby(v,128.)
+ var offsets=[-32.,32.,-74.,74.,-118.,118.,-172.,172.,-216.,216.] if host.driving else [-76.,-104.,86.,-132.,116.]
  var count=0
  for p in picks:
-  for n in initial:
+  var route=routes[p[1]]
+  for n in offsets:
    var t=p[2]+n
-   var gap=at(routes[p[1]],t).distance_to(v)
-   if gap<(18.9 if first else 48.) or gap>132.:continue
+   if t<3. or t>=route.total-15.:continue
+   var pt=chassis(route,t)
+   var gap=Vector2(pt.x,pt.z).distance_to(v)
+   if gap>fmax:continue
+   var tram_vel=Vector3(-sin(pt.y),.0,-cos(pt.y))*7.91
+   if not host.spawn_clear(Vector3(pt.x,pos.y,pt.z),tram_vel,false,false):continue
    count+=1
-   if board(host,p[1],t)!=null:return true
-   if count>7:return false
+   if board(host,p[1],t,false)!=null:return true
+   if count>9:return false
  return false
 
 func rail_sound(host,o,dt:float,ds:float):
@@ -363,6 +396,7 @@ func chime(host,o,dt:float,ds:float):
   o.sound_cool=9.27
 
 func step(o,observer:Vector3,dt:float,space,solver):
+ if dt<=.00001 or not is_finite(dt) or not is_instance_valid(o.node):return
  var host=solver.host
  var gap=observer.distance_squared_to(o.node.position)
  if o.has("service_id"):
@@ -370,7 +404,8 @@ func step(o,observer:Vector3,dt:float,space,solver):
   return
  if o.cursor>=o.line.total-FRONT-.041:
   if o.rattle:o.rattle.stop()
-  if gap>34.*34.:host.remove_car(o)
+  var hidden_end=solver.observing and (o.node.position-solver.observer).dot(solver.sight)<.0
+  if gap>(148.*148. if host.driving and not hidden_end else 34.*34.) and not host.protected_view(o.node.position):host.remove_car(o)
   else:o.speed=.0
   return
  var node:CharacterBody3D=o.node
@@ -398,7 +433,8 @@ func step(o,observer:Vector3,dt:float,space,solver):
  if gap<2352.:chime(host,o,dt,gap)
  if o.speed<.06:
   o.wait+=dt
-  if o.wait>39.6 and gap>40.*40.:host.remove_car(o)
+  var hidden_wait=solver.observing and (o.node.position-solver.observer).dot(solver.sight)<.0
+  if o.wait>39.6 and not host.protected_view(o.node.position) and (gap>(148.*148. if host.driving and not hidden_wait else 40.*40.)):host.remove_car(o)
   else:
    solver.orient(o,dt)
    pivot(o)
@@ -491,6 +527,7 @@ static func reserve(host):
  # Retire conflicting ambient spawns during boarding / at stream distance.
  # Authored changes to the player's parked fleet stay in the parking ledger.
  for o in host.moving.duplicate()+host.parked.values():
+  if not is_instance_valid(o.node):continue
   var q=o.node.position
   var dist=q.distance_squared_to(host.actor.position)
   if dist>117.*117. or dist<70.*70. and g.has("started"):continue
@@ -499,6 +536,7 @@ static func reserve(host):
  g.started=true
 
 func driver(host,dt:float)->bool:
+ if dt<=.00001 or not is_finite(dt):return false
  var guide=host.guide
  var car:CharacterBody3D=host.actor
  var solver=host.impacts

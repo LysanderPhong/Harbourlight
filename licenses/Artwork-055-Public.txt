@@ -1,0 +1,10 @@
+﻿暮港 0.5.5  ·  Windows 公开试玩版
+本包使用专为本项目绘制的城市插画、文字海报和车身广告。航站楼屏幕、车标字样和部分飞机涂装为游戏版设计，航司及交通名称用于场景识别。
+中国国旗与香港特别行政区区旗用于场景内旗杆展示。参考香港特别行政区政府礼宾处公开规格及图样。
+https://www.protocol.gov.hk/tc/flags-emblems-anthem.html
+https://www.protocol.gov.hk/images/flag.ps
+https://commons.wikimedia.org/wiki/File:Flag_of_the_People%27s_Republic_of_China.svg
+部分垂尾绘制依据 abbyfour/airline-tails，图样做了栅格化及模型投影。参见 Additional-051.txt 和 airline-tails-Apache-2.0.txt。
+原项目的参考链接仅用于记录来源，旧版说明中有关本地开发工具、项目源文件、安装器和内部版本的描述不代表它们包含在此发行包里。
+本项目免费提供。本游戏及图像并非任何相关品牌、政府、航空公司或交通机构的官方产品，也未获得其背书。名称及商标归各自权利人所有。
+The illustrated advertising, gate displays and vehicle graphics have been prepared for this game edition. Marks and names are used for identification. No endorsement or affiliation is implied. Fictional destinations, timetables and fares should not be used for navigation.

@@ -1,0 +1,32 @@
+[
+  {
+    "name": "stops_tc.txt",
+    "url": "https://static.data.gov.hk/td/pt-headway-tc/stops.txt",
+    "sha256": "235a682882ff1d299bfb45484def023552f5ff9e8cab3ffce87b98d56222a6b1",
+    "date": "Tue, 08 Dec 2026 08:04:46 GMT"
+  },
+  {
+    "name": "stops_en.txt",
+    "url": "https://static.data.gov.hk/td/pt-headway-en/stops.txt",
+    "sha256": "28954f933e718a54038d771315df839fe2effe9b16e88016211b538a47ff662b",
+    "date": "Tue, 08 Dec 2026 08:04:37 GMT"
+  },
+  {
+    "name": "routes_hk.txt",
+    "url": "https://static.data.gov.hk/td/pt-headway-en/routes.txt",
+    "sha256": "739f85cd0c086623699ab0d2d287850c62526bbd2b87386c366ac261ccde6807",
+    "date": "Tue, 08 Dec 2026 08:04:37 GMT"
+  },
+  {
+    "name": "hk_info.html",
+    "url": "https://www.info.gov.hk/gia/general/202510/09/P2025100900161.htm",
+    "sha256": "33657dc448f9a39ca399ed7206fcdc0339efe042fb731506f186b63be93be4e8",
+    "date": "Thu, 09 Oct 2025 04:00:06 GMT"
+  },
+  {
+    "name": "gtfs_terms.html",
+    "url": "https://data.gov.hk/en/terms-and-conditions",
+    "sha256": "c901a8f56c42a4cbcb2502c10d3623309529500e38f5d6c247aab68c6149dde0",
+    "date": "Tue, 08 Dec 2026 01:43:27 GMT"
+  }
+]

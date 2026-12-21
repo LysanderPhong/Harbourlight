@@ -1,6 +1,83 @@
 extends Node3D
+const PAINTS={"3U": ["e72b35","fed329",1,"icon",{"wing":"ef2635","eng":"eeefef","tspan":13.0,"tz":8.2,"tarc":2.01,"th":2.23,"tmode":0.0,"nomir":false,"tscale":1.245}],
+ "5J": ["fcd116","0099a8",30,"tail",{"wing":"ffd600","eng":"e9eced","tmode":0.0,"nomir":false,"tscale":1.13,"tspan":17.0,"tz":8.2,"tarc":2.0,"th":2.35}],
+ "6E": ["18278b","00aeed",42,"icon",{"wing":"1e228c","eng":"161c80","tspan":12.0,"tz":8.2,"tarc":1.9,"th":3.0,"tmode":0.0,"tscale":1.06,"nomir":false}],
+ "7C": ["ff5500","008dcc",4,"tail",{"wing":"ff691e","eng":"ff691e","tspan":15.0,"tz":8.2,"tarc":1.94,"th":2.8,"tmode":0.0,"nomir":true,"tscale":1.245}],
+ "9G": ["d11b31","ffbe23",42,"tail",{"wing":"cf293d","eng":"f2f3f4","tspan":16,"tz":8.2,"tarc":2.01,"th":1.83,"tmode":0.0,"nomir":false,"tscale":1.19}],
+ "AC": ["16181c","d80c22",5,"tail",{"wing":"101215","eng":"14161b","tspan":17.0,"tz":8.2,"tarc":1.8,"th":1.85,"tmode":0.0,"tscale":1.13,"nomir":false}],
+ "AF": ["ffffff","172b58",6,"icon",{"wing":"182848","eng":"efefef","tspan":18.0,"tz":8.2,"tarc":1.86,"th":2.2,"tmode":0.0,"tscale":1.05,"nomir":false}],
+ "AI": ["ad1034","f5ae32",42,"tail",{"wing":"b30b23","eng":"d30927","tspan":20.0,"tz":8.2,"tarc":1.87,"th":2.15,"tmode":0.0,"tscale":0.86,"nomir":false}],
+ "AK": ["e31225","ffffff",41,"tail",{"wing":"e52024","eng":"e52024","tmode":0.0,"nomir":true,"tscale":1.19,"tspan":23.0,"tz":8.2,"tarc":1.0,"th":4.7}],
+ "AY": ["ffffff", "0a1841", 0, "icon"],
+ "BA": ["112a63", "e3223d", 0, "icon"],
+ "BI": ["ffd214","1b1718",42,"mark",{"wing":"ffd223","eng":"ffd223","tspan":17.0,"tz":8.2,"tarc":1.83,"th":2.8,"tmode":0.0,"nomir":false,"tscale":1.19}],
+ "BR": ["006b47","f37021",32,"tail",{"wing":"006443","eng":"f5f5f5","tmode":0.0,"nomir":false,"tscale":1.16,"tspan":19.4,"tz":8.2,"tarc":1.88,"th":1.82}],
+ "CA": ["ffffff", "112951", 0, "tail"],
+ "CI": ["ffffff", "bf6097", 0, "icon"],
+ "CX": ["006c67", "ffffff", 0, "tail"],
+ "CZ": ["008fd5","003b73",37,"tail",{"wing":"068aca","eng":"eceef1","tmode":0.0,"nomir":false,"tscale":1.24,"tspan":23,"tz":8.2,"tarc":1.89,"th":1.83}],
+ "DL": ["142c56","e31d38",5,"icon",{"wing":"132949","eng":"142748","tspan":14.0,"tz":8.2,"tarc":1.92,"th":2.4,"tmode":0.0,"tscale":0.94,"nomir":false}],
+ "EK": ["f4f6f8", "d71921", 39, "tail", {"wing":"d71921","eng":"eef1f4","tmode":1.0,"nomir":false,"tscale":1.0,"tspan":18.5,"tz":8.4,"tarc":1.72,"th":2.25}],
+ "ET": ["fffadd","119950",42,"tail",{"wing":"177740","eng":"f2f4f5","tspan":16.0,"tz":8.2,"tarc":1.96,"th":2.42,"tmode":0.0,"tscale":0.8,"nomir":false}],
+ "EY": ["cbae76","886133",42,"mark",{"wing":"c9a066","eng":"e4d8c1","tspan":16.0,"tz":8.2,"tarc":1.92,"th":2.27,"tmode":0.0,"nomir":true,"tscale":1.05}],
+ "FJ": ["fcfcf7","3d291c",42,"icon",{"wing":"242323","eng":"f3f4f4","tspan":16.0,"tz":8.2,"tarc":1.88,"th":2.13,"tmode":0.0,"tscale":1.05,"nomir":false}],
+ "FM": ["c41832","f7c983",42,"tail",{"wing":"c31a2d","eng":"f0f0f0","tspan":22,"tz":8.2,"tarc":1.87,"th":1.82,"tmode":0.0,"nomir":false,"tscale":1.19}],
+ "GA": ["ffffff","5dd0c4",42,"tail",{"wing":"006a96","eng":"eceff1","tspan":19.0,"tz":8.2,"tarc":2.02,"th":2.06,"tmode":0.0,"nomir":false,"tscale":1.19}],
+ "GJ": ["4fc9d6","dd173d",42,"mark",{"wing":"26baca","eng":"23bbd0","tspan":13.0,"tz":8.2,"tarc":2.01,"th":2.23,"tmode":0.0,"tscale":1.05,"nomir":false}],
+ "HB": ["00a5b5", "008696", 28, "tail", {"wing":"00a5b5","eng":"f2f4f7","tmode":0.0,"nomir":true,"tscale":0.95,"tspan":26.6,"tz":8.4,"tarc":1.32,"th":2.25}],
+ "HO": ["982038","cfaa74",42,"icon",{"wing":"992033","eng":"972040","tspan":14.0,"tz":8.2,"tarc":1.92,"th":2.54,"tmode":0.0,"nomir":false,"tscale":1.05}],
+ "HU": ["d41027","fab020",42,"icon",{"wing":"dc1630","eng":"f2f3f6","tspan":22,"tz":8.2,"tarc":1.87,"th":1.82,"tmode":0.0,"tscale":1.05,"nomir":false}],
+ "HX": ["c8102e","f2a900",42,"tail",{"wing":"d31128","eng":"edeff0","tmode":0.0,"nomir":false,"tscale":1.19,"tspan":21,"tz":8.2,"tarc":1.88,"th":1.9}],
+ "JL": ["ffffff", "cc1429", 0, "tail"],
+ "JX": ["493522", "b58555", 0, "icon"],
+ "KE": ["9dcfee","00256c",42,"tail",{"wing":"6ebee8","eng":"9fd4f3","tmode":0.0,"nomir":false,"tscale":1.245,"tspan":19.0,"tz":8.2,"tarc":1.87,"th":2.02}],
+ "KL": ["ffffff","16477c",42,"tail",{"wing":"00a4de","eng":"f4f6f9","tspan":5.7,"tz":8.2,"tarc":1.95,"th":2.64,"tmode":0.0,"tscale":1.25,"nomir":false}],
+ "LH": ["05164d","ffffff",38,"tail",{"wing":"071748","eng":"eceef1","tmode":0.0,"nomir":false,"tscale":1.245,"tspan":15.0,"tz":8.2,"tarc":1.78,"th":2.47}],
+ "LJ": ["c4da15","672683",42,"tail",{"wing":"bdd32a","eng":"f1f2f3","tspan":15.0,"tz":8.2,"tarc":1.94,"th":2.1,"tmode":0.0,"nomir":false,"tscale":1.19}],
+ "LX": ["e7192c","ffffff",4,"icon",{"wing":"dc1736","eng":"eeeeee","tspan":11.0,"tz":8.2,"tarc":1.96,"th":2.4,"tmode":0.0,"tscale":0.99,"nomir":false}],
+ "MH": ["ffffff","103c87",42,"tail",{"wing":"153071","eng":"eeeeee","tspan":15.0,"tz":8.2,"tarc":1.89,"th":2.3,"tmode":0.0,"nomir":false,"tscale":1.19}],
+ "MM": ["bd1688","e658b6",42,"mark",{"wing":"b5188b","eng":"c21a94","tspan":15.0,"tz":8.2,"tarc":1.9,"th":3.2,"tmode":0.0,"nomir":true,"tscale":1.17}],
+ "MU": ["f4f6f9", "d61926", 0, "tail", {"wing":"f4f6f9","eng":"f2f4f7","tmode":0.0,"nomir":false,"tscale":0.92}],
+ "NH": ["003a89", "008ecb", 0, "mark"],
+ "NZ": ["151519","ffffff",19,"tail",{"wing":"141417","eng":"15151a","tspan":18.3,"tz":8.2,"tarc":1.95,"th":1.82,"tmode":0.0,"nomir":false,"tscale":0.98}],
+ "OD": ["ffffff","ae1245",42,"mark",{"wing":"b01148","eng":"f1f1f2","tspan":13.0,"tz":8.2,"tarc":1.88,"th":2.8,"tmode":0.0,"nomir":true,"tscale":1.05}],
+ "OM": ["0a3881","f9c341",42,"tail",{"wing":"153887","eng":"11397a","tspan":11.0,"tz":8.2,"tarc":2.01,"th":2.23,"tmode":0.0,"nomir":false,"tscale":1.19}],
+ "OQ": ["074b94","14639a",42,"mark",{"wing":"d41430","eng":"eeeeee","tspan":16.0,"tz":8.2,"tarc":1.9,"th":2.15,"tmode":0.0,"nomir":false,"tscale":1.05}],
+ "PG": ["ffffff","164886",3,"tail",{"wing":"104695","eng":"eeeeee","tspan":10.5,"tz":8.2,"tarc":1.9,"th":3.2,"tmode":0.0,"tscale":1.05,"nomir":false}],
+ "PR": ["ffffff","1056a6",42,"icon",{"wing":"023675","eng":"f0f0f1","tspan":20.0,"tz":8.2,"tarc":1.87,"th":2.15,"tmode":0.0,"tscale":1.05,"nomir":false}],
+ "PX": ["ffffff","dd162a",13,"icon",{"wing":"da1833","eng":"f1f1f2","tspan":14.0,"tz":8.2,"tarc":1.91,"th":2.7,"tmode":0.0,"tscale":1.05,"nomir":false}],
+ "QF": ["d40029", "ffffff", 0, "icon"],
+ "QR": ["c8c9cc","5c0632",42,"tail",{"wing":"8d1945","eng":"ccced1","tmode":0.0,"nomir":false,"tscale":1.01,"tspan":21.7,"tz":8.2,"tarc":1.84,"th":3.25}],
+ "SC": ["122047","d71920",42,"tail",{"wing":"073c8b","eng":"f1f1f1","tspan":16,"tz":8.2,"tarc":1.97,"th":2.55,"tmode":0.0,"nomir":false,"tscale":1.19}],
+ "SL": ["ffffff","c11527",42,"tail",{"wing":"d01131","eng":"f1f1f1","tspan":15.0,"tz":8.2,"tarc":1.71,"th":3.2,"tmode":0.0,"tscale":1.19,"nomir":false}],
+ "SQ": ["142952", "f9b028", 0, "tail"],
+ "SU": ["07387c","e22f30",22,"tail",{"wing":"0f337f","eng":"133382","tspan":15,"tz":8.2,"tarc":1.96,"th":2.05,"tmode":0.0,"tscale":1.19,"nomir":false}],
+ "TG": ["4f1c75","d4af37",33,"tail",{"wing":"542178","eng":"f2f2f2","tmode":0.0,"nomir":false,"tscale":1.245,"tspan":10.0,"tz":8.2,"tarc":1.95,"th":2.48}],
+ "TK": ["e30824","ffffff",4,"tail",{"wing":"d91c32","eng":"efefef","tspan":21.0,"tz":8.2,"tarc":1.9,"th":2.08,"tmode":0.0,"tscale":1.24,"nomir":false}],
+ "TR": ["ffd200","181717",40,"tail",{"wing":"ffd600","eng":"ffd600","tmode":0.0,"nomir":true,"tscale":1.22,"tspan":15.4,"tz":9.1,"tarc":1.0,"th":4.1}],
+ "TW": ["ec1b24","82c444",42,"tail",{"wing":"e91221","eng":"f2f2f2","tspan":12.0,"tz":8.2,"tarc":1.47,"th":3.55,"tmode":0.0,"nomir":true,"tscale":1.19}],
+ "UA": ["032d96","009cde",34,"tail",{"wing":"1346a7","eng":"133fb4","tmode":0.0,"nomir":false,"tscale":0.69,"tspan":21.0,"tz":8.2,"tarc":1.94,"th":2.39}],
+ "UO": ["592c82","00b5e2",29,"tail",{"wing":"00bada","eng":"4d217a","tmode":0.0,"nomir":true,"tscale":1.19,"tspan":21.0,"tz":8.2,"tarc":1.89,"th":2.84}],
+ "VJ": ["dc152c","ffd427",26,"tail",{"wing":"e51c29","eng":"e51c29","tspan":22,"tz":9.3,"tarc":1.94,"th":2.22,"tmode":0.0,"tscale":1.05,"nomir":true}],
+ "VN": ["00739a","e5bb70",42,"icon",{"wing":"01698b","eng":"01698b","tspan":19.0,"tz":8.2,"tarc":1.81,"th":2.12,"tmode":0.0,"tscale":1.05,"nomir":false}],
+ "YP": ["162d55","f77736",4,"tail",{"wing":"14204b","eng":"14204b","tspan":17.0,"tz":8.2,"tarc":1.85,"th":2.38,"tmode":0.0,"nomir":false,"tscale":1.23}],
+ "ZE": ["c7103a","ffffff",4,"tail",{"wing":"d31232","eng":"eeeeee","tspan":16.0,"tz":8.2,"tarc":1.75,"th":2.8,"tmode":0.0,"nomir":true,"tscale":1.245}],
+ "ZH": ["d71423","e7b052",42,"tail",{"wing":"e41227","eng":"f0f0f1","tspan":16.0,"tz":8.2,"tarc":1.89,"th":2.12,"tmode":0.0,"tscale":1.11,"nomir":false}]}
+const OPERATORS=["3U", "5J", "6E", "7C", "9G", "AC", "AF", "AI", "AK", "AY", "BA", "BI", "BR", "CA", "CI", "CX", "CZ", "DL", "EK", "ET", "EY", "FJ", "FM", "GA", "GJ", "HB", "HO", "HU", "HX", "JL", "JX", "KE", "KL", "LH", "LJ", "LX", "MH", "MM", "MU", "NH", "NZ", "OD", "OM", "OQ", "PG", "PR", "PX", "QF", "QR", "SC", "SL", "SQ", "SU", "TG", "TK", "TR", "TW", "UA", "UO", "VJ", "VN", "YP", "ZE", "ZH"]
+# Parked reserve aircraft on the paved Midfield West remote apron, not in
+# rows along the runways. Nose x / z, yaw, and the closest existing model.
+const RESERVE_STANDS={
+ "CX":[2020.,-300.,PI*.5,"a359"],"NH":[2020.,-214.,PI*.5,"b789"],
+ "BR":[2020.,-128.,PI*.5,"b789"],"CI":[2020.,-42.,PI*.5,"a359"],
+ "SQ":[2020.,44.,PI*.5,"a359"],"UO":[2020.,130.,PI*.5,"a21n"],
+ "QR":[2020.,216.,PI*.5,"a359"],"LH":[2020.,302.,PI*.5,"a20n"],
+ "HX":[2260.,-300.,PI*.5,"a20n"],"KE":[2260.,-214.,PI*.5,"a333"],
+ "UA":[2260.,-128.,PI*.5,"b789"],"JL":[2260.,-42.,PI*.5,"b789"],
+ "HB":[2260.,44.,PI*.5,"a20n"],"CA":[2260.,130.,PI*.5,"b77w"],
+ "QF":[2260.,216.,PI*.5,"a333"],"5J":[2260.,302.,PI*.5,"a21n"]}
 const WORLD=Vector3(-24378.035,3.697,-2173.425)
 const ROT=-2.80822572
+var ops=preload("res://scripts/hkia_t1/apron_ops.gd").new()
 var planes=[]
 var bank
 var local_flight=false
@@ -8,6 +85,12 @@ var timer=0.
 var jets=[]
 var bridge
 var ground_ops=[]
+var clearance:Curve3D
+var taxi_clock=0.
+var last_time=-1.
+var traffic_hold=0.
+var crossing=Vector3.INF
+var road_time=0.
 var shadows=[]
 var apron_objects
 var runway_exit=Curve3D.new()
@@ -67,7 +150,7 @@ func terminal_enter(e,j:int):
  a.landside=j
  a.look=-PI*.5
  a.tilt=-.048
- a.start=a.p(29.743,.036,.0)
+ a.start=a.p(36.5,.033,[-25.,25.,105.][j])
  a.position_player()
  e.back_position=to_global(Vector3(-308.091,.071,CURB_Z[j]))
  e.back_yaw=wrapf(ROT+PI*.5,-PI,PI)
@@ -78,6 +161,7 @@ func assemble(lib,indoor=false):
  local_flight=indoor
  transform=Transform3D(Basis(Vector3.UP,ROT),WORLD) if not indoor else Transform3D(Basis.IDENTITY,Vector3(.0,-14.262,.0))
  lib.airside()
+ paint_atlas(lib)
  if not indoor:
   lib.instance("cheklapkok",self,Vector3.ZERO,.0,Vector3.ONE,2)
   lib.instance("terminal_shell",self,Vector3.ZERO,.0,Vector3.ONE,2)
@@ -85,8 +169,8 @@ func assemble(lib,indoor=false):
  tarmac.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  if not indoor:lib.instance("north_link",self,Vector3.ZERO,.0,Vector3.ONE,2)
  lib.instance("apron_env",self,Vector3.ZERO,.0,Vector3.ONE,2)
- lib.instance("gatefit",self,Vector3.ZERO,.0,Vector3.ONE,2)
- lib.instance("gate_support",self,Vector3.ZERO,.0,Vector3.ONE,2)
+ if not indoor:lib.instance("gatefit",self,Vector3.ZERO,.0,Vector3.ONE,2)
+ if not indoor:lib.instance("gate_support",self,Vector3.ZERO,.0,Vector3.ONE,2)
  if not indoor:
   ground_centre()
   apron_objects=StaticBody3D.new()
@@ -94,6 +178,24 @@ func assemble(lib,indoor=false):
   add_child(apron_objects)
   for col in JSON.parse_string(FileAccess.get_file_as_string("res://world/pier_shapes.hkd")):
    equipment(apron_objects,Transform3D(Basis(Vector3.UP,col[2]),Vector3(col[0],-.051,col[1])),Vector3(col[3],col[4],col[5]))
+ # The carrier pool keeps all liveries available in memory, but only sixteen
+ # aircraft are actually parked: two 86 m-pitch rows on the paved Midfield
+ # West remote apron west of T1M. The rest stay out of the scene instead of
+ # forming the old 64-airframe ring through the runway strips.
+ for i in OPERATORS.size():
+  var code=OPERATORS[i]
+  var parked=RESERVE_STANDS.has(code)
+  var spec=RESERVE_STANDS.get(code,[])
+  var plane0=plane(str(spec[3]) if parked else ["a359","b77w","a333","b789"][i%4],paint(code))
+  plane0.name="Reserve_"+code
+  if parked:
+   plane0.position=Vector3(spec[0],0.,spec[1])
+   plane0.rotation.y=spec[2]
+   plane0.visible=true
+  else:
+   plane0.position=Vector3(-3000.,0.,2500.)
+   plane0.visible=false
+  ops.reserve(self,plane0,i)
  var parked=JSON.parse_string(FileAccess.get_file_as_string("res://world/ramp.hkd"))
  for k in ["tractor","bus","highlift","carriage"]:
   var list=[]
@@ -111,17 +213,22 @@ func assemble(lib,indoor=false):
   node.layers=2
   node.multimesh=fleet
   add_child(node)
- for i in range(6):
-  var veh=lib.instance("gse_bus" if i%3==0 else "gse_tractor",self,Vector3.ZERO,.0,Vector3.ONE,2)
-  ground_ops.append(veh)
-  if not indoor:
+ # The looping service-road convoy is an exterior-only Airside actor. In the
+ # interior presentation its route crosses the terminal footprint (including
+ # the arrivals hall), where it showed through the floor and read as clipping.
+ # T1 interior keeps the parked stand vehicles plus the animated tow tractors
+ # and baggage carts managed by apron_ops.
+ if not indoor:
+  for i in range(18):
+   var veh=lib.instance("gse_bus" if i%3==0 else "gse_tractor",self,Vector3.ZERO,.0,Vector3.ONE,2)
+   ground_ops.append(veh)
    var body=AnimatableBody3D.new()
    body.sync_to_physics=false
    body.collision_mask=0
    add_child(body)
    equipment(body,Transform3D.IDENTITY,EQUIPMENT.bus if i%3==0 else EQUIPMENT.tractor)
    mobile_shapes.append(body)
- bridge=lib.instance("airbridges",self,Vector3.ZERO,.0,Vector3.ONE,2)
+ if not indoor:bridge=lib.instance("airbridges",self,Vector3.ZERO,.0,Vector3.ONE,2)
  for p in JSON.parse_string(FileAccess.get_file_as_string("res://world/hkia.hkd")):
   if indoor and (p[3]< -142. or p[3]>1080.):continue
   var air=plane(p[1],int(p[2]))
@@ -158,7 +265,42 @@ func assemble(lib,indoor=false):
  for line in 3:
   var r=[route,runway_exit,lineup][line]
   r.bake_interval=1.114
-  for q in network[line]:r.add_point(Vector3(q[0],.0,q[1]))
+  for q in network[line]:
+   var z=q[1]
+   if line==0 and z< -386.:
+    # Keep the tug loop clear of the boarding bus and selected remote jet.
+    z+=126.*smoothstep(350.,525.,-z)*smoothstep(50.,225.,q[0])
+   r.add_point(Vector3(q[0],.0,z))
+ apron_stripes()
+func apron_stripes():
+ var parts=[]
+ var edge=[]
+ for obj in planes:
+  if not str(obj[0].name).begins_with("Reserve_") or not obj[0].visible:continue
+  var tr=obj[0].transform
+  for x in [-39.,39.]:
+   edge.append(tr*Transform3D(Basis.from_scale(Vector3(.17,.022,83.)),Vector3(x,.046,31.)))
+  parts.append(tr*Transform3D(Basis.from_scale(Vector3(.21,.024,79.)),Vector3(0,.054,33.)))
+  parts.append(tr*Transform3D(Basis.from_scale(Vector3(8.,.024,.27)),Vector3(0,.056,5.)))
+  for side in [-1.,1.]:
+   parts.append(tr*Transform3D(Basis.from_scale(Vector3(.15,.024,14.)),Vector3(side*16.,.058,24.)))
+ for rows in [parts,edge]:
+  var surf=StandardMaterial3D.new()
+  surf.albedo_color=Color("eabf48" if rows==parts else "e4e2d8")
+  surf.roughness=.91
+  var shape=BoxMesh.new()
+  shape.size=Vector3.ONE
+  shape.material=surf
+  var batch=MultiMesh.new()
+  batch.transform_format=MultiMesh.TRANSFORM_3D
+  batch.mesh=shape
+  batch.instance_count=rows.size()
+  for j in rows.size():batch.set_instance_transform(j,rows[j])
+  var node=MultiMeshInstance3D.new()
+  node.multimesh=batch
+  node.layers=2
+  node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  add_child(node)
 
 func equipment(parent:CollisionObject3D,pose:Transform3D,size:Vector3):
  var node=CollisionShape3D.new()
@@ -222,9 +364,22 @@ func update(eye:Vector3,seconds:float,force=false):
  if not local_flight:slide_entrances(cam,seconds)
  # Buses and tractors share a constant headway. The markings flare out at
  # the two ends of the service lane to accommodate the turning circle.
+ var delta=clampf(seconds-last_time,0.,.25) if last_time>=0. else .0
+ if last_time<0.:
+  taxi_clock=seconds
+  road_time=seconds
+ last_time=seconds
+ ops.traffic(self,delta)
+ var hold=false
+ if clearance and crossing.is_finite():
+  for i in ground_ops.size():
+   if service_pose(i,road_time+2.).origin.distance_to(crossing)<67.:
+    hold=true
+    break
+ if not hold:road_time+=delta
  for i in ground_ops.size():
   var veh=ground_ops[i]
-  veh.transform=service_pose(i,seconds)
+  veh.transform=service_pose(i,road_time)
   if not local_flight:mobile_shapes[i].transform=veh.transform
 
  # B10 to runway centreline, brake to a stop and wait for clearance.
@@ -249,6 +404,7 @@ func update(eye:Vector3,seconds:float,force=false):
   heading0=atan2(-point.x,-point.z)
  var phase=smoothstep(.0,8.,t+inbound)*(1.-smoothstep(115.,133.,t))
  place(jets[0],start,heading0,rotation0,33.29,climb,phase)
+ if clearance:jets[0].visible=false
  imprint(0,start,cam,heading0,rotation0,phase,t<.0)
  # J4 and then J1 beyond the remote stands. Blend in on final approach.
  var finish=40.692+(runway_exit.get_baked_length()-.15)/11.449
@@ -268,7 +424,11 @@ func update(eye:Vector3,seconds:float,force=false):
  place(jets[1],end,turn,flare,37.11,sink,visibility,true)
  imprint(1,end,cam,turn,flare,visibility)
  var arc=route.get_baked_length()
- var q=fposmod(164.+seconds*7.42,arc)
+ var test_point=route.sample_baked(fposmod(164.+(taxi_clock+4.)*7.42,arc))
+ var yielding=clearance and crossing.is_finite() and test_point.distance_to(crossing)<121.
+ traffic_hold=move_toward(traffic_hold,1. if yielding else .0,delta*.55)
+ taxi_clock+=delta*(1.-traffic_hold)
+ var q=fposmod(164.+taxi_clock*7.42,arc)
  var pp=route.sample_baked(q,false)
  var front=route.sample_baked(fposmod(q+16.,arc),true)
  var back=route.sample_baked(fposmod(q-9.,arc),true)
@@ -297,7 +457,7 @@ func service_pose(i:int,seconds:float)->Transform3D:
  const R=9.862
  const HALF=LINE+PI*R
  var z0=(-1.171 if i%2==0 else 72.465)
- var arc=fposmod(seconds*4.96+float(i/2)*2.*HALF/3.+(45. if i%2==0 else 207.),2.*HALF)
+ var arc=fposmod(seconds*4.96+float(i/2)*2.*HALF/9.+(45. if i%2==0 else 207.),2.*HALF)
  var axis=1. if arc<HALF else -1.
  var q=fposmod(arc,HALF)
  var p=Vector3((WEST+EAST)*.5,-.056,z0)
@@ -316,3 +476,128 @@ func service_pose(i:int,seconds:float)->Transform3D:
   p.z+=axis*cos(ang)*R
   yaw+=ang
  return Transform3D(Basis(Vector3.UP,yaw),p)
+
+static func paint(code):
+ return {"CX":0,"JL":1,"NH":11,"BA":2,"CA":3,"MU":4,"QF":5,"AY":6,"CI":8,"SQ":10,"JX":9}.get(code,20+OPERATORS.find(code))
+
+# Curated livery layers. A source checkout reads the raw PNG via FileAccess;
+# an exported PCK exposes the imported lossless Texture2D instead (the .png
+# source itself is not packed once Godot has an .import descriptor). Try both
+# before giving up so editor previews and the shipped package look identical.
+static func livery_image(folder:String,code:String)->Image:
+ var path="res://art/"+folder+"/"+code+".png"
+ if FileAccess.file_exists(path):
+  var data=FileAccess.get_file_as_bytes(path)
+  if not data.is_empty():
+   var img=Image.new()
+   if img.load_png_from_buffer(data)==OK:return img
+ if ResourceLoader.exists(path):
+  var tex=load(path)
+  if tex is Texture2D:
+   var ti:Image=tex.get_image()
+   if ti!=null and not ti.is_empty():
+    if ti.is_compressed():ti.decompress()
+    ti.convert(Image.FORMAT_RGBA8)
+    return ti
+ return null
+
+func paint_atlas(lib):
+ if not lib.mats.aero.get_shader_parameter("operating_logos"):
+  for brand in ["CI","BR"]:
+   lib.mats.aero.set_shader_parameter("word_"+brand.to_lower(),load("res://art/checkin/"+brand+".png"))
+  var insert=Image.new()
+  if insert.load_png_from_buffer(FileAccess.get_file_as_bytes("res://world/seat_insert.hkd"))==OK:
+   insert.generate_mipmaps()
+   lib.mats.upholstery.set_shader_parameter("inserts",ImageTexture.create_from_image(insert))
+  var covers=Image.new()
+  if covers.load_png_from_buffer(FileAccess.get_file_as_bytes("res://world/covers.hkd"))==OK:
+   covers.generate_mipmaps()
+   lib.mats.upholstery.set_shader_parameter("cover",ImageTexture.create_from_image(covers))
+  var sheet=Image.new()
+  if sheet.load_png_from_buffer(FileAccess.get_file_as_bytes("res://world/festival.hkd"))==OK:
+   sheet.generate_mipmaps()
+   var ink=ImageTexture.create_from_image(sheet)
+   for key in ["aero","aero_nb"]:
+    if lib.mats.has(key):lib.mats[key].set_shader_parameter("festival_ink",ink)
+  var fins=Image.create(2048,2048,false,Image.FORMAT_RGBA8)
+  var atlas=Image.create(6144,1536,false,Image.FORMAT_RGBA8)
+  for i in OPERATORS.size():
+   var code=OPERATORS[i]
+   var config=PAINTS[code]
+   var extra:Dictionary=config[4] if config.size()>4 else {}
+   var icon=load("res://art/checkin/"+code+".png").get_image()
+   if icon.is_compressed():icon.decompress()
+   icon.convert(Image.FORMAT_RGBA8)
+   var tile=Vector2i(i%8,i/8)*256
+   var decal:Image=livery_image("livery_tails",code)
+   if decal!=null and not decal.is_empty():
+    decal.convert(Image.FORMAT_RGBA8)
+    decal.resize(244,240,Image.INTERPOLATE_LANCZOS)
+    fins.blit_rect(decal,Rect2i(Vector2i.ZERO,decal.get_size()),tile+Vector2i(6,10))
+   else:
+    decal=icon.duplicate()
+    if config[3]!="mark":
+     decal=Image.new()
+     # Raw vector data travels as .hkd because Godot imports .svg as a texture.
+     var svg=FileAccess.get_file_as_string("res://art/fleet910_raw/"+code+".svg.hkd")
+     if svg.find("17.36 2.618")!=-1 or svg.find("17.605 2.566")!=-1:
+      var p0=svg.find("<path")
+      var p1=svg.find("/>",p0)
+      if p0!=-1 and p1!=-1: svg=svg.substr(0,p0)+svg.substr(p1+2)
+     # 7C/TR raw STARLUX files were removed during the livery audit; fall back
+     # cleanly instead of passing an empty buffer to the SVG decoder.
+     if svg.is_empty() or decal.load_svg_from_string(svg,10.)!=OK:decal=icon.duplicate()
+    else:
+     var crop={"FM":[.78,1.],"GJ":[0.,.29],"HB":[0.,.17],"HX":[0.,.21],"OM":[0.,.44],"OQ":[0.,.27],"SU":[.67,1.],"YP":[0.,.106],"TR":[.25,.75],"AK":[.11,.89]}.get(code,[0.,1.])
+     decal=icon.get_region(Rect2i(int(crop[0]*icon.get_width()),0,maxi(1,int((crop[1]-crop[0])*icon.get_width())),icon.get_height()))
+    decal.convert(Image.FORMAT_RGBA8)
+    var area=decal.get_used_rect()
+    if area.has_area():decal=decal.get_region(area)
+    var scale1=200./maxi(decal.get_height(),decal.get_width())
+    decal.resize(maxi(1,int(decal.get_width()*scale1)),maxi(1,int(decal.get_height()*scale1)),Image.INTERPOLATE_LANCZOS)
+    fins.blit_rect(decal,Rect2i(Vector2i.ZERO,decal.get_size()),tile+Vector2i(128-decal.get_width()/2,130-decal.get_height()/2))
+   fins.fill_rect(Rect2i(tile,Vector2i(6,6)),Color(config[0]))
+   fins.fill_rect(Rect2i(tile+Vector2i(8,0),Vector2i(6,6)),Color(config[1]))
+   fins.fill_rect(Rect2i(tile+Vector2i(16,0),Vector2i(6,6)),Color(.0,.0,.0,config[2]/255.))
+   fins.fill_rect(Rect2i(tile+Vector2i(24,0),Vector2i(6,6)),Color(.0,.0,.0,1. if config[3]=="tail" else .0))
+   if extra.has("wing"):
+    var wc=Color(extra["wing"])
+    fins.fill_rect(Rect2i(tile+Vector2i(32,0),Vector2i(6,6)),Color(wc.r,wc.g,wc.b,1.))
+   if extra.has("eng"):
+    var ec=Color(extra["eng"])
+    fins.fill_rect(Rect2i(tile+Vector2i(40,0),Vector2i(6,6)),Color(ec.r,ec.g,ec.b,1.))
+   if extra.has("tmode"):
+    var tmode=float(extra["tmode"])
+    var nomir=1. if extra.get("nomir",false) else 0.
+    var tscale=clampf((float(extra.get("tscale",0.85))-0.55)/0.70,0.,1.)
+    fins.fill_rect(Rect2i(tile+Vector2i(48,0),Vector2i(6,6)),Color(tmode,nomir,tscale,1.))
+   if extra.has("tspan"):
+    var sr=clampf(float(extra["tspan"])/36.,0.,1.)
+    var sg=clampf(float(extra.get("tz",8.))/24.,0.,1.)
+    var sb=clampf((float(extra.get("tarc",2.045))-1.)/1.6,0.,1.)
+    var sa=clampf((float(extra.get("th",2.41))-1.4)/3.4,0.03,1.)
+    fins.fill_rect(Rect2i(tile+Vector2i(56,0),Vector2i(6,6)),Color(sr,sg,sb,sa))
+   var title_img:Image=livery_image("livery_titles",code)
+   if title_img!=null and not title_img.is_empty():
+    title_img.convert(Image.FORMAT_RGBA8)
+    title_img.resize(752,180,Image.INTERPOLATE_LANCZOS)
+    atlas.blit_rect(title_img,Rect2i(Vector2i.ZERO,title_img.get_size()),Vector2i(768*(i%8)+8,192*(i/8)+6))
+   else:
+    var scale0=minf(744./icon.get_width(),180./icon.get_height())
+    icon.resize(maxi(1,int(icon.get_width()*scale0)),maxi(1,int(icon.get_height()*scale0)),Image.INTERPOLATE_LANCZOS)
+    atlas.blit_rect(icon,Rect2i(Vector2i.ZERO,icon.get_size()),Vector2i(768*(i%8)+384-icon.get_width()/2,192*(i/8)+96-icon.get_height()/2))
+  fins.generate_mipmaps()
+  lib.mats.aero.set_shader_parameter("fleet_fins",ImageTexture.create_from_image(fins))
+  for key in ["EK_calligraphy","EK_arabic"]:
+   var motif=livery_image("fleet910_raw",key)
+   if motif!=null:
+    motif.generate_mipmaps()
+    lib.mats.aero.set_shader_parameter(key,ImageTexture.create_from_image(motif))
+  atlas.generate_mipmaps()
+  lib.mats.aero.set_shader_parameter("operating_logos",ImageTexture.create_from_image(atlas))
+  # Narrowbody family shader (A320neo/A321neo) reads the same runtime atlases;
+  # its carrier ids resolve curated paint() codes back to the OPERATORS slot.
+  if lib.mats.has("aero_nb"):
+   for atlas_key in ["fleet_fins","operating_logos"]:
+    var atlas_tex=lib.mats.aero.get_shader_parameter(atlas_key)
+    if atlas_tex!=null:lib.mats.aero_nb.set_shader_parameter(atlas_key,atlas_tex)

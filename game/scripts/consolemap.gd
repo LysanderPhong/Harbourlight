@@ -45,15 +45,16 @@ func tick(dt:float,refresh=false):
  if not world or not is_instance_valid(mobile.actor):return
  interval-=dt
  if not refresh and interval>.0:return
- interval=.153
  var at=mobile.actor.position
+ if not at.is_finite():return
  var point=Vector2(at.x,at.z)
  var kph=roundi(mobile.speed*3.6)
+ interval=.22 if abs(kph)>75 else .153
  var goal=world.point_way
  var label=world.last_district
  var clock_id=clampi(world.air.clock_id,0,3)
  samples+=1
- if not refresh and point.distance_squared_to(here)<.49 and absf(heading-mobile.yaw)<.047 and last_speed==kph and goal==cached_goal and label==cached_label and clock_id==cached_air:return
+ if not refresh and point.distance_squared_to(here)<.49 and absf(angle_difference(heading,mobile.yaw))<.047 and last_speed==kph and goal==cached_goal and label==cached_label and clock_id==cached_air:return
  here=point
  heading=mobile.yaw
  last_speed=kph
@@ -73,7 +74,7 @@ func label(x,y,words,pt=24,col=WHITE,width=-1,heavy=true):
  draw_string(FACE if heavy else TEXT,Vector2(x,y),words,HORIZONTAL_ALIGNMENT_LEFT,width,pt,col)
 
 func _draw():
- if not armed or not is_instance_valid(world) or not is_instance_valid(mobile):return
+ if not armed or not here.is_finite() or not is_instance_valid(world) or not is_instance_valid(mobile):return
  var navigating=cached_goal!=Vector2.INF
  var bounds=Rect2(0.,.0,FRAME.x,FRAME.y)
  var center=bounds.get_center()

@@ -39,6 +39,9 @@ func build(e,idx,mat,aperture=[]):
     if k<distance:
      distance=k
      best=line
+ if best.is_empty() and g.city.units.address.has(tag):
+  var site=g.city.fronts[tag]
+  best=[site[1],site[2],site[3]]
  if idx==12 and best.is_empty():best=[e.back_position.x,e.back_position.z,.0]
  if best.is_empty():return
  var upper=mat.get_shader_parameter("upper")
@@ -62,7 +65,8 @@ func build(e,idx,mat,aperture=[]):
     var floor0=6.64 if idx==1 else 4.14
     var step=3.832 if idx==1 else 3.277
     height=minf(clear,floor0+maxf(.0,minf(20.,floorf((clear-floor0)/step)))*step)
-   if idx==12:height=39.54
+   if idx==1 and e.suites.upper_floor:height=clampf(5.94+maxf(0.,e.upper_number-1.)*3.83,.0,clear)
+   elif idx==12:height=39.54
    elif e.suites.plan.has("sill_height"):height=clampf(e.suites.plan.sill_height,.0,clear)
    centre.y+=height
    elevated=height>3.
@@ -162,6 +166,8 @@ func update(force=false):
   hi=mid+span*.5
  var aspect=(hi-lo)/(2.*half.y)
  var target=Vector2i([584,1192,1644][g.quality],0)
+ if explore.suites.upper_floor:
+  target.x=clampi(roundi(aspect*vs.y*.69),[620,1140,1560][g.quality],[1140,2416,3456][g.quality])
  target.y=roundi(target.x/aspect)
  if target!=port.size:port.size=target
  material.set_shader_parameter("pane_range",Vector2(lo,hi))

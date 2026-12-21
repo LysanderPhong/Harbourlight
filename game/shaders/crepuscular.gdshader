@@ -34,7 +34,7 @@ void fragment(){
  vec3 org=CAMERA_POSITION_WORLD;
  float g=clamp(dot(ray,source),-1.,1.);
  float mu=max(g,.0);
- float rand=dither(FRAGCOORD.xy);
+ float rand=fract(dither(FRAGCOORD.xy)+fract(TIME*60.)*.6180339887);
  vec2 lens=towards.xy-SCREEN_UV;
  float direct=.0;
  float observed=.0;

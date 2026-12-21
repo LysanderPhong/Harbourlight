@@ -107,9 +107,10 @@ func refresh_environment():
  environment.ssao_enabled=false
  environment.ssil_enabled=false
  environment.glow_enabled=false
- environment.tonemap_mode=Environment.TONE_MAPPER_LINEAR
+ environment.tonemap_mode=Environment.TONE_MAPPER_ACES
+ environment.tonemap_white=sun.env.tonemap_white
  environment.adjustment_enabled=false
- environment.tonemap_exposure=.94
+ environment.tonemap_exposure=sun.env.tonemap_exposure
  # The actual view camera performs the output transform after reflection.
  for c in cameras:c.environment=environment
  prev_fov=-777.
@@ -134,7 +135,11 @@ func resize():
  for k in ["facade","streetglass"]:
   if b.mats.has(k):b.mats[k].set_shader_parameter("level",enabled)
 
+var presented=[Vector4.INF,Vector4.INF]
 func reset_one(i:int):
+ presented[i]=Vector4.INF
+ grace[i]=.0
+ held[i]=false
  mirrors[i].render_target_update_mode=SubViewport.UPDATE_DISABLED
  planes[i]=NONE
  targets[i]=NONE
@@ -169,7 +174,11 @@ var weights=Vector2.ZERO
 var uploaded=Vector2(-1.,-1.)
 var last_draw=-1
 const IN_TIME=.324
-const OUT_TIME=.208
+const OUT_TIME=.244
+# A missed ray column is not a camera cut. Hold a lost plane briefly
+# without delaying a newly visible wall that can use the same slot.
+var grace=Vector2.ZERO
+var held=[false,false]
 
 func same_surface(a:Plane,c:Plane)->bool:
  return a.normal.dot(c.normal)>.9999 and absf(a.d-c.d)<.14
@@ -194,6 +203,16 @@ func agree(chosen,instant:bool):
   var normal=cost(0,next[0])+cost(1,next[1])*priority
   var swapped=cost(1,next[0])+cost(0,next[1])*priority
   if swapped<normal:next.reverse()
+ for i in 2:
+  if instant or next[i]!=NONE:
+   held[i]=false
+   grace[i]=.0 if next[i]==NONE else .094
+  elif planes[i]!=NONE and grace[i]>.0:
+   var plane=planes[i]
+   var d=plane.distance_to(lens.global_position)
+   if d>.32 and d<RADIUS+3. and not same_surface(plane,next[1-i]):
+    next[i]=plane
+    held[i]=true
  targets=next
  if instant:
   for i in 2:
@@ -216,6 +235,12 @@ func step_mix(dt:float)->bool:
  var changed=false
  var step=clampf(dt,.0,.05)
  for i in 2:
+  if held[i] and grace[i]>.0:
+   grace[i]=maxf(.0,grace[i]-step)
+   if grace[i]==.0 and targets[i]!=NONE:
+    # Expire only a surface that temporarily lost all sample rays.
+    if held[i]:targets[i]=NONE
+    held[i]=false
   var goal:Plane=targets[i]
   if not same_surface(planes[i],goal):
    phase[i]=maxf(phase[i]-step/OUT_TIME,.0)
@@ -233,6 +258,8 @@ func step_mix(dt:float)->bool:
   planes[0]=planes[1]
   targets[0]=targets[1]
   phase.x=phase.y
+  grace.x=grace.y
+  held[0]=held[1]
   reset_one(1)
   changed=true
  send_levels()
@@ -374,10 +401,10 @@ func update(force=false):
  var turn=tf.basis.z.distance_squared_to(prev_basis.z)
  age+=1
  var distance=pos.distance_squared_to(prev_search)
- var cut=force or distance>70. or turn>.571 or prev_fov<.0 or absf(lens.fov-prev_fov)>18.
+ var cut=distance>70. or turn>.571 or prev_fov<.0 or absf(lens.fov-prev_fov)>18.
  # Limit spatial error as well as using the periodic query. A low rendering
  # rate should not postpone a switch by several metres at a street corner.
- if cut or distance>1.23 or turn>.015 or absf(lens.fov-prev_fov)>3.21 or (age%7==0 and (turn>.0022 or distance>.44)):
+ if force or cut or distance>1.23 or turn>.015 or absf(lens.fov-prev_fov)>3.21 or (age%7==0 and (turn>.0022 or distance>.44)):
   choose(tf,cut)
   force=true
  var tick=Engine.get_process_frames()
@@ -405,11 +432,13 @@ func update(force=false):
   # Standing still already has its own cadence. Do not throttle it twice.
   if moving and not force and tick-painted[i]==1 and (tick+i)%2==1 and absf(camera.fov-lens.fov)<.012:
    var error_px=(sqrt(drift)/maxf(.28,d)+sqrt(angle))*port.size.y/(2.*tan(deg_to_rad(lens.fov)*.5))
-   if error_px<(1.72 if i==0 else 2.32):continue
+   if error_px<(.81 if i==0 else 1.31):continue
   painted[i]=tick
   var normal=Vector4(n.x,n.y,n.z,plane.d)
-  for k in ["facade","return_wall","streetglass","foyer"]:
-   if b.mats.has(k):b.mats[k].set_shader_parameter("side"+str(i),normal)
+  if presented[i]!=normal:
+   presented[i]=normal
+   for k in ["facade","return_wall","streetglass","foyer"]:
+    if b.mats.has(k):b.mats[k].set_shader_parameter("side"+str(i),normal)
   var basis=Basis(-tf.basis.x.bounce(n),tf.basis.y.bounce(n),tf.basis.z.bounce(n))
   camera.global_transform=Transform3D(basis,pos-2.*d*n)
   var aperture=tan(deg_to_rad(lens.fov)*.5)

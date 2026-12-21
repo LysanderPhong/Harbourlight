@@ -93,7 +93,7 @@ vec3 optical_street(vec3 world,vec3 norm,vec3 view,float dist,vec2 screen,vec2 b
  if(first||second){
   vec2 s=clamp(vec2(1.-screen.x,screen.y)+bend,vec2(.0007),vec2(.9993));
   live=first?cover_plate(street0,s):cover_plate(street1,s);
-  share=first?live_weight.x:live_weight.y;
+  share=(first?live_weight.x:live_weight.y)*plate_fade(s,dist);
   if(share>.99991){marker=vec2(1.,.0);return live;}
  }
  vec3 right=vec3(norm.z,.0,-norm.x);

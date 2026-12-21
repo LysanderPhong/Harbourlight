@@ -6,8 +6,20 @@ const AQUA=Color("9ce1d6")
 const GOLD=Color("ffd38a")
 const DARK=Color("071720")
 const GRAY=Color("9aacb4")
-const BOLD=preload("res://ui/strong.otf")
-const REG=preload("res://ui/regular.otf")
+const BOLD_BASE=preload("res://ui/mtr_sung.ttf")
+const REG_BASE=preload("res://ui/mtr_sans.ttf")
+var BOLD:Font
+var REG:Font
+
+func _init():
+ var b=FontVariation.new()
+ b.base_font=BOLD_BASE
+ b.variation_opentype={2003265652:700}
+ BOLD=b
+ var r=FontVariation.new()
+ r.base_font=REG_BASE
+ r.variation_opentype={2003265652:600}
+ REG=r
 const RULE=Color("29404d")
 const ROW=Color("122934")
 const HOVER=Color("24414d")
@@ -68,7 +80,7 @@ func confirm(ui):
  var k=m.selected
  if not m.valid(k):return
  if g.panel=="rail":
-  if k!=g.explore.stop:m.pick(g.explore,k)
+  m.pick(g.explore,k)
   return
  var gates=m.stops[k].gates
  var id=int(gates[posmod(gate_index,gates.size())])
@@ -76,7 +88,7 @@ func confirm(ui):
  m.record(k)
  m.clear_path()
  g.close_panel()
- g.warp(item.spawn[0],item.spawn[1],float(item.yaw),false)
+ g.warp(item.spawn[0],item.spawn[1],float(item.yaw),false,true)
  g.notice(m.stops[k].cn+"站    "+item.ref+" 出口     ·     朝站口走，或按 E 进站",4.)
 func cycle(ui):
  var g=ui.g
@@ -200,7 +212,11 @@ func draw(ui):
   itinerary(ui,m,ax,y+308.,inner,path)
   if not allowed:caption="当前所在车站"
   elif int(path[0][0])==10:caption="步行换乘指引"
-  elif g.explore.interior.at_platform():caption="等候上车" if g.explore.rail.opened<.76 else "上车"
+  elif g.explore.interior.at_platform():
+   var hall=g.explore.interior
+   var seg=path[0]
+   if hall.deck_index>=0 and m.deck_at(g.explore.stop,int(seg[0]),int(seg[2]))!=hall.deck_index:caption="指引至换乘升降机"
+   else:caption="确认乘车"
   else:caption="确定路线"
   mode="观景行程" if g.explore.rail_scenic else "快速行程"
  else:

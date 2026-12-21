@@ -38,9 +38,12 @@ vec3 skyline(vec3 p,vec3 n,vec3 ray,float distance_from_eye,float seed){
  vec3 sky=mirror_sky(ray,blur);
  vec3 terra=mix(vec3(.148,.149,.136),vec3(.014,.022,.036),night);
  float y=ray.y;
- if(distance_from_eye>1425.||level==0){
+ vec3 distant=vec3(0.);
+ float far_blend=smoothstep(1180.,1630.,distance_from_eye);
+ if(far_blend>.0||level==0){
   float strip=textureLod(weather,vec2(atan(ray.x,ray.z)*.17,p.y*.001),2.).r;
-  return mix(terra,sky,smoothstep(-.18,.23,y+.00172*p.y+(strip-.49)*.345));
+  distant=mix(terra,sky,smoothstep(-.18,.23,y+.00172*p.y+(strip-.49)*.345));
+  if(far_blend>=1.||level==0)return distant;
  }
  float range=3.8;
  vec3 start=p+n*3.75;
@@ -78,10 +81,14 @@ vec3 skyline(vec3 p,vec3 n,vec3 ray,float distance_from_eye,float seed){
   vec2 tile=textureLod(weather,at.xz*.094,blur).rg;
   col=terra*(.68+tile.x*.53)+sky*(.026+.09*tile.y);
  }
- return col;
+ return mix(col,distant,far_blend);
 }
 bool on_plane(vec4 plane,vec3 p,vec3 n){
  return abs(dot(n,plane.xyz))>.99933&&abs(dot(p,plane.xyz)-plane.w)<.363;
+}
+float plate_fade(vec2 pixel,float dist){
+ vec2 guard=min(pixel,1.-pixel);
+ return smoothstep(.0006,.011,min(guard.x,guard.y))*(1.-smoothstep(78.,121.,dist));
 }
 float local_share(vec3 world,vec3 norm){
  if(level<=0)return .0;
@@ -99,10 +106,9 @@ vec3 cover_plate(sampler2D roll,vec2 q){
    textureLod(roll,q+off*vec2(-1.,1.),0.).rgb+textureLod(roll,q-off*vec2(-1.,1.),0.).rgb;
   image=.42*image+.145*ring;
  }
- // Smooth shoulder on the return only. The main pass still applies ACES.
- image=pow(max(image,vec3(0.)),vec3(2.114));
- float lum=dot(image,vec3(.243,.681,.076));
- return (.99*image+vec3(.0071,.009,.011))/(.941+.096*lum);
+ // Decode sRGB display-referred reflection consistently across all planar mirrors.
+ image=pow(max(image,vec3(0.)),vec3(2.2));
+ return image;
 }
 vec3 reflected_street(vec3 world,vec3 norm,vec3 view,float dist,vec2 screen,vec2 bend,float rn){
  bool first=level>=1&&on_plane(side0,world,norm);
@@ -112,7 +118,7 @@ vec3 reflected_street(vec3 world,vec3 norm,vec3 view,float dist,vec2 screen,vec2
  if(first||second){
   vec2 s=clamp(vec2(1.-screen.x,screen.y)+bend,vec2(.0007),vec2(.9993));
   local=first?cover_plate(street0,s):cover_plate(street1,s);
-  weight=first?live_weight.x:live_weight.y;
+  weight=(first?live_weight.x:live_weight.y)*plate_fade(s,dist);
   if(weight>.99991)return local;
  }
  vec3 tangent=vec3(norm.z,0.,-norm.x);

@@ -59,7 +59,7 @@ var beam_scale=1.
 func calibrate(a):
  if a.indoors or a.clock_id!=1 or not shafts:return
  # Rain contributes its own optical depth even at the minimum mist level.
- a.env.fog_density=[.000051,.000087,.000102][mist]*haze_scale+.000581*a.showers
+ a.env.fog_density=[.000072,.000126,.000164][mist]*haze_scale+.000581*a.showers
  shafts.set_shader_parameter("power",[.235,.422,.481][mist]*beam_scale*(1.-a.showers*.737))
 
 func switch(a):
@@ -75,15 +75,15 @@ func switch(a):
   env.ambient_light_color=Color("a7bfd1")
   env.ambient_light_energy=.406
   env.ambient_light_energy*=1.-.087*shower
-  env.fog_light_color=Color("b1bdc5").lerp(Color("828c93"),shower)
-  env.fog_light_energy=.381
+  env.fog_light_color=Color("c1bcb7").lerp(Color("838d95"),shower)
+  env.fog_light_energy=.386
   calibrate(a)
-  env.fog_aerial_perspective=.089
-  env.fog_sky_affect=.038+shower*.22
-  env.fog_sun_scatter=.017
-  env.glow_intensity=.338
-  env.adjustment_contrast=1.069-.022*shower
-  env.adjustment_saturation=1.04-.037*shower
+  env.fog_aerial_perspective=.098
+  env.fog_sky_affect=.042+shower*.22
+  env.fog_sun_scatter=.021
+  env.glow_intensity=.332
+  env.adjustment_contrast=1.078-.022*shower
+  env.adjustment_saturation=1.065-.035*shower
   a.sun.light_specular=.548
   a.sun.light_energy=2.157*(1.-.741*shower)
   a.sun.light_color=Color("ffdcac")

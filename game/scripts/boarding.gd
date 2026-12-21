@@ -10,9 +10,13 @@ var destination=-1
 var held_view=false
 var rail=null
 var t=.0
-const duration=.067
+var steps=0
+const duration=.24
 var arrival=Vector3.ZERO
 var frame=Transform3D.IDENTITY
+var start_cam=Transform3D.IDENTITY
+var goal_cam=Transform3D.IDENTITY
+var blend_cam=false
 
 func reset(g,boarding,train):
  busy=true
@@ -21,6 +25,8 @@ func reset(g,boarding,train):
  actor=null
  trip=[]
  t=.0
+ steps=0
+ blend_cam=false
  rail=null
  destination=-1
  g.motion=Vector3.ZERO
@@ -38,7 +44,8 @@ func reset(g,boarding,train):
  g.msg_time=.0
 
  arrival=g.player.position
- g.fade_in(.155)
+ if is_instance_valid(g.cam):start_cam=g.cam.global_transform
+ g.fade_in(.14)
 
 func at(g,car,boarding,plan=[]):
  if busy or not car or not is_instance_valid(car.node):return false
@@ -48,10 +55,32 @@ func at(g,car,boarding,plan=[]):
  actor.held=true
  actor.speed=.0
  frame=car.node.global_transform
+ if is_instance_valid(g.cam):
+  var car_yaw:float=car.get("ang",frame.basis.get_euler().y)
+  if boarding:
+   var big=int(car.get("t",0))>=7
+   var basis_c=Basis(Vector3.UP,car_yaw)*Basis(Vector3.RIGHT,-.18)
+   var tgt=frame.origin+Vector3.UP*(2.58 if big else 1.426)
+   var eye=tgt+basis_c.z*(g.veh_zoom+(4.36 if big else .0))
+   var focus=tgt-basis_c.z*18.
+   if eye.distance_squared_to(focus)>.01:
+    goal_cam=Transform3D(Basis.looking_at(focus-eye,Vector3.UP),eye)
+    blend_cam=true
+  else:
+   var walk_yaw=frame.basis.get_euler().y
+   var basis_w=Basis(Vector3.UP,walk_yaw)*Basis(Vector3.RIGHT,-.177)
+   var tgt_w=arrival+Vector3.UP*1.421
+   var eye_w=tgt_w+basis_w.z*g.camera_zoom+basis_w.x*.334
+   var focus_w=tgt_w-basis_w.z*22.
+   if eye_w.distance_squared_to(focus_w)>.01:
+    goal_cam=Transform3D(Basis.looking_at(focus_w-eye_w,Vector3.UP),eye_w)
+    blend_cam=true
  g.sound.cue("door",-4.)
  return true
 
 func metro(g,boarding,id=-1):
+ if busy or not is_instance_valid(g.explore.interior) or not is_instance_valid(g.explore.rail):return
+ if boarding and (id==g.explore.stop or not g.explore.metro.valid(id)):return
  reset(g,boarding,true)
  destination=id
  var hall=g.explore.interior
@@ -62,6 +91,7 @@ func metro(g,boarding,id=-1):
  rail.time=clampf(rail.time,6.1,14.77)
  rail.update_station(.0)
  frame=rail.global_transform
+ # On arrival use the open side of the correct train, on the island.
  if not boarding:arrival=frame*Vector3(.77,.033,-1.42)
 
 func finish(g):
@@ -101,26 +131,35 @@ func finish(g):
 
 func tick(g,dt):
  if not busy:return
- t+=dt
+ var step=clampf(dt if is_finite(dt) and dt>.0 else (1./60.),.001,.1)
+ t+=step
+ steps+=1
  if subway:
   if not is_instance_valid(rail):
    cancel(g)
    return
-  rail.time=minf(15.34,rail.time+dt)
+  rail.time=minf(15.34,rail.time+step)
   rail.update_station(.0)
  elif not actor or not is_instance_valid(actor.node):
   cancel(g)
   return
- g.fade_in(.14)
- if t<duration:return
+ var u=smoothstep(.0,1.,clampf(t/duration,.0,1.))
+ if not subway and blend_cam and is_instance_valid(g.cam):
+  g.cam.global_transform=start_cam.interpolate_with(goal_cam,u*.72)
+ g.fade_length=.24
+ g.fade=.145*sin(u*PI)
+ if t<duration and steps<48:return
  g.player.position=arrival
  finish(g)
- g.fade_in(.138)
+ g.fade_in(.12)
 
 func cancel(g):
  busy=false
+ blend_cam=false
+ if actor is Dictionary:actor.held=false
  actor=null
  rail=null
+ g.fade=.0
  g.first=held_view
  g.avatar.visible=not held_view
  g.shadow.visible=not held_view

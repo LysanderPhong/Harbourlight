@@ -2,6 +2,7 @@ extends "res://scripts/interior.gd"
 # Street modules are fitted to per-exit footprints in the city database.
 # The accessible threshold is deep inside the canopy, between both rails.
 func place(street,net,id:int,p:Vector3,yaw:float,ext:Vector3,sb):
+ rail_lettering=true
  var desc=net.doors[id]
  var info=net.stops[int(desc.mid)]
 

@@ -1,0 +1,7 @@
+{
+  "mtr_lines.csv": "https://opendata.mtr.com.hk/data/mtr_lines_and_stations.csv",
+  "osm2streets.md": "https://raw.githubusercontent.com/a-b-street/osm2streets/main/docs/how_it_works.md",
+  "sumo.md": "https://raw.githubusercontent.com/eclipse-sumo/sumo/main/docs/web/docs/Simulation/VehicleSpeed.md",
+  "ourairports.csv": "https://raw.githubusercontent.com/davidmegginson/ourairports-data/main/airports.csv",
+  "runways.csv": "https://raw.githubusercontent.com/davidmegginson/ourairports-data/main/runways.csv"
+}

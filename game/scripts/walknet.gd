@@ -116,6 +116,16 @@ func route(start:int):
  return plan
 
 func finish(w,host,player_pos:Vector3):
+ if w.get("into_shop",false):
+  # Pause at the window and retrace the validated approach to the pavement.
+  w.erase("into_shop")
+  w.path.reverse()
+  w.i=1
+  w.s=1
+  w.destination=-1
+  w.hold=3.4+fposmod(w.seed*3.1,4.1)
+  w.window=true
+  return
  if w.get("into_station",false):
   w.i=w.path.size()-1
   w.arrived=true
@@ -208,7 +218,14 @@ func prepare(host):
    var ahead=diff.dot(dir)
    if ahead<.0:continue
    var across=diff.dot(side)
+   # Match a neighbour briefly when walking shoulder to shoulder.
+   if ahead<.62 and absf(across)>.76 and absf(across)<1.47 and other.hold<=.0 and other.m.basis.z.dot(dir)>.94 and not w.has("cross_at"):
+    w.room=minf(w.room,clampf(other.speed/w.speed,.78,1.))
+    continue
    if absf(across)>.941:continue
+   if other.hold>.0 and other.has("cross_at") and w.has("cross_at") and ahead>.14 and ahead<1.28 and absf(across)<.63:
+    w.room=minf(w.room,smoothstep(.74,1.27,ahead))
+    continue
    var strength=(1.-smoothstep(.53,2.52,ahead))*(1.-smoothstep(.39,.94,absf(across)))
    var go=other.m.basis.z.dot(dir)
    if go>.5 and ahead>.41 and ahead<1.98 and absf(across)<.512:

@@ -11,7 +11,7 @@ var available=false
 var rested=0
 func arrive(e):
  floor_open=false
- available=e.current==2 or e.suites.name_key=="hotelcourt" or (e.current==1 and ("酒店" in e.room_name or "賓館" in e.room_name or "旅館" in e.room_name))
+ available=e.current==2 or e.suites.name_key=="hotelcourt"
  address=str(e.suites.tag) if e.suites.tag>0 else e.room_name
  selected=maxi(0,booked())
 func booked():return reservations.get(address,-1)

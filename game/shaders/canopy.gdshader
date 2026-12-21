@@ -18,6 +18,7 @@ float rectangle(vec2 p,vec2 r,float k){
  return min(.0,max(d.x,d.y))+length(max(d,vec2(.0)))-k;
 }
 
+#include "windscreen_neo.gdshaderinc"
 void fragment(){
  float x=abs(body.x);
  float y=body.y;
@@ -35,7 +36,10 @@ void fragment(){
   vec2 k=vec2(z-rear+1.34,y-(base+top)*.5);
   float mask=rectangle(k,vec2(1.34,hf),model==0?.321:model==3?.174:.042);
   mask=max(mask,(a-ac)*1.57);
-  if(z<5.574){
+  if(model>=4){
+   vec2 pane=neo_panes(body,a,model);
+   if(pane.x>.012||pane.y<-.016)discard;
+  }else if(z<5.574){
    float frame=edge(mask-(model==0?.064:.047),aa);
    float panel=1.-band(x,.043,aa);
    float mullion=model==3?.606:model==0?.704:.574;
@@ -54,5 +58,5 @@ void fragment(){
  SPECULAR=.62;
  ROUGHNESS=.104;
  EMISSION=(.56+f*.82)*sky*(1.-.86*night);
- ALPHA=.29+.54*f;
+ ALPHA=(model>=4?.351:.29)+.54*f;
 }

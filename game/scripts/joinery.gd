@@ -42,6 +42,7 @@ func fill(parent:Node3D,key:Vector2i,quality:int):
   var array=data.slice(i,i+size).to_float32_array()
   i+=size
   var ratio=[.417,.768,1.242][quality]
+  if quality==2 and kind in [0,1,6,7,8]:ratio=1.43
   for level in (1 if quality==0 else 2):
    var mm=MultiMesh.new()
    mm.transform_format=MultiMesh.TRANSFORM_3D

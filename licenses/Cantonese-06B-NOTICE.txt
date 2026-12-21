@@ -1,0 +1,52 @@
+hk-cantonese-cc0 0.6B
+A Hong Kong Cantonese voice for Qwen3-TTS 12Hz 0.6B, released as full fine-tuned
+weights of the Apache-2.0 base. The base model's weights are MODIFIED by this work.
+
+Copyright 2026 the repository contributors.
+
+Licensed under the Apache License, Version 2.0. See LICENSE.
+
+WHY APACHE-2.0. The released weights are a derivative of Qwen3-TTS 12Hz 0.6B, which
+is Apache-2.0, so the licence carries forward. The training data is separately
+CC-0, which imposes nothing further. Apache-2.0 therefore covers the whole
+release without a compatibility question.
+
+THIS FILE EXISTS BECAUSE THE ABSENCE OF ONE WAS THE PROBLEM. Neither this
+repository nor the upstream it was forked from declared a licence. A repository
+with no licence is not permissively licensed -- default copyright applies and
+nobody may legally redistribute it, which is a stricter outcome than any licence
+would have produced.
+
+WHAT IS COVERED
+
+  Apache-2.0
+    - the released checkpoint and its GGUF export
+    - the speech tokenizer (codec) shipped beside it, an unmodified copy of the
+      one in Qwen/Qwen3-TTS-12Hz-0.6B-Base
+    - the model card and the operations documentation
+
+WHAT IS NOT PART OF THIS RELEASE, and must not be added to it
+
+  - The research-only training corpus and anything derived from it that can
+    reconstruct audio. Files carrying `audio_codes` decode back to near-original
+    recordings; they are training inputs, not redistributable artefacts.
+  - Checkpoints trained on that corpus. Only the CC-0 lineage is releasable.
+  - Common Voice audio or transcripts. Common Voice 27.0 comes from the Mozilla
+    Data Collective, whose terms forbid re-hosting the dataset or identifying
+    its speakers.
+
+THIRD-PARTY COMPONENTS
+
+  Qwen3-TTS 12Hz 0.6B                  Apache-2.0
+  Qwen3-TTS Tokenizer 12Hz (codec)     Apache-2.0
+  Mozilla Common Voice (yue, zh-HK)    CC-0
+  三俠五義 (1879)                        public domain worldwide; text from
+                                       zh.wikisource.org, per-chapter revision
+                                       ids recorded in provenance
+  江湖奇俠傳 (1923)                      public domain in the US, Hong Kong and
+                                       mainland China. IN COPYRIGHT in the EU
+                                       and UK until 2028-01-01. Transcription by
+                                       haodoo.net, sha256 recorded in provenance.
+                                       Publishing audio derived from it in the
+                                       EU or UK before that date is not covered
+                                       by this licence.
