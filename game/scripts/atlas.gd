@@ -182,6 +182,15 @@ func draw_shops(ui,g,marker:Vector2,selected:int)->String:
   if hit[2]=="node":taken.append(hit[0])
  if g.point_way.is_finite():
   taken.append(Rect2(ui.to_map(g.point_way)-Vector2(14.,14.),Vector2(28.,28.)))
+ # Mark the active errand without replacing the player's own road waypoint.
+ var errand=g.districts.Errands.current(memory)
+ if errand!="":
+  var stop=g.districts.Errands.city(errand.left(3)) if memory.has("parcel") else errand.left(3)
+  var target=ui.to_map(metro.where(int(metro.codes[stop])))
+  if area.grow(-13.).has_point(target):
+   ui.ring(target.x,target.y,11.,ui.INK,4.)
+   ui.ring(target.x,target.y,11.,ui.GOLD,2.5)
+   taken.append(Rect2(target-Vector2(12.,12.),Vector2(24.,24.)))
  var visits=0
  var stamps=0
  for code in sites:
@@ -224,12 +233,20 @@ func draw_shops(ui,g,marker:Vector2,selected:int)->String:
   if selected==id:ui.frame(box.position.x,box.position.y,box.size.x,30.,tone,1.6)
   # Reuse the station's click target and travel rules, without a new input.
   ui.track(box,1000+id,"node")
- return "街角小店  %d/%d    印章  %d/%d    ·    金色待集齐，青色已集齐    ·    悬停查看，点击前往站口"%[visits,sites.size(),stamps,sites.size()*2]
+ var trip=g.districts.Errands.route(g)
+ if trip!="":return trip+"    ·    摊位中央可取消"
+ return "街角小店 %d/%d    印章 %d/%d    ·    托带回条 %d/14    ·    在摊位中央接单"%[visits,sites.size(),stamps,sites.size()*2,g.districts.Errands.total(memory)]
 
 func shop_details(g,id:int)->String:
  var metro=g.explore.metro
  var code=metro.stops[id].code
  var sites=g.districts.Stalls.SITES
+ if code in g.districts.Errands.ROUTES:
+  var helper=g.districts.Errands
+  var current=g.districts.caller if g.districts.active==code else null
+  var recipient=current.guest if current else helper.recipient(g,code)
+  if current and current.signed:return helper.destination(g,recipient)+"   ·   "+helper.PEOPLE[recipient][0]+" 已签收"
+  return helper.destination(g,recipient)+"   ·   "+helper.PEOPLE[recipient][0]+"   /   "+helper.goods(g,recipient)
  if not sites.has(code):return ""
  var site=sites[code]
  var gate=metro.doors[metro.gate_id(id)]
@@ -239,6 +256,10 @@ func shop_details(g,id:int)->String:
   var done=g.districts.memory.get(code+str(i),false)
   if done:count+=1
   goods+="    "+site[6+i]+(" 已集" if done else " 待集")
+ if code in g.districts.Trip.SPOTS:
+  var visit="已访" if g.districts.memory.get("visit_"+code,false) else "可游"
+  var activity=g.districts.Trip.SPOTS[code][3]
+  return "%s %s口 · %s · %s %s"%[site[2],gate.ref,goods.replace("    "," ").strip_edges(),activity,visit]
  return "%s    %s 口    %d/2"%[site[2],gate.ref,count]+goods
 
 func set_point(pos:Vector2,dest:Vector2,force=false):

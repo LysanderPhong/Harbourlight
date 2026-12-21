@@ -70,6 +70,20 @@ vec2 ripples(vec2 p,float tm) {
  float u=sin(72.*d)*exp(-abs(d)*25.)*(1.-t);
  return v/max(radius,.0001)*u*(1.-smoothstep(.20,.35,radius));
 }
+// Outside the harbour survey the street strips and the terrain come
+// from separate meshes. Keep the core, airport and mountain paths intact.
+float town_surface(vec2 wp,float height){
+ float outer=max(max(-6240.-wp.x,wp.x-8100.),max(-4596.-wp.y,wp.y-3192.));
+ float island=max(abs(wp.x+25400.)-4600.,abs(wp.y+2500.)-2440.);
+ return smoothstep(34.,385.,outer)*smoothstep(0.,283.,island)*(1.-smoothstep(164.,220.,height));
+}
+// Anti-aliased joints in metre space. At a grazing angle, retire the
+// mortar gradually instead of turning the full surface into a dark stripe.
+float mortar(float metric,float half_width,float pixel){
+ float aa=clamp(.54*pixel,.0009,.073);
+ float stroke=1.-smoothstep(half_width-aa,half_width+aa,metric);
+ return stroke*min(1.,half_width/aa)*(1.-smoothstep(.037,.123,pixel));
+}
 uniform int kind=0;
 varying vec3 world;
 varying vec3 dist;
@@ -83,14 +97,29 @@ void fragment(){
  vec2 uv=wp*.211;
  float d=length(dist);
  float near_vis=1.-smoothstep(50.,170.,d);
- // The mountain ribbons are double-sided and authored with vertical normals
- // even on switchbacks. Orient the true surface towards the sky on both sides.
- if((kind==0||kind==2)&&world.y>220.){
-  vec3 bank_n=cross(dFdx(world),dFdy(world));
+ float town=town_surface(wp,world.y);
+ float local_finish=town*(1.-smoothstep(55.,140.,d));
+ // The imported road, rail and walk strips are double-sided, with opposite
+ // winding to the terrain. Backface normals can point below the street.
+ // Derivatives of the camera-relative vector keep precision out at Fanling.
+ bool upland=(kind==0||kind==2)&&world.y>220.;
+ bool strip_top=(kind==0||kind==2||kind==4)&&town>.0;
+ if(upland||strip_top){
+  vec3 bank_n=cross(dFdx(dist),dFdy(dist));
   if(bank_n.y<0.)bank_n=-bank_n;
   if(bank_n.y>.00000001){
-   vec3 upward=normalize(mat3(VIEW_MATRIX)*normalize(bank_n));
-   NORMAL=upward;
+   vec3 bank=normalize(bank_n);
+   if(strip_top&&!upland){
+    // Surveyed strips share smoothed vertex normals across terrain cuts.
+    // Unmodified HK02 strips have a constant vertical vertex normal.
+    vec3 source=mat3(INV_VIEW_MATRIX)*NORMAL;
+    if(source.y<0.)source=-source;
+    float smooth_bank=smoothstep(.0005,.009,length(source.xz));
+    bank=normalize(mix(bank,source,smooth_bank*.97));
+   }
+   vec3 upward=normalize(mat3(VIEW_MATRIX)*bank);
+   // Do not light the underside of a viaduct as a street.
+   if(upland||dot(upward,VIEW)>.0)NORMAL=upward;
   }
  }
  vec3 weather=texture(variation,wp*.036).rgb;
@@ -111,6 +140,7 @@ void fragment(){
  vec2 relief=vec2(.0);
  float grate_height=0.;
  float repair=0.;
+ float rail_drain=0.;
  if(kind==0){
   float width=max(2.,UV2.x);
   float lanes=max(1.,floor(mod(UV2.y+.01,10.)));
@@ -151,6 +181,13 @@ void fragment(){
   color*=1.-.23*near_vis*smoothstep(.54,.87,weather.b)*(1.-smoothstep(.001,.017,seam));
   color*=vec3(.83,.918,1.014)*(.82+.21*cavity.r+.131*geology.g);
   color*=1.-.161*ditch-.145*border;
+  // The core distance atlas stops at the edge of the survey. A white
+  // fallback tile is not a measured kerb. Use the actual strip width for
+  // aggregate only, never for yellow lines or grates across side streets.
+  float shoulder_grit=1.-smoothstep(.02,.43,edge+.077*(geology.g-.5));
+  vec3 asphalt=vec3(.128,.125,.116)*(.67+.49*fine+.26*cavity.r);
+  float shoulder_weight=.21+.35*shoulder_grit;
+  color=mix(color,asphalt,local_finish*shoulder_weight*(1.-.76*repair));
   float bead=smoothstep(.137,.251,geology.r*.53+.38*fine+detail.r*.49);
   float wear=clamp(.11+.351*fine+cavity.r*.73+.4*detail.g,.0,.95)*bead;
   wear*=.85+.15*step(.059,detail.r);
@@ -245,11 +282,33 @@ void fragment(){
   float trail=smoothstep(240.,432.,world.y);
   color=mix(color,vec3(.184,.154,.112)*(.63+.61*weather.g+.19*geology.r),trail*.86);
   color*=.89+.216*weather.r+.28*weather.b;
+  // Small running-bond pavers follow the surveyed path, not world axes.
+  // Leave distant mosaics to the existing mipmapped material.
+  vec2 span_px=fwidth(UV);
   float curb=1.-smoothstep(.039,.23,edge_dist);
   color=mix(color,vec3(.158,.156,.146)*(.79+detail.g*2.),curb*.73);
   puddles*=.882;
   color=mix(color,texture(scratch,wp*.17).rgb*1.12,step(.7,weather.x)*.16);
   r=.74;
+  if(local_finish>.0){
+   float row=floor(UV.x/.184);
+   vec2 course=vec2(UV.x/.184,UV.y/.368+.5*mod(row,2.));
+   vec2 joint=abs(fract(course+.5)-.5)*vec2(.184,.368);
+   float grout=max(mortar(joint.x,.004,span_px.x),mortar(joint.y,.004,span_px.y));
+   float batch=seed(floor(course))-.5;
+   float paver_vis=1.-smoothstep(.061,.324,max(span_px.x,span_px.y));
+   vec3 clay=vec3(.235,.156,.104)*(.61+fine*.31+1.92*detail.g+.17*geology.b);
+   clay*=1.+paver_vis*.259*batch;
+   vec3 foot=mix(color,clay,.635)*(1.-.454*grout);
+   float cut=abs(fract(UV.y/.923+.5)-.5)*.923;
+   float seam=mortar(cut,.006,span_px.y);
+   float border=1.-smoothstep(.131,.162,edge_dist);
+   vec3 edging=vec3(.284,.248,.211)*(.667+.29*fine+.93*detail.g)*(1.-.53*seam);
+   foot=mix(foot,edging,border);
+   foot*=1.-.49*mortar(abs(edge_dist-.157),.009,span_px.x);
+   color=mix(color,foot,local_finish);
+   r+=local_finish*(.044+.034*grout);
+  }
  }
  if(kind==3){
   color=texture(grain,wp*.089).rgb*vec3(.93,1.03,.66)*(.88+weather.b*.56);
@@ -280,6 +339,22 @@ void fragment(){
   float length_blur=clamp(fwidth(UV.y)*.517,.00083,.12);
   float across=(1.-smoothstep(.008-length_blur,.008+length_blur,joint))*(1.-smoothstep(.009,.089,length_blur));
   vec3 paving=road_film*vec3(1.29,1.197,1.068)*(.87+.44*grit)+vec3(.018,.018,.017)*(.81+geology.r*.338);
+  // A cast track bed drains to the recess along either rail. The worn
+  // rail heads still reflect the sky. Avoid a continuous black puddle
+  // on the coarse concrete or painting any road markings here.
+  if(local_finish*bed>.0){
+   float joint_cut=mortar(joint,.009,length_blur*2.);
+   vec3 deck=vec3(.246,.236,.211)*(.546+.414*grit+.31*geology.g+.81*detail.g);
+   float chamfer=1.-smoothstep(.034,.161,abs(gap-.552));
+   float drain=mortar(abs(gap-1.283),.046,dx*2.);
+   float spacing=abs(fract(UV.y*1.575+.5)-.5)/1.575;
+   float clip=mortar(spacing,.073,length_blur*2.)*mortar(abs(gap-.71),.064,dx*2.);
+   float outlet=mortar(spacing,.038,length_blur*2.)*drain;
+   deck*=1.-.43*joint_cut-.24*drain-.45*outlet-.28*chamfer;
+   deck=mix(deck,vec3(.062,.056,.046)*(.579+grit),clip);
+   paving=mix(paving,deck,local_finish*.901);
+   rail_drain=local_finish*(1.-max(drain,chamfer));
+  }
   float cracked=1.-smoothstep(.003,.012+dx,abs(gap-.702)+.004*grit);
   paving*=1.-.31*cracked-.371*across;
   float crushed=1.-smoothstep(.03,.179,abs(gap-.55));
@@ -301,7 +376,8 @@ void fragment(){
   color=mix(road_film,paving,bed);
   m=(steel*.938+grout*.043)*bed*(1.-loose*.911);
   r=mix(.572+fine*.102,.211+.118*brushing,m);
-  puddles*=1.-bed*steel*.47;
+  r+=.192*rail_drain;
+  puddles*=1.-bed*steel*.47-.42*rail_drain;
  }
  if(kind==5){
   float h=max(0.,world.y);
@@ -361,11 +437,40 @@ void fragment(){
   scrub*=mix(vec3(1.),vec3(1.046,1.014,.945),smoothstep(455.,825.,world.y)*(1.-rock));
   float joint=max(abs(fract(wp.x*.788)-.5),abs(fract(wp.y*.788)-.5));
   vec3 city=stone*vec3(.935,.971,1.036)*(.858+weather.r*.24+fine*.314);
-  city*=1.-smoothstep(.487,.497,joint)*near_vis*.51;
+  city*=1.-smoothstep(.487,.497,joint)*near_vis*.51*(1.-local_finish);
+  // The city term only contributes on mapped hardscape. A stretcher
+  // bond and occasional dark granite courses break up large aprons.
+  // The original granite photograph contains a 3 x 2 grid. Align
+  // its own joints to our courses, including the half-block offset.
+  vec2 tile_m=vec2(.6,.9);
+  vec2 uv_x=dFdx(dist.xz)/1.8;
+  vec2 uv_y=dFdy(dist.xz)/1.8;
+  vec2 span_px=(abs(uv_x)+abs(uv_y))*1.8;
+  if(local_finish>.0 && fx<.91 && COLOR.b<.411){
+   vec2 slab_uv=wp/tile_m;
+   float row=floor(slab_uv.y);
+   slab_uv.x+=.5*mod(row,2.);
+   vec2 dist_to_joint=abs(fract(slab_uv+.5)-.5)*tile_m;
+   float mortar_line=max(mortar(dist_to_joint.x,.006,span_px.x),mortar(dist_to_joint.y,.006,span_px.y));
+   float slab_var=seed(floor(slab_uv))-.5;
+   float close_stone=1.-smoothstep(.126,.44,max(span_px.x,span_px.y));
+   vec3 tile=textureGrad(scratch,slab_uv/vec2(3.,2.),-uv_x,-uv_y).rgb;
+   vec3 block_colour=tile*vec3(1.139,1.177,1.165)+vec3(.042,.042,.038);
+   block_colour*=.889+.197*weather.r+.108*geology.g+slab_var*close_stone*.194;
+   block_colour*=1.-mortar_line*.512;
+   float dark_course=step(9.5,mod(row,11.))*close_stone;
+   block_colour*=1.-.122*dark_course;
+   city=mix(city,block_colour,local_finish);
+  }
   // Terrain classifications include a broad cleared area around narrow
   // upland paths. Keep level summits paved but recover scrub on the slopes.
   float bank=smoothstep(325.,613.,world.y)*smoothstep(.006,.067,slope);
   float cover=max(fx,bank*(.712+.176*grove.g+.141*(seams.g-.5)));
+  // At hillside stations the coarse urban mask can carry a granite plaza
+  // up the hillside. Expose the planted bank only on steep, inland ground.
+  // Individual pavements and streets are drawn by separate meshes.
+  float steep=town*smoothstep(.034,.079,slope+.012*(seams.g-.5))*(1.-smoothstep(.06,.18,COLOR.b));
+  cover=max(cover,steep*(.883+.11*grove.y));
   // Aerial ground cover has no blade-scale structure at eye height.
   if(d<88.){
    vec3 sod=texture(grain,bed*.116+grove*.024).rgb;
@@ -391,10 +496,11 @@ void fragment(){
    color=mix(color,vec3(.065,.071,.073)*(.724+.48*weather.g),lane);
    EMISSION=vec3(.884,.508,.192)*lane*night*(.079+.233*geology.g+.147*step(.75,weather.r));
   }
-  float hard=(1.-fx)*(.712+.288*near_vis);
+  float hard=(1.-fx)*(.712+.288*near_vis)*(1.-steep);
   color*=mix(1.,.766,hard*wet);
-  r=.887-.299*hard-.224*wet*hard;
-  puddles*=hard;
+  float paving=local_finish*hard*(1.-smoothstep(.09,.19,COLOR.b));
+  r=.887-.299*hard-.224*wet*hard+.175*paving;
+  puddles*=hard*(1.-.253*paving);
   if(d<82.){
    vec2 bump_t=(texture(bump,wp*.34).xy-vec2(.5))*(.032+.064*fx);
    vec3 nw=normalize((INV_VIEW_MATRIX*vec4(NORMAL,.0)).xyz);
@@ -453,9 +559,17 @@ void fragment(){
   float hollows=texture(variation,wp*vec2(.208,.113)+weather.rg*.14).b;
   float cover=.472*hollows+.407*weather.g+.121*geology.r;
   pool=smoothstep(.524,.681,cover+.073*showers)*wet*(1.-smoothstep(36.,78.,d));
-  pool*=1.-.89*casting_mask;
+  pool*=1.-.89*casting_mask-.71*rail_drain;
   puddles=clamp(puddles+pool*(kind==2?.387:.471),.0,1.);
   color*=1.-.26*pool;
+ }
+ // The walk and carriageway already darken for wet aggregate. Limit
+ // overlapping thin films on the porous high spots, keeping puddles,
+ // ripples, real reflections and the specular rail head.
+ if(kind==0||kind==2||kind==4){
+  float porous=local_finish*(1.-smoothstep(.29,.75,pool))*(1.-m)*(1.-.84*strip);
+  puddles*=1.-porous*(kind==2?.365:.17);
+  color*=1.+porous*wet*(kind==2?.236:.111);
  }
  if(kind==0||kind==2||kind==7||kind==4||kind==8){
   vec4 field=skyfield(world,amber);

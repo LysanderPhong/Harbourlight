@@ -186,6 +186,13 @@ func ceiling(a):
    var p=Vector3(x,h-.259,z)
    a.post(p,.162,.215,a.dark)
    a.post(p-Vector3.UP*.111,.122,.022,a.light_color,M.BASIC,2.33)
+ if h>4.64 and span>7.6:
+  if a.layout==3:
+   flight(a,lane,centre,span)
+   return
+  if a.layout==1:
+   lanterns(a,lane,centre,span)
+   return
  match a.layout:
   0:pendants(a,lane,centre,span)
   1:
@@ -264,6 +271,11 @@ func lift_wing(a,s,span,space):
  var profile=a.layout if not a.upper else [3,1,0][a.tenant]
  var count=clampi(roundi(width/.206),3,23)
  var pitch=width/count
+ if not a.upper and width>2.34 and a.high>=3.89:
+  if profile==0:fans(a,cx,width,s)
+  elif profile==1:grove(a,cx,width,s)
+  else:landscape(a,cx,width,s)
+  return
  match profile:
   0:
    a.box(Vector3(cx,h*.5,z+.056),Vector3(width,h-.133,.088),a.rock,M.MARBLE)
@@ -302,7 +314,9 @@ func lift_header(a,y,height):
  var finish=[M.MARBLE,M.WOOD,M.TILE,M.METAL][a.layout]
  a.box(Vector3(0,y,z+.116),Vector3(w,height*1.703,.125),panel,finish)
  var text_height=minf(height*.683,.619)
- a.text3(a.logo,Vector3(0,y+.122*height,z+.199),text_height,M.PAPER,0,w*.58 if a.layout in [1,3] else w-.52)
+ var letters=preload("res://scripts/shop_letters.gd")
+ var face=letters.written(a.logo) if a.layout==1 else letters.literary()
+ a.text3(a.logo,Vector3(0,y+.122*height,z+.199),text_height,M.PAPER,0,w*.58 if a.layout in [1,3] else w-.52,true,face)
  a.text3("升 降 機    /    L I F T S",Vector3(0,y-.466*height,z+.199),minf(.155,height*.221),trim,0,w-.52)
  for s in [-1.,1.]:
   a.box(Vector3(s*(w*.5-.071),y,z+.182),Vector3(.039,height*1.626,.027),trim,M.METAL)
@@ -377,3 +391,162 @@ func office_islands(a,side,centre):
  a.table_low(q+Vector3(0,.014,.172),.882,a.cream)
  a.salon(q+Vector3(side*.689,.014,1.163),PI+.31*side,1,a.accent,a.dark)
  a.plant(q+Vector3(-side*1.026,.014,1.116),1.36,a.dark)
+
+# Carved contour panels follow the lift return, with a thin lit sky between
+# overlapping timber ridges. Keep the relief inside the 22 cm lift reveal.
+func landscape(a,cx,w,side):
+ var z=a.bank_z
+ var h=a.high
+ var warm=a.layout==1 or (a.layout==3 and alt)
+ var sky="f4d7a2" if warm else "bcd5cc"
+ var colors=["c89162","8b4c35","482c2a"] if warm else ["679495","29616a","123a41"]
+ var frame="5c3527" if warm else "183034"
+ var height=minf(h*.754,w*1.03)
+ var base_y=(h-height)*.44
+ var y=base_y+height*.5
+ var mid=Vector3(cx,y,z)
+ a.box(mid+Vector3.BACK*.062,Vector3(w-.026,height+.224,.093),frame,M.WOOD)
+ var span=w-.243
+ a.box(mid+Vector3.BACK*.12,Vector3(span,height,.046),sky,M.PANEL,.0,.36)
+ var rad=minf(span,height)*.155
+ var sun=mid+Vector3(side*span*.183,height*.208,.151)
+ if side>0:a.part(1,sun,Vector3(rad*2.,.01,rad*2.),Basis(Vector3.RIGHT,PI*.5),"ffd28e" if warm else "fff1c7",M.BASIC,1.37)
+ # Profile variations are sampled independently on either side of the lifts.
+ if side<0:
+  for j in 5:
+   var p=mid+Vector3(span*(j-2)*.12,height*(.26+.08*sin(j*1.27)),.182)
+   for s in [-1.,1.]:
+    var wing=p+Vector3(s*rad*.35,rad*.17,0)
+    a.rod(p,wing,.021,frame)
+    a.rod(wing,wing+Vector3(s*rad*.246,-rad*.053,0),.016,frame)
+ var n=clampi(roundi(span*12.),28,76)
+ var pitch=span/n
+ for i in n:
+  var u=(i+.5)/n
+  var x=cx+span*(u-.5)
+  var v=(u-.5)*side
+  for layer in 3:
+   var phase=v*7.+layer*1.48+side*.56
+   var ridge=.492-.135*layer+.091*cos(phase)+.036*sin(phase*2.47)+.018*cos(phase*5.)+.038*v
+   var rise=height*ridge
+   var pt=Vector3(x,base_y+rise*.5,z+.163+.016*layer)
+   a.box(pt,Vector3(pitch*.998,rise,.014),colors[layer],M.WOOD if warm else M.PANEL,.0,.116)
+   if layer==1:a.box(pt+Vector3.UP*(rise*.5),Vector3(pitch,.023,.018),"e4af6a",M.METAL,.0,.73)
+ for s in [-1.,1.]:
+  a.box(mid+Vector3(s*(span*.5+.028),0,.157),Vector3(.055,height+.134,.106),trim,M.METAL)
+  a.strip(mid+Vector3(0,s*(height*.5+.017),.155),Vector3(span,.032,.071),"ffe1ad",1.29)
+ a.box(Vector3(cx,.193,z+.092),Vector3(w-.042,.381,.159),frame,M.MARBLE)
+
+# Folded brass leaves sweep from the vestibule towards the lifts. Each
+# pendant hangs from its own ceiling pin. The middle stays clear of signs.
+func flight(a,lane,centre,span):
+ var count=clampi(roundi(span*1.47),14,27)
+ var width=minf(a.wide*.394,4.6)
+ var reach=span*.636
+ var h=a.high
+ for i in count:
+  var u=float(i)/(count-1)
+  var phi=TAU*u
+  var x=width*(.54*sin(phi+.71)+.31*cos(2.7*phi))
+  var z=centre+(u-.5)*reach
+  var drop=(h-2.92)*(.459+.257*sin(1.77*phi-.51)+.102*cos(phi*4.))
+  var y=h-.352-drop*minf(1.,.53+1.29*u)
+  var p=Vector3(x,y,z)
+  var turn=.711*sin(phi*1.5)+.38*cos(3.*phi)
+  var spin=Basis(Vector3.UP,turn)
+  var span0=.39+.246*pow(sin(2.*phi),2.)
+  var tilt=.244+.36*sin(i*1.67)
+  var top=Vector3(x,h-.104,z)
+  a.rod(p,top,.008,trim)
+  a.post(top,.049,.224,trim)
+  for s in [-1.,1.]:
+   var joint=p+spin*Vector3(span0*s,span0*tilt,-.133)
+   var tip=joint+spin*Vector3(span0*s*.74,.18-.06*cos(i),-.192)
+   a.beam(p,joint,.283,.047,"c48e4c",M.METAL,.227)
+   a.beam(joint,tip,.159,.032,trim,M.METAL,.316)
+   a.beam(p-Vector3.UP*.027,joint-Vector3.UP*.027,.202,.015,"ffdc9d",M.BASIC,1.63)
+   a.beam(joint-Vector3.UP*.023,tip-Vector3.UP*.023,.11,.013,"fff6d9",M.BASIC,1.54)
+  a.part(2,p-Vector3.UP*.048,Vector3(.139,.147,.233),spin,"ffe9bf",M.BASIC,2.46)
+ for s in [-1.,1.]:
+  var x=s*lane*.898
+  a.strip(Vector3(x,h-.119,centre),Vector3(.043,.047,span),a.light_color,1.47)
+  a.box(Vector3(x,h-.046,centre),Vector3(.117,.11,span),trim,M.METAL)
+  a.lamp(Vector3(x,h*.664,centre+.233*span*s),"ffdeae",.72,5.81,false,.029)
+
+func lanterns(a,lane,centre,span):
+ # A constellation of ribbed lanterns replaces the continuous ceiling grid.
+ var h=a.high
+ for i in 13:
+  var u=i/12.
+  var phi=i*2.4
+  var x=lane*.648*sin(phi)
+  var z=centre+(u-.5)*span*.679
+  var len0=.44+.28*(.5+.5*cos(phi))
+  var y=h-.694-(h-3.72)*(.42+.39*sin(phi*.541))
+  var p=Vector3(x,y,z)
+  var r=.158+.08*pow(cos(i*.88),2.)
+  a.rod(p,Vector3(x,h,z),.011,trim)
+  a.post(p,r,len0,"ffdfa1",M.BASIC,1.54)
+  for s in [-1.,1.]:
+   a.post(p+Vector3.UP*s*(len0*.5),r*1.053,.041,a.dark)
+  for j in 9:
+   var v=Vector3(cos(j*TAU/9.),0.,sin(j*TAU/9.))*r
+   a.post(p+v,.011,len0,trim)
+ a.lamp(Vector3(0,h*.68,centre),"ffce8a",1.28,5.1,false,.063)
+
+func fans(a,x,w,side):
+ var h=a.high
+ var z=a.bank_z+.089
+ var navy="102e3d" if alt else "164140"
+ var bronze="d7a467" if alt else "b99c70"
+ var ctr=Vector3(x,h*.5,z)
+ a.box(ctr,Vector3(w,h-.09,.117),navy,M.MARBLE)
+ for s in [-1.,1.]:
+  a.box(ctr+Vector3(s*(w*.5-.131),0,.08),Vector3(.038,h-.21,.059),bronze,M.METAL)
+ # Paired Art Deco sunbursts sit flush against the stone panel.
+ for row in 3:
+  var at=Vector3(x+side*w*(.17-.17*row),h*(.14+.22*row),z+.083+.016*row)
+  var r=minf(w*(.28 if row!=1 else .407),h*.295)
+  for i in 23:
+   var phi=PI*i/22.
+   var dir=Vector3(cos(phi),sin(phi),0)
+   var edge=at+r*dir
+   a.rod(at+dir*r*.16,edge,.013 if i%3 else .022,bronze)
+   if i<22:
+    var b=Vector3(cos(phi+PI/22.),sin(phi+PI/22.),0)
+    for scale in [.921,1.]:
+     a.rod(at+dir*r*scale,at+b*r*scale,.014,bronze)
+  a.part(1,at+Vector3.BACK*.012,Vector3(r*.379,.048,r*.379),Basis(Vector3.RIGHT,PI*.5),a.light_color,M.BASIC,1.26)
+ a.strip(ctr+Vector3(0,h*.452,.071),Vector3(w-.29,.033,.053),"ffda9c",1.49)
+
+func grove(a,cx,w,side):
+ var h=a.high
+ var z=a.bank_z+.09
+ var bg="e1cda5" if alt else "c3bd96"
+ a.box(Vector3(cx,h*.5,z),Vector3(w,h-.18,.127),a.dark,M.WOOD)
+ var n=clampi(roundi(w/1.18),3,8)
+ var pitch=(w-.32)/n
+ for j in n:
+  var x=cx+pitch*(j+.5-n*.5)
+  a.box(Vector3(x,h*.529,z+.072),Vector3(pitch-.038,h*.782,.032),bg,M.FABRIC,0,.27)
+  var start=Vector3(x-side*pitch*.131,h*.139,z+.111)
+  var tilt=sin(j*2.74+side)*.22
+  var segments=6+posmod(j*7+int(side),5)
+  var unit=(h*.762)/10.
+  for i in segments:
+   var end=start+Vector3(tilt*unit*.83,unit,0)
+   a.rod(start,end,.043-.018*i/10.,"3c5842",M.WOOD)
+   a.rod(end-Vector3.UP*.03,end,.047,"577447")
+   if i>1 and i%2==j%2:
+    var dir=1. if i%4<2 else -1.
+    var twig=end+Vector3(dir*pitch*.286,unit*.379,.011)
+    a.rod(end,twig,.014,"315549")
+    for v in 4:
+     var ang=dir*(.61+v*.51)
+     var axis=Basis(Vector3.BACK,-ang)
+     var size=minf(pitch*.318,.387)
+     var point=twig+axis.y*size*.44
+     a.part(2,point,Vector3(size*.226,size,.027),axis,["325551","537454","708459","38573f"][v],M.FABRIC,.11)
+   start=end
+ a.strip(Vector3(cx,h*.92,z+.093),Vector3(w-.178,.042,.066),"ffd9a1",1.91)
+ a.box(Vector3(cx,h*.139,z+.097),Vector3(w-.186,.112,.077),trim,M.METAL)

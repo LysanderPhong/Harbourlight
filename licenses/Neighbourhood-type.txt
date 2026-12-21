@@ -1,0 +1,19 @@
+Harbourlight shop lettering
+
+The two TrueType files in game/ui/lettering are renamed subsets made
+with fontTools 4.68.0 for shop titles and selected interior signs.
+Both are distributed under SIL Open Font License 1.1.
+
+arcade_pen.ttf / Harbourlight Arcade Pen
+Iansui-Regular.ttf, The Iansui Project Authors
+https://github.com/ButTaiwan/iansui
+https://raw.githubusercontent.com/google/fonts/main/ofl/iansui/Iansui-Regular.ttf
+Original SHA256 6e6340d80d618a42b48ade9370c34fa37a8210750c6fbc8efe65f23716538a2b
+See iansui-OFL.txt for copyright and license.
+
+market_brush.ttf / Harbourlight Market Brush
+MaShanZheng-Regular.ttf, The MaShanZheng Project Authors
+https://github.com/googlefonts/mashanzheng
+https://raw.githubusercontent.com/google/fonts/main/ofl/mashanzheng/MaShanZheng-Regular.ttf
+Original SHA256 6d2546bb189c732a8ca29af9e22457b152387d158aa459e4ac2ce1e51788b7fb
+See mashanzheng-OFL.txt for copyright and license.

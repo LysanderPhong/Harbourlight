@@ -13,6 +13,11 @@ const SITES={
 }
 const CREAM="fff0cc"
 const DARK="293238"
+const Errands=preload("res://scripts/suburb_partner/errands.gd")
+var errands=Errands.new()
+var board
+var board_key=""
+var packing=false
 var site
 var code=""
 var counter:Transform3D
@@ -94,7 +99,15 @@ func build(k,g,id,place,heading):
   k.words(x,.65,.802,site[6+side],.126)
   stock(k,x,site[8+side],side)
  k.box(0,.44,.775,.512,.42,.043,color)
- k.words(0,.44,.8,{"book":"閱 讀","steam":"即 蒸","bake":"出 爐","drink":"手 作","fruit":"時 令","flower":"花 語"}[site[3]],.136)
+ # A small paper docket on the front edge, readable without a menu.
+ k.box(0,.642,.791,.644,.481,.041,"cb9955",false,"wood")
+ k.box(0,.642,.816,.598,.449,.015,"fff4d7")
+ k.box(0,.817,.828,.338,.055,.015,"a14231",false,"metal")
+ k.words(0,.652,.833,"",.083,DARK)
+ board=k.get_child(-1)
+ board.line_spacing=7
+ board.visibility_range_end=17.
+ docket(g)
  # A small hanging trade sign faces each approach along the pavement.
  for direction in [-1.,1.]:
   k.bar(Vector3(direction*1.055,2.31,.26),Vector3(direction*1.055,2.31,1.04),.023,DARK)
@@ -126,6 +139,24 @@ func build(k,g,id,place,heading):
  tray.visible=false
  tray.transform=k.frame.translated_local(Vector3(0,1.08,.6))
  k.add_child(tray)
+ Errands.decorate(tray)
+ if id in ["SUN","TAP","TAW","TKO"]:
+  preload("res://scripts/suburb_partner/forecourt.gd").new().build(k,g,id,place,heading)
+
+func docket(g):
+ var book=Errands.current(g.districts.memory)
+ var cache=book+str(g.air.clock_id)+str(g.districts.memory.has("parcel"))
+ if board_key==cache:return
+ board_key=cache
+ var id=Errands.offer(g,code)
+ var title=Errands.HOURS[posmod(g.air.clock_id,4)]+"托帶"
+ if book!="":
+  id=book
+  title="送貨中" if g.districts.memory.has("parcel") else "留 貨"
+ board.text=title+"\n"+Errands.goods(g,id)+"\n"+Errands.STATIONS[Errands.city(id.left(3))]+"站"
+
+func middle(g):
+ return absf((counter.affine_inverse()*g.player.position).x)<.26
 
 func stock(k,x,tint,side):
  var style=site[3]
@@ -170,16 +201,19 @@ func stock(k,x,tint,side):
     for j in 3:k.bar(p+Vector3(-.041,.054,.029*j-.029),p+Vector3(.041,.054,.029*j-.029),.007,"ffe5a1")
 
 func reset_order():
+ packing=false
  choice=-1
  wait=.0
  tray.visible=false
 
 func tick(g,dt):
+ errands.tick(g,dt)
  if choice>=0 and wait>0.:
   wait=maxf(.0,wait-dt)
   tray.visible=wait==0.
  var d=g.player.position.distance_squared_to(counter.origin)
  if d>4225.:return
+ if d<484.:docket(g)
  elapsed+=dt
  if d<324. or elapsed>.115:
   vendor.animate(elapsed,.0,false,false,.0)
@@ -193,12 +227,37 @@ func nearby(g):
  return absf(q.y)<1.2 and absf(q.x)<1.49 and q.z>.63 and q.z<2.42
 
 func hint(g):
- if choice<0:return "选"+site[6+side_at(g)]+"  ·  左右移动换款"
+ var m=g.districts.memory
+ if choice<0:
+  if middle(g):
+   if errands.cancel_for>0.:return "再按取消托带"
+   if m.get("order","").left(3)==code:
+    return "取消托带  ·  移到"+("左侧" if m.order.ends_with("0") else "右侧")+"取"+Errands.goods(g,m.order)
+   if Errands.current(m)!="":return "取消托带  ·  "+Errands.route(g)
+   var id=Errands.offer(g,code)
+   return "接托带  "+Errands.goods(g,id)+" → "+Errands.destination(g,id)+"  ·  左右自选"
+  if m.get("order","").left(3)==code:
+   var left=m.order.ends_with("0")
+   return "替"+Errands.PEOPLE[m.order][0]+"取"+Errands.goods(g,m.order)+("  ·  左边" if left else "  ·  右边")
+  return "选"+site[6+side_at(g)]+"  ·  移到中间看托带"
+ if packing:return "店主正在打包" if wait>0. else "取货送往"+Errands.destination(g,m.order)
  if wait>0.:return "店主正在准备"+site[6+choice]
  return "取走"+site[6+choice]+"，盖旅行印章"
 
 func serve(g,memory):
  if choice<0:
+  if middle(g):
+   if Errands.current(memory)!="":errands.cancel(g)
+   else:Errands.request(g,Errands.offer(g,code))
+   docket(g)
+   return
+  errands.cancel_for=.0
+  var delivery=memory.get("order","")
+  if delivery.left(3)==code:
+   if int(delivery.right(1))!=side_at(g):
+    g.notice("揀錯喇！要"+Errands.goods(g,delivery)+("，去左邊。" if delivery.ends_with("0") else "，去右邊。"),2.5)
+    return
+   packing=true
   choice=side_at(g)
   tray.mesh.material.albedo_color=Color(site[8+choice]).lerp(Color(CREAM),.42)
   wait=1.35
@@ -209,6 +268,13 @@ func serve(g,memory):
   var id=code+str(choice)
   var known=memory.has(id)
   memory[id]=true
+  if packing:
+   memory.erase("order")
+   memory.parcel=id
+   g.notice("已盖章    "+Errands.route(g),5.)
+   reset_order()
+   docket(g)
+   return
   var count=0
   for key in SITES:
    if memory.has(key+"0") or memory.has(key+"1"):count+=1

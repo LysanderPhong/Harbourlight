@@ -19,12 +19,14 @@ varying vec3 wpos;
 varying vec3 face;
 varying vec3 wall;
 varying vec2 data;
+varying float grade_u2;
 
 void vertex(){
  wpos=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  face=normalize(MODEL_NORMAL_MATRIX*NORMAL);
  wall=pow(COLOR.rgb,vec3(2.2));
  data=UV2;
+ grade_u2=UV.x*UV.x;
 }
 // The room extends behind several neighbouring panes, so interior corners, ceiling
 // fixtures and structural cores stay at a fixed depth as the eye moves.
@@ -98,6 +100,7 @@ float rolled_width(float a,float span,float footprint){
  vec2 I=floor(q)*span+min(fract(q),vec2(span));
  return clamp((I.y-I.x)/max(.002,2.*r),.0,1.);
 }
+#include "res://shaders/suburb_foundation.gdshaderinc"
 void fragment(){
  vec3 delta=CAMERA_POSITION_WORLD-wpos;
  float dist=max(.001,length(delta));
@@ -778,5 +781,6 @@ void fragment(){
   ALBEDO=mix(ALBEDO,mix(granite,vec3(.112,.117,.12),trim),foundation);
   ROUGHNESS=mix(ROUGHNESS,.72-.38*trim,foundation);
   EMISSION=mix(EMISSION+vec3(.027,.035,.044)*(.35+.65*pane),granite*vec3(.167,.19,.222),foundation)*(1.-night*.15);
+  if(hillside_lot>.5 && v<.012 && dist<310.)suburb_foundation(UV,df,rn,wall,n,dir,reflection,dist,ALBEDO,EMISSION,ROUGHNESS,METALLIC);
  }
 }

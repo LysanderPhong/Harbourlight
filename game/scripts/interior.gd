@@ -375,9 +375,9 @@ func sign_font(value:String,light:bool=true)->Font:
  if rail_lettering:return _mtr_font(_has_cjk(value),light)
  return FONT if light else REGULAR
 
-func text3(value:String,p:Vector3,height:float,code=PAPER,yaw=.0,width=999.,light=true):
+func text3(value:String,p:Vector3,height:float,code=PAPER,yaw=.0,width=999.,light=true,lettering:Font=null):
  var label=Label3D.new()
- var font=sign_font(value,light)
+ var font=lettering if lettering else sign_font(value,light)
  var size=76
  label.font=font
  label.font_size=size

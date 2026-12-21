@@ -781,6 +781,43 @@ func verify_street_stalls(g,net):
  check(zone.memory.is_empty(),"reject malformed stamps")
  zone.restore(JSON.parse_string(JSON.stringify(snapshot)))
  check(snapshot==zone.progress() and snapshot.size()==zone.Stalls.SITES.size()*2,"street stamp round trip")
+ zone.restore({"visit_FAN":"false","parcel":"bad","order":"TAP7","gift_TUM1":1})
+ check(zone.memory.is_empty(),"reject invalid outing and errand")
+ # Pick up a ticket at the station, restore in transit and complete it once.
+ for suburb in ["TUM","TAP","SUN"]:
+  var from_gate=net.gate_id(int(net.codes[suburb]))
+  var start_point=net.arrival_point(from_gate)
+  g.warp(start_point.x,start_point.z,net.sight(from_gate))
+  await frames(2)
+  var cart=zone.stall
+  if not cart:
+   check(false,"missing cart "+suburb)
+   continue
+  g.player.position=cart.counter*Vector3(0,0,1.41)
+  zone.interact(g)
+  var ticket=zone.memory.get("order","")
+  check(ticket.left(3)==suburb,"accept errand "+suburb)
+  if ticket=="":continue
+  var dx=.54 if ticket.ends_with("1") else -.54
+  g.player.position=cart.counter*Vector3(-dx,0,1.41)
+  zone.interact(g)
+  check(cart.choice<0 and zone.memory.get("order")==ticket,"retry item "+suburb)
+  g.player.position=cart.counter*Vector3(dx,0,1.41)
+  zone.interact(g)
+  cart.tick(g,1.51)
+  zone.interact(g)
+  zone.restore(JSON.parse_string(JSON.stringify(zone.progress())))
+  check(zone.memory.get("parcel")==ticket and not zone.memory.has("order"),"restore parcel "+suburb)
+  var city_code=zone.Errands.city(suburb)
+  var end_gate=net.gate_id(int(net.codes[city_code]))
+  var finish=net.arrival_point(end_gate)
+  g.warp(finish.x,finish.z,net.sight(end_gate))
+  await frames(2)
+  var ok=zone.caller!=null and zone.interact(g) and zone.caller.bag.visible
+  check(ok and zone.memory.has("gift_"+ticket) and not zone.memory.has("parcel"),"hand over "+ticket)
+  var signed=zone.progress()
+  zone.interact(g)
+  check(zone.progress()==signed,"receipt replay "+ticket)
  zone.restore(old)
 
 # Exercise the built package, including raw data files read through FileAccess.
@@ -923,8 +960,15 @@ func interior_checks(g):
   check(valid,"four walkable suites "+str(tag))
   if valid:
    if tag==25589595:check(absf(4.*(floor0.edge*floor0.edge-floor0.ring*floor0.ring)-2140.)<15.,"IFC floor scale")
+   var plans={}
    for n in 4:
     var wing=floor0.wings[n]
+    var anchors=[]
+    for cluster in wing.banks:
+     var pt=cluster.pose.origin
+     if absf(pt.x)>2.6 and pt.z< -wing.inner-3.:anchors.append(pt)
+    check(anchors.size()==(4 if wing.large else 2),"desk clearance "+wing.section())
+    plans[str(anchors)]=true
     var direction=wing.basis*Vector3.FORWARD
     g.player.position=e.ORIGIN+Vector3.UP*.033
     g.grounded=true
@@ -941,6 +985,7 @@ func interior_checks(g):
      floor0.tick(1./60.)
      if floor0.local().dot(direction)<.19:break
     check(floor0.local().length()<.41 and floor0.zone<0,"return to core "+str(n))
+   check(plans.size()==4,"four distinct desk layouts "+str(tag))
    # Activate one presentation from inside the glass wall. The other screens must keep their own state.
    var w0=floor0.wings[0]
    g.player.position=e.ORIGIN+w0.basis*Vector3(-floor0.ring-1.29,.033,-floor0.ring-w0.deep*.5)

@@ -35,6 +35,20 @@ func build(owner):
   sectors[id]=Vector2i(raw.decode_u32(offset+8),raw.decode_u32(offset+12))
   offset+=16
  entries=raw.slice(offset).to_vector3_array()
+ # The last 3.6 m sample of these Sha Tin cul-de-sacs puts the nose
+ # inside Street_10_-54. Stop one sample earlier and retain the brake ramp.
+ for end in [[9400,748547,62,1882.711,-9610.043],[9401,748609,33,1882.449,-9609.748],[10896,887591,81,1917.532,-9635.586]]:
+  var row=int(end[0])*3
+  if row+2>=table.size() or links.has(str(end[0])):continue
+  if table[row]!=end[1] or table[row+1]!=end[2]:continue
+  var last=table[row]+table[row+1]-1
+  if last>=vertices.size() or plan(vertices[last]).distance_to(Vector2(end[3],end[4]))>.02:continue
+  if vertices[last].y!=0.:continue
+  table[row+1]-=1
+  for i in range(last-1,table[row]-1,-1):
+   var v=vertices[i]
+   v.y=minf(v.y,sqrt(5.06*flat(vertices[i+1]-v).length()+pow(vertices[i+1].y,2.))) if i<last-1 else .0
+   vertices[i]=v
  assert(entries.size()==raw.decode_u32(16))
 
 static func flat(p:Vector3)->Vector3:return Vector3(p.x,.0,p.z)
@@ -51,7 +65,7 @@ func candidates(pos:Vector3,initial:bool)->Vector3:
    if slice.y<=0:continue
    var e=entries[slice.x+randi_range(0,slice.y-1)]
    var index=table[int(e.x)*3]+int(e.y)
-   if index<0 or index+1>=vertices.size():continue
+   if index<0 or int(e.y)+1>=table[int(e.x)*3+1] or index+1>=vertices.size():continue
    var p=vertices[index].lerp(vertices[index+1],e.z)
    var distance=flat(p-pos).length_squared()
    if distance<12.*12. or distance>136.*136.:continue
@@ -85,7 +99,7 @@ func candidates(pos:Vector3,initial:bool)->Vector3:
   if slice.y<=0:continue
   var e=entries[slice.x+randi_range(0,slice.y-1)]
   var index=table[int(e.x)*3]+int(e.y)
-  if index<0 or index+1>=vertices.size():continue
+  if index<0 or int(e.y)+1>=table[int(e.x)*3+1] or index+1>=vertices.size():continue
   var p=vertices[index].lerp(vertices[index+1],e.z)
   var d2=flat(p-pos).length_squared()
   if d2>fmax*fmax:continue

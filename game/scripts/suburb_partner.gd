@@ -2,6 +2,10 @@ extends Node3D
 # The sole owner of the currently streamed street. No input or file IO.
 const CODES=["TUC","YUL","SHT"]
 const Stalls=preload("res://scripts/suburb_partner/street_stalls.gd")
+const Errands=preload("res://scripts/suburb_partner/errands.gd")
+var caller
+const Trip=preload("res://scripts/suburb_partner/day_trip.gd")
+var trip
 var stall
 var anchors={}
 var entries={}
@@ -20,7 +24,7 @@ func setup(g) -> void:
   var v=m.arrival_point(m.gate_id(int(m.codes[code])))
   anchors[code]=Vector2(roundf(v.x),roundf(v.z))
   entries[code]=load(dir.path_join(code.to_lower()+".gd"))
- for code in Stalls.SITES:
+ for code in Stalls.SITES.keys()+Errands.ROUTES.keys():
   if m.codes.has(code):
    var v=m.arrival_point(m.gate_id(int(m.codes[code])))
    anchors[code]=Vector2(v.x,v.z)
@@ -33,7 +37,9 @@ func update_area(g,pos:Vector3,force:bool=false) -> void:
  timer=.24
  var target=""
  for code in anchors:
-  var reach=165. if Stalls.SITES.has(code) else 410.
+  var reach=410.
+  if code in Errands.ROUTES:reach=56.
+  elif code in Stalls.SITES:reach=335. if code in ["LHP","TUM","FAN"] else 165.
   if active==code and not force:reach+=40.
   if anchors[code].distance_squared_to(Vector2(pos.x,pos.z))<reach*reach:
    target=code
@@ -51,10 +57,22 @@ func update_area(g,pos:Vector3,force:bool=false) -> void:
   var gate=m.gate_id(int(m.codes[active]))
   stall=Stalls.new()
   stall.build(kit,g,active,m.arrival_point(gate),m.doors[gate].yaw)
+  if active in ["LHP","TUM","FAN"]:
+   preload("res://scripts/suburb_partner/outer_walks.gd").new().build(kit,g,active,m.arrival_point(gate),m.doors[gate].yaw)
+  if active in Trip.SPOTS:
+   trip=Trip.new()
+   trip.build(kit,active,m.doors[gate].yaw)
+ elif active in Errands.ROUTES:
+  var m=g.explore.metro
+  var gate=m.gate_id(int(m.codes[active]))
+  caller=Errands.new()
+  caller.meet(kit,g,active,m.arrival_point(gate),m.doors[gate].yaw)
  else:entries[active].new().build(kit)
  kit.finish()
 
 func clear_area():
+ trip=null
+ caller=null
  stall=null
  if is_instance_valid(kit):
   remove_child(kit)
@@ -66,7 +84,9 @@ func tick(g,dt:float) -> void:
  if not enabled:return
  timer-=dt
  if timer<=0.:update_area(g,g.player.position)
+ if trip:trip.tick(g,dt)
  if stall:stall.tick(g,dt)
+ if caller:caller.tick(g,dt)
  if kit!=null and not kit.decks.is_empty() and g.explore.current<0 and not g.cars.driving:
   kit.follow(g)
 
@@ -75,15 +95,21 @@ func street_y(x:float,z:float,ref:float,original:float) -> float:
 
 func nearby(g):
  if not enabled or kit==null or g.explore.current>=0 or g.cars.driving:return ""
+ if trip and trip.nearby(g.player.position):return "outing"
  if stall:return active if stall.nearby(g) else ""
  var p=g.player.position
  for id in kit.spots:
   var q=p-kit.spots[id]
-  if absf(q.y)<1.35 and q.x*q.x+q.z*q.z<3.3:return id
+  # Recipients greet visitors at the surveyed station spawn, 1.84 m away.
+  if absf(q.y)<1.35 and q.x*q.x+q.z*q.z<(4.84 if caller else 3.3):return id
  return ""
 
 func hint(g) -> String:
- if stall:return stall.hint(g) if nearby(g)!="" else ""
+ if caller:return caller.hint(g) if nearby(g)!="" else ""
+ if stall:
+  var key=nearby(g)
+  if key=="outing":return trip.hint()
+  return stall.hint(g) if key!="" else ""
  match nearby(g):
   "TUC":return "重看东涌印记" if memory.has("TUC") else "盖下东涌旅途印记"
   "info":return "查看昂坪方向步行图"
@@ -94,8 +120,14 @@ func hint(g) -> String:
 func interact(g) -> bool:
  var key=nearby(g)
  if key=="":return false
+ if key=="outing":
+  trip.visit(g,memory)
+  return true
  if stall:
   stall.serve(g,memory)
+  return true
+ if caller:
+  caller.serve(g)
   return true
  var again=memory.has(key)
  match key:
@@ -111,7 +143,17 @@ func progress() -> Dictionary:
 
 func restore(data:Dictionary) -> void:
  memory.clear()
- if stall:stall.reset_order()
+ Errands.restore(memory,data)
+ for code in Trip.SPOTS:
+  var name0="visit_"+code
+  if typeof(data.get(name0))==TYPE_BOOL and data[name0]:memory[name0]=true
+ if trip and trip.worker:
+  trip.ready=.0
+  trip.display.visible=false
+ if caller:caller.reset()
+ if stall:
+  stall.reset_order()
+  stall.errands.reset()
  for code in Stalls.SITES:
   for i in 2:
    var tag=code+str(i)

@@ -1,7 +1,7 @@
 extends RefCounted
 # Anchor the evergreen belt to the same surveyed metres as playable terrain.
 # One instanced draw per 512 m cell. Short-distance planting is separate.
-static func populate(root:Node3D,bank):
+static func populate(root:Node3D,bank,woods=null):
  var raw=FileAccess.get_file_as_bytes("res://world/forest.hkd")
  if raw.size()<5:return
  var data=raw.slice(4).decompress(raw.decode_u32(0),FileAccess.COMPRESSION_DEFLATE)
@@ -24,7 +24,9 @@ static func populate(root:Node3D,bank):
   set_of_trees.use_custom_data=true
   set_of_trees.mesh=trunk
   set_of_trees.instance_count=size
-  set_of_trees.buffer=data.slice(offset,offset+64*size).to_float32_array()
+  var transforms=data.slice(offset,offset+64*size).to_float32_array()
+  set_of_trees.buffer=transforms
+  if woods:woods.remember(Vector2i(x,z),Vector2(x,z)*512.,512.,transforms)
   offset+=64*size
   var grove=MultiMeshInstance3D.new()
   grove.name="Evergreen_%s_%s"%[x,z]

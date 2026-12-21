@@ -82,11 +82,12 @@ func prop(key,x,y,z,scale0=1.,yaw=0.,snap=true):
 
 func words(x,y,z,txt,size,tint="fff2d2",rot=0.,limit=85):
  var l=Label3D.new()
- l.font=font
+ l.font=preload("res://scripts/shop_letters.gd").street(txt,size,font)
+ var size_gain=1. if l.font==font else (1.11 if size>=.19 else 1.045)
  l.font_size=80
- l.pixel_size=size/80.
+ l.pixel_size=size*size_gain/80.
  l.outline_size=0
- l.text=txt
+ l.text=txt.replace(" ","") if l.font!=font and not txt.contains("/") and not txt.contains("•") else txt
  l.modulate=Color(tint)
  l.double_sided=false
  l.layers=2
