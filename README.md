@@ -1,42 +1,52 @@
 # 暮港 / Harbourlight
 
-在黄昏的香港漫游。你可以搭叮叮车从石塘咀去跑马地，出港铁站逛元朗的街铺，或从赤鱲角起飞，坐在窗边看海岸线一路延伸到维港。
+《暮港》是一款以香港为舞台的单人离线城市漫游游戏。你可以沿着电车轨道走过港岛街市，坐上双层电车，到上层看招牌和街角从窗边掠过。想换个角度看香港，也可以去赤鱲角机场，挑一个靠窗座位，从空中认出刚刚走过的海滨。
 
-**[下载 Windows x64 试玩版 · 0.9.9.1 · 1.99 GiB](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.1/Harbourlight-0.9.9.1-Windows-x64.7z)**　·　[发行说明](https://github.com/LysanderPhong/Harbourlight/releases/tag/v0.9.9.1)　·　[SHA-256 校验值](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.1/SHA256SUMS.txt)
+**[下载 Windows x64 试玩版 · 0.9.9.1 · 1.99 GiB](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.1/Harbourlight-0.9.9.1-Windows-x64.7z)**　·　[下载页面](https://github.com/LysanderPhong/Harbourlight/releases/tag/v0.9.9.1)　·　[SHA-256 校验值](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.1/SHA256SUMS.txt)
 
 ![黄昏的维多利亚港，隔海望向中环天际线](docs/victoria-harbour-dusk.png)
 
-### 从香港街头到维港上空
+## 下载与启动
 
-以下画面均取自 0.9.9.1 Windows 试玩版。点击图片可看原图。
-
-| [![香港街头的双层电车](docs/hong-kong-tram.png)](docs/hong-kong-tram.png) | [![中环海滨摩天轮与夕阳](docs/central-wheel.png)](docs/central-wheel.png) |
-|:---:|:---:|
-| 香港街景 · 双层电车 | 中环海滨 · 黄昏 |
-
-![香港国际机场一号客运大楼，值机柜台与离港航班显示屏](docs/terminal-one.png)
-
-| [![国泰航空 CX 105 飞越香港岛](docs/cathay-cx105.png)](docs/cathay-cx105.png) | [![中华航空 CI 904 飞越维港](docs/china-airlines-ci904.png)](docs/china-airlines-ci904.png) |
-|:---:|:---:|
-| 国泰航空 · CX 105 | 中华航空（华航）· CI 904 |
-
-## 开始游玩
-
-**单人离线游玩，只需下载上面的一个 .7z 文件。** 无需登录 GitHub，也无需安装 Godot 或 Python。
+Windows 64 位玩家只需下载上方的 **.7z 试玩包**。无需登录 GitHub，也无需安装 Godot 或 Python。
 
 1. 预留约 6 GB 空间，用 [7-Zip](https://www.7-zip.org/) 将整个压缩包解压到新文件夹。
 2. 双击解压后的 `Harbourlight.exe`，在标题画面按回车。请将 `Harbourlight.pck`、`Licenses` 和 `LocalPA` 留在程序旁边。
 3. 按 **F1** 查看操作，**Esc** 暂停或调整画质，**F11** 切换全屏。首次进入大型室内场景时，加载和编译材质可能需要一点时间。
 
-更新版本时可以保留旧游戏文件夹。存档和设置位于 `%APPDATA%\Harbourlight090Citywalk`，与解压目录分开保存。
+按 **F5** 保存进度，**F9** 读取。存档和设置保存在 `%APPDATA%\Harbourlight090Citywalk`，与游戏文件夹分开。
 
-## 第一次去哪儿？
+## 第一次走上街头
 
-### 坐电车看街景
+先按 **M** 打开城市地图，找找中环海滨。沿海边走到摩天轮附近，转身望向维港，试试用第一人称看夕阳。想回到中环时，按 **Home**。
 
-在街上按 **U** 打开电车线路图，选好起终点后按回车前往车站。可以试试从石塘咀到跑马地，在西港城从 T4 换乘 T2。想沿途拍照时，按 **F2** 查看取景点，**F4** 切换光照，**F12** 拍照。
+| 在街上 | 键盘和鼠标 |
+| --- | --- |
+| 走路与环顾 | **WASD** 移动，鼠标转动视角，**V** 切换视角，滚轮调整距离 |
+| 跑步与跳跃 | 按住 **Shift** 跑步，**Tab** 切换常跑，空格跳跃 |
+| 进入建筑 | 从正门走入，或靠近入口按 **E** 互动。进入室内后按 **Q** 体验当地活动 |
+| 驾车 | 靠近车辆按 **F** 上下车，**WASD** 驾驶，空格拉手刹，**C** 回望，**B** 鸣笛 |
+| 遇到卡位 | **R** 脱困，**Home** 返回中环 |
 
-### 从机场飞往维港
+| [![香港街头的双层电车](docs/hong-kong-tram.png)](docs/hong-kong-tram.png) | [![中环海滨摩天轮与夕阳](docs/central-wheel.png)](docs/central-wheel.png) |
+|:---:|:---:|
+| 香港街景 · 双层电车 | 中环海滨 · 黄昏 |
+
+## 搭电车和港铁
+
+**叮叮车**　按 **U** 打开线路图，点击车站，按 **Tab** 切换起点和终点。第一次可以选石塘咀到跑马地，按回车前往车站，搭 T4 到西港城，再换乘 T2。乘车时按 **V** 切换上下层。
+
+**港铁**　按 **I** 查看线路图。走进车站，按 **E** 乘车，在车上按 **V** 换座。想离开站台时按 **Q**。喜欢逛街的话，可以在元朗下车，沿街看看店铺和骑楼。
+
+## 拍一张黄昏的香港
+
+按 **F2** 浏览取景点，或在街上按 **P** 进入摄影模式。用 **WASD** 移动镜头，**E / Q** 升降，滚轮变焦。按 **Y** 切换天气，**K** 调整夕阳光雾。构图后按 **H** 隐藏界面，**F12** 拍照。按 **P** 退出摄影，再按 **O** 打开城市影集。
+
+## 从赤鱲角机场起飞
+
+![香港国际机场一号客运大楼，值机柜台与离港航班显示屏](docs/terminal-one.png)
+
+### 选航班与登机
 
 在机场选好航班，按 **F3** 前往本班登机口。想体验值机可以先去柜台，也可以直接登机。
 
@@ -45,6 +55,8 @@
 | 近机位登机 | 选 **国泰航空 CX 105**，沿廊桥走进 A350-900，或在入口按 **E** 快速进舱。 |
 | 接驳巴士 | 选 **5J 115**，到 521 号候车点按 **E** 上车。到站后按 **E** 下车，沿登机梯走到平台，再按 **E** 进舱。 |
 | 宽体客舱 | 选 **中华航空（华航）CI 904**，登上 A350-900，走进双通道客舱，试试不同排的窗景。 |
+
+### 选座与飞行视角
 
 进舱后按 **E** 起飞。在座位区起飞会就近入座，在舱门附近起飞则从机外跟拍开始。想看窗外，优先试试 **A** 或 **K** 座。部分座位会正对隔板、机翼或放下的遮光板。
 
@@ -59,7 +71,12 @@
 
 第三人称靠近舱壁、隔板或头枕时，镜头会自动收近，人物可能暂时隐藏。转向空间较大的方向即可恢复。
 
-## 开发与贡献
+| [![国泰航空 CX 105 飞越香港岛](docs/cathay-cx105.png)](docs/cathay-cx105.png) | [![中华航空 CI 904 飞越维港](docs/china-airlines-ci904.png)](docs/china-airlines-ci904.png) |
+|:---:|:---:|
+| 国泰航空 · CX 105 | 中华航空（华航）· CI 904 |
+
+<details>
+<summary>开发与贡献 · 从源码运行游戏</summary>
 
 日常开发从最新的 `main` 创建分支，验证后提交 PR。要复现本次发行，请检出 [v0.9.9.1](https://github.com/LysanderPhong/Harbourlight/tree/v0.9.9.1)。开发环境使用 **Godot 4.7.2** 和 **Python 3.10+**。
 
@@ -98,6 +115,8 @@ python tools/preview.py --test
 </details>
 
 [贡献指南](CONTRIBUTING.md) · [游戏脚本](game/scripts) · [着色器](game/shaders) · [开发工具](tools)
+
+</details>
 
 ## 数据与许可
 
