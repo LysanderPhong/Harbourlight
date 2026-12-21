@@ -2,6 +2,7 @@ extends "res://scripts/stationkit.gd"
 const SEA="00675e"
 const BLUE="092952"
 const SUN="ffcd3a"
+var curb_service=""
 var panels=[]
 var displays=[]
 func service(flight,gate,back):
@@ -21,7 +22,7 @@ func build():
    box(side+Vector3(dx,.29,.064*s),Vector3(5.09,.54,.069),SEA,PANEL)
    box(side+Vector3(dx,.62,.064*s),Vector3(5.09,.08,.072),SUN,PANEL)
   box(side+Vector3(0,2.55,.074*s),Vector3(12.,.22,.09),BLUE,PANEL)
-  text3("HKG    /    APRON SHUTTLE",side+Vector3(3.45,.785,.081*s),.196,BLUE,0. if s>0 else PI,4.66)
+  text3("HKG    /    APRON SHUTTLE" if curb_service=="" else "HKG    /    TERMINAL LINK",side+Vector3(3.45,.785,.081*s),.196,BLUE,0. if s>0 else PI,4.66)
   var dest=text3("HKG   /   T1",side+Vector3(0,2.54,.128*s),.165,SUN,0. if s>0 else PI,2.65)
   dest.shaded=false
   displays.append(dest)
@@ -94,6 +95,10 @@ func build():
   for dx in [-5.3,-2.65,2.65,5.3]:
    post(at+Vector3(dx,2.61,s*1.63),.042,.14,SILVER)
    strip(at+Vector3(dx,.92,s*1.612),Vector3(.12,.035,.018),"ffb45a",1.05)
+ if curb_service!="":
+  for display in displays:display.text=curb_service
+  doors(false)
+  return
  for i in 4:
   var sign0=-1. if i%2==0 else 1.
   var loc=Vector3([-4.09,-2.46,2.43,4.06][i],.51,sign0*1.07)

@@ -50,8 +50,12 @@ func camera_fit(q,player):
   var hw=2.84 if model<4 else 1.855
   v.z=clampf(v.z,16.22,15.76+length_m())
   v.x=clampf(v.x,AXIS-hw+.12,AXIS+hw-.12)
-  if v.z>17.86 and v.y>drop+1.70:
-   v.x=clampf(v.x,AXIS-1.19,AXIS+1.19)
+  # Include the whole camera arm, including a sweep across the centre bins.
+  if maxf(p.z,v.z)>17.86:
+   var outer=maxf(absf(p.x-AXIS),absf(v.x-AXIS))
+   var edge=1.43 if model<4 else .91
+   var ceiling=1.71 if model<4 else 1.86
+   v.y=minf(v.y,drop+lerpf(ceiling,1.492,smoothstep(edge-.22,edge,outer)))
   if v.z<17.89:v.x=minf(v.x,AXIS+1.22)
   if v.z>17.+length_m()-5.28 and absf(v.x-AXIS)<.76:v.y=minf(v.y,drop+1.625)
  var base=drop*clampf(v.z/15.5,.0,1.)

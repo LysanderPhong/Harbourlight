@@ -61,9 +61,14 @@ func build():
      rod(pt(-421.,3.53,z),pt(-426.,7.97,z),.153,MILK)
      box(pt(-423.,8.,z),Vector3(12.22,.318,12.),MILK,PANEL)
      strip(pt(-427.,7.82,z),Vector3(.203,.064,11.92),"fff6dc",1.92)
-    for j in 3:
-     var bus=b.instance("gse_bus",self,pt(-431.66,-.058,side*(16.+j*25.)),PI,Vector3.ONE,2)
-     bus.visible=true
+    var bus=preload("res://scripts/hkia_t1/shuttle.gd").new()
+    add_child(bus)
+    bus.curb_service="T1    /    T2"
+    bus.position=pt(-429.6,.06,side*16.)
+    bus.rotation.y=side*PI*.5
+    bus.setup(hall.e)
+    bus.name="TerminalLink"+str(int(side))
+   forecourt()
    for line in hall.SECURITY_Z:
     var base=pt(-318.,0.,line)
     equipment("security",base,-PI*.5)
@@ -226,7 +231,7 @@ func enclosure(x0:float,x1:float,z0:float,z1:float,roof_y:float,gap:int):
  var x=(x1+x0)*.5
  var z=(z1+z0)*.5
  if kind=="T2":
-  for span in [[x0,-410.,z0,z1],[-406.,x1,z0,z1],[-410.,-406.,z0,-13.],[-410.,-406.,3.,z1]]:
+  for span in [[x0,-410.,z0,z1],[-406.,x1,z0,z1],[-410.,-406.,z0,-21.],[-410.,-406.,-5.,z1]]:
    floorplate(span[0],span[1],origin.z+span[2],origin.z+span[3],origin.y,"a4a9a8",false)
  else:floorplate(x0,x1,z0+origin.z,z1+origin.z,origin.y,"a4a9a8")
  var n=ceili(w/12.)
@@ -768,7 +773,7 @@ func diner(z,i):
 func arrivals_two():
  var d=hall.LOWER
  if polished:polished_storeys.append(origin.y+d)
- hall.level_connection(-408.,-13.,"抵港大堂",self)
+ hall.level_connection(-408.,-21.,"抵港大堂",self)
  lift(-408.,14.,"抵港大堂   ↓","Arrivals    /    L5")
  for s in [-1.,1.]:
   block(pt(-422.,.51,s*70.),Vector3(10.,1.02,.32),MILK,PANEL)
@@ -787,8 +792,9 @@ func arrivals_two():
    panel(pt(-424.1,2.36,z),2.03,"巴士  "+str(j+1),"Bus stop",PI*.5,SUN,.91,BLUE)
    seats(pt(-419.,.0,z),4,-PI*.5,"406576")
    plant(pt(-419.,0.,z-s*2.26),1.48)
- block(pt(-426.27,.351,0.),Vector3(.23,.82,140.),"8fa1a8",GLASS)
- for hh in [.09,.86]:box(pt(-426.27,hh,0.),Vector3(.264,.065,140.),INOX,METAL)
+ for s in [-1.,1.]:
+  block(pt(-426.27,.351,s*36.3),Vector3(.23,.82,67.4),"8fa1a8",GLASS)
+  for hh in [.09,.86]:box(pt(-426.27,hh,s*36.3),Vector3(.264,.065,67.4),INOX,METAL)
  floorplate(-417.,-277.,origin.z-31.,origin.z+31.,origin.y+d,"b3b8b8")
  for s in [-1.,1.]:
   block(pt(-347.,d+2.91,31.*s),Vector3(140.,5.91,.25),"b9c7cc",PANEL)
@@ -908,6 +914,36 @@ func welcome_desk():
   preload("res://scripts/campaigns.gd").panel(self,wall+Vector3.RIGHT*.118,PI*.5,9.5,3.68,7 if s>0 else 26)
   person("wan" if s<0 else "ho",c+Vector3(1.71,.0,s*1.52),-PI*.5)
  lamp(c+Vector3(2.11,4.21,0),"fff0dc",3.2,9.)
+
+func forecourt():
+ # The opposite frontage is a view of T1 across the transport interchange.
+ # Keep its pedestrian axis clear all the way to the crossing.
+ for i in range(22):
+  box(pt(-426.6-1.56*i,-.022,0.),Vector3(.8,.026,4.68),WHITE,PANEL)
+ for s in [-1.,1.]:
+  for j in 12:
+   var z=s*(5.+j*8.)
+   box(pt(-469.,6.,z),Vector3(14.,12.,8.),"344d5b",PANEL)
+   box(pt(-461.8,5.,z),Vector3(.18,9.92,7.9),"70a4b4",GLASS)
+   for y in [1.,3.8,7.6,10.]:
+    box(pt(-461.63,y,z),Vector3(.15,.12,8.),INOX,METAL)
+   post(pt(-461.4,5.,z),.19,10.,MILK)
+   box(pt(-462.,10.4,z),Vector3(11.,.46,8.),MILK,PANEL)
+   strip(pt(-457.,10.13,z),Vector3(.19,.083,7.94),"ffeac1",1.6)
+   block(pt(-442.,.23,z),Vector3(3.25,.59,7.9),"a9b3b0",PANEL)
+   plant(pt(-442.,.53,z),2.8+float(j%3)*.63)
+   if j%2==1:
+    post(pt(-444.,4.,z),.13,8.,INOX)
+    strip(pt(-444.,8.,z),Vector3(3.12,.146,.41),WHITE,1.7)
+  for j in 6:
+   var at=pt(-428.-j*5.9,5.18,s*3.46)
+   post(at-Vector3.UP*2.6,.145,5.2,INOX)
+   box(at-Vector3(0,0,s*1.7),Vector3(5.93,.19,3.72),MILK,PANEL)
+   strip(at-Vector3.UP*.12,Vector3(5.8,.04,.13),WHITE,1.41)
+  box(pt(-451.,4.,s*100.),Vector3(70.,9.,18.),"667c83",PANEL)
+  for j in 9:plant(pt(-420.-7.*j,0.,s*89.),4.6)
+ panel(pt(-428.,4.31,.0),7.1,"↑   一號客運大樓    /    機坪","T1    /    511 – 525",PI*.5,SUN,1.35,BLUE)
+ panel(pt(-460.9,5.,0.),10.,"一號客運大樓","Terminal 1",PI*.5,SUN,1.84,BLUE)
 
 func bus_frontage():
  var lo=211.

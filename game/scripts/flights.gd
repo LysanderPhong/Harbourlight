@@ -129,9 +129,13 @@ func slide_entrances(cam,seconds):
   var dist=1.071+1.992*smoothstep(.0,1.,item.aperture)
   item.pair[0].position.z=item.z-dist
   item.pair[1].position.z=item.z+dist
+var ground_routes
 func terminal_near(pos:Vector3,heading=Vector3.ZERO):
- if local_flight or pos.distance_squared_to(WORLD)>352800.:return -1
+ if local_flight or pos.distance_squared_to(WORLD)>3600000.:return -1
  var p=to_local(pos)
+ if ground_routes and absf(p.y)<1.846:
+  var gate=ground_routes.near_gate(p,global_basis.inverse()*heading)
+  if gate>=0:return gate
  if absf(p.y)>1.846 or p.x< -311.07 or p.x> -303.22:return -1
  var walking=heading!=Vector3.ZERO
  if walking and (p.x< -305.11 or (global_basis.inverse()*heading).x<.31):return -1
@@ -141,11 +145,35 @@ func terminal_near(pos:Vector3,heading=Vector3.ZERO):
 func terminal_enter(e,j:int):
  var m=e.metro
  var gate=m.gate_id(int(m.codes.AIR))
+ if j>=3:
+  m.opener(e,gate)
+  if e.current!=7 or not e.interior:return
+  var t=e.interior
+  e.g.airport_menu.restore_trip(e)
+  if j==3:
+   t.land(Vector2(-415.,0.),t.h,-PI*.5)
+   e.g.notice("T2 离港大堂    回到门外沿青色步道可往 T1")
+  else:
+   var code=ops.GATES[j-4]
+   var flight=ground_routes.roster[code][1]
+   var idx=t.schedule.find_custom(func(r):return r[1]==flight and r[4]==code)
+   if idx<0:return
+   t.choose(idx)
+   t.passed=true
+   t.stands.remote_board(t)
+   var hall=t.public_hall
+   hall.remote=true
+   hall.shuttle.position=hall.road(1.)
+   hall.bus_return=Vector2(hall.departure,-540.)
+   t.land(Vector2(hall.destination,-527.-t.MID),ops.LEVEL,0.)
+   e.g.notice(code+"   "+flight+"    沿梯登机    ·    原路退回机坪")
+  return
  for i in m.stops[int(m.codes.AIR)].gates:
   if m.doors[i].ref=="ABC"[j]:gate=i
  m.opener(e,gate)
  if not e.interior or e.current!=7:return
  var a=e.interior
+ e.g.airport_menu.restore_trip(e)
  e.last_visited[str(772085062)]=true
  a.landside=j
  a.look=-PI*.5
@@ -228,6 +256,9 @@ func assemble(lib,indoor=false):
    add_child(body)
    equipment(body,Transform3D.IDENTITY,EQUIPMENT.bus if i%3==0 else EQUIPMENT.tractor)
    mobile_shapes.append(body)
+ if not indoor:
+  ground_routes=preload("res://scripts/hkia_t1/ground_routes.gd").new()
+  ground_routes.install(self)
  if not indoor:bridge=lib.instance("airbridges",self,Vector3.ZERO,.0,Vector3.ONE,2)
  for p in JSON.parse_string(FileAccess.get_file_as_string("res://world/hkia.hkd")):
   if indoor and (p[3]< -142. or p[3]>1080.):continue

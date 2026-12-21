@@ -1474,7 +1474,7 @@ func update_camera(dt):
  else:
   if driving:desired=dolly.clear_roof(cars,tgt,desired,dt,hard_cut)
   var mask=1 if driving else 5
-  cam.position=dolly.update(get_world_3d().direct_space_state,tgt,desired,dt,mask,hard_cut,driving,cars)
+  cam.position=dolly.update(get_world_3d().direct_space_state,tgt,desired,dt,mask,hard_cut,driving,cars,inside and explore.current==7)
  if not driving and not first and cam.position.distance_to(tgt)<.846:
   avatar.visible=false
   shadow.visible=false

@@ -251,7 +251,7 @@ func camera(tr):
   # Pivot above the crown. Raise the boom over the seat, then shorten it
   # continuously against the nearest padded solid (including the seat itself).
   var high=rows[row].premium and cabin.model<4
-  var pivot=selected+Vector3(0,1.528,-.044)
+  var pivot=selected+Vector3(0,1.50,-.044)
   # At A/K the swept shoulder sits inboard of the curved side of the bin.
   var focus0=pivot
   pivot.x=clampf(pivot.x,-2.195 if cabin.model<4 else -1.35,2.195 if cabin.model<4 else 1.35)
@@ -260,7 +260,9 @@ func camera(tr):
   target.x-=signf(selected.x)*.223*maxf(.0,arm.z)**3
   # Sweep over the raised cushion first. Tilting changes the look direction
   # without driving the lens down into the headrest or up through the bins.
-  target.y=clampf(1.556-pitch*.15,1.508,1.559)
+  # Keep the near plane below the vent trim (1.58 m), even when
+  # rotating from the aisle under a curved locker between physics ticks.
+  target.y=clampf(1.50-pitch*.035,1.486,1.504)
   target.x=clampf(target.x,-2.519 if cabin.model<4 else -1.63,2.519 if cabin.model<4 else 1.63)
   eye=limit_arm(pivot,target)
   actor.visible=eye.distance_to(pivot)>.275 and eye.distance_to(selected+Vector3(0,1.335,.085))>.32
