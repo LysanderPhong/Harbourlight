@@ -488,6 +488,10 @@ func build():
   stands.init(self)
   carts.install(self)
   choose(flight_pick)
+ else:
+  # A survey skips carts.install(). Still parent the empty fleet so its
+  # collision shape is released with the hall.
+  add_child(carts)
  detail="机场站    /    一号客运大楼"
  adapt()
 
@@ -1805,7 +1809,9 @@ func fit(q:Vector3):
  if public_hall and public_hall.remote:return stands.cabin.camera_fit(q,local())
  if stands.cabin and stands.cabin.inside(local()):return stands.cabin.camera_fit(q,local())
  if apm.active:return apm.fit(self,q)
+ # Irradiance surveys build the base hall without the pier extensions.
  for id in stands.extensions:
+  if not extra_ports.has(id):continue
   var tf=extra_ports[id]
   var at=tf.affine_inverse()*local()
   if absf(at.y)<1.25 and absf(at.x)<1.7 and at.z>=-18.15 and at.z<.1:
@@ -2215,7 +2221,7 @@ func road_exit(point:Vector3,heading:float):
  g.city.update_area(g.player.position,true)
  g.scenery.spread(g.player.position,true)
  g.atlas.set_point(Vector2(g.player.position.x,g.player.position.z),g.point_way,true)
- g.notice("T1 / T2    ·    沿青色步道往 511 – 525 号机位",4.)
+ g.notice(field.ground_routes.direction_hint() if point.z> -510. else "越过斑马线向右，沿青色步道返回 T2 / T1",4.)
 
 func walk_out():
  if apm.active or not public_hall or public_hall.riding or carts.active!="" or not g.grounded:return false

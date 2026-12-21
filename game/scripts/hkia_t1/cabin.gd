@@ -581,15 +581,18 @@ func seating(aft,cross_at):
 func row_sign(number,z,layout):
  for s in [-1.,1.]:
   var p=origin+Vector3(s*(1.521 if model<4 else .996),1.801,z)
+  # Include the centre seats reachable from this aisle.
   var letters="A C" if s<0 else "H K"
-  if layout.size()==4:
-   letters=("A" if s<0 else "K") if model<4 else ("A C" if s<0 else "H K")
-  else:letters="A B C" if s<0 else "H J K"
+  if model<4:
+   if layout.size()==4:letters="A  ·  D" if s<0 else "G  ·  K"
+   else:letters="ABC  ·  DE" if s<0 else "FG  ·  HJK"
+  elif layout.size()>4:letters="A B C" if s<0 else "H J K"
   var title=("%02d"%number)+"   "+letters
-  part(0,p,Vector3(.026,.062,.272),Basis.IDENTITY,"20272a",PANEL,0.)
-  part(0,p+Vector3(0,.027,0),Vector3(.028,.006,.256),Basis.IDENTITY,pal.band,PANEL,.30)
+  var span=.333 if model<4 else .272
+  part(0,p,Vector3(.026,.062,span),Basis.IDENTITY,"20272a",PANEL,0.)
+  part(0,p+Vector3(0,.027,0),Vector3(.028,.006,span-.016),Basis.IDENTITY,pal.band,PANEL,.30)
   part(0,p+Vector3(s*.006,.060,0),Vector3(.014,.080,.060),Basis.IDENTITY,"4a4d4b",METAL,0.)
-  var label0=text3(title,p+Vector3(-s*.017,0,0),.038,"f3eddd",-s*PI*.5,.24)
+  var label0=text3(title,p+Vector3(-s*.017,0,0),.038,"f3eddd",-s*PI*.5,span-.031)
   label0.visibility_range_end=9.
 
 func curtain(s,z):

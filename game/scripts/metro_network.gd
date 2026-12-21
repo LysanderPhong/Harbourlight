@@ -25,6 +25,11 @@ var service=0
 var selected=-1
 var target=-1
 var legs=[]
+# Only explicit choices persist between interchanges. Automatic suggestions
+# are derived from the current pin and never overwrite a manually chosen exit.
+var booked_gate=-1
+var cached_pin=Vector2.INF
+var cached_gate=-1
 var waiting=false
 var wait_left=0.
 var visited={}
@@ -182,7 +187,37 @@ func opener(e,index:int):
  e.back_pitch=-.071
  visited[id]=true
  e.last_visited[str(-98000-id)]=true
+func nearest_gate(pin:Vector2)->int:
+ if not pin.is_finite():return -1
+ var best=INF
+ var result=-1
+ for i in doors.size():
+  var spawn=doors[i].spawn
+  var score=pin.distance_squared_to(Vector2(spawn[0],spawn[1]))
+  if score<best:
+   best=score
+   result=i
+ return result
+
+func marked_gate(g)->int:
+ var pin:Vector2=g.point_way
+ if not pin.is_finite() or g.taxi.stage!=0:return -1
+ if pin!=cached_pin:
+  cached_pin=pin
+  cached_gate=nearest_gate(pin)
+  if cached_gate>=0:
+   var spawn=doors[cached_gate].spawn
+   if pin.distance_to(Vector2(spawn[0],spawn[1]))>550.:cached_gate=-1
+ return cached_gate
+
+func suggested_gate(g,id:int)->int:
+ if booked_gate>=0 and target==id and booked_gate in stops[id].gates:return booked_gate
+ var gate=marked_gate(g)
+ if gate>=0 and int(doors[gate].mid)==id:return gate
+ return gate_id(id)
+
 func clear_path():
+ booked_gate=-1
  waiting=false
  legs=[]
  target=-1
@@ -206,17 +241,22 @@ func show(e):
  if e.current!=7 or e.ride_id>=0 or not is_instance_valid(e.interior) or e.g.boarding.busy:return
  waiting=false
  var id=e.stop
+ var marker=marked_gate(e.g)
  if target>=0:
   selected=target
+  if not on_line(selected,focus):focus=int(stops[selected].lines.front())
+ elif marker>=0 and int(doors[marker].mid)!=id:
+  selected=int(doors[marker].mid)
   if not on_line(selected,focus):focus=int(stops[selected].lines.front())
  elif selected<0 or selected==id or not on_line(selected,focus):
   focus=service
   var group=lines[focus].items
   var loc=group.find(id)
   selected=int(group[loc+1] if loc<group.size()-1 else group[loc-1])
+ e.g.hud.journey.plan_begin(self)
  e.g.open_panel("rail")
  e.g.hud.choice=selected
-func pick(e,to:int):
+func pick(e,to:int,gate:int=-1):
  if not valid(to) or e.ride_id>=0 or e.current!=7 or e.g.boarding.busy or not is_instance_valid(e.interior):return
  if to==e.stop:
   e.g.close_panel()
@@ -229,6 +269,7 @@ func pick(e,to:int):
   e.g.close_panel()
   e.g.notice("暂无可用行程，按 M 重新选择")
   return
+ booked_gate=gate if gate in stops[to].gates else (booked_gate if to==target else -1)
  legs=draft.duplicate(true)
  target=to
  selected=to
@@ -251,8 +292,15 @@ func prepare(e,pressed=false):
    if pressed and e.interior.at_platform():
     board(e)
     return
- var title=line_data(line).cn+"   →   "+stops[next].cn
- e.g.notice(title+("    ·    经大堂侧廊换乘" if line==10 else "    ·    通过闸机，前往月台"),4.1)
+ if line==10:
+  e.g.notice("大堂右侧通道    →    "+stops[next].cn+"站   ·   步行换乘",4.1)
+  return
+ var platform=platform_no(e.stop,line,toward())
+ var route=line_data(line).cn+" 往"+stops[toward()].cn
+ if platform!="":route+="    "+platform+"号月台"
+ var next_step="在"+stops[next].cn+("换乘" if legs.size()>1 else "下车")
+ if e.interior.different_island():route="乘升降机    ·    "+route
+ e.g.notice(route+"    ·    %d站后"%[legs[0][1].size()-1]+next_step,4.9)
 func walk_next():
  return not legs.is_empty() and int(legs[0][0])==10
 func destination():
@@ -331,7 +379,7 @@ func reach(e,id:int,on_foot=false):
  var continued=not legs.is_empty() and destination()==id
  if continued:legs.pop_front()
  else:clear_path()
- var exit_id=gate_id(id)
+ var exit_id=suggested_gate(g,id) if continued and legs.is_empty() else gate_id(id)
  primary=exit_id
  exit_number=exit_id
  arrival=not on_foot
@@ -367,7 +415,10 @@ func reach(e,id:int,on_foot=false):
  if not legs.is_empty():prepare(e)
  else:
   clear_path()
-  g.notice("抵达 "+e.STOP_NAMES[id]+"站    ·    沿出口指示离站    ·    M  换乘",4.)
+  var door=doors[exit_id]
+  var note=door.ref+" 出口   "+str(door.label)
+  if stops[id].gates.size()>1:note+="    ·    F 换出口"
+  g.notice("抵达 "+e.STOP_NAMES[id]+"站    ·    "+note+"    ·    Q 出站",4.8)
 func surface(e):
  var id=exit_number
  if id<0 or int(doors[id].mid)!=e.stop:id=gate_id(e.stop)

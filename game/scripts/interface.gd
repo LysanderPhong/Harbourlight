@@ -149,8 +149,14 @@ func _draw():
   "settings":settings()
   _:
    if not g.hide_hud:
-    playing()
-    g.walkbook.track_hint(self)
+    if g.flying_hkg():
+     # In flight, the cabin overlay owns controls and subtitles. Keep short
+     # notices above the flight panel without drawing the terminal beneath.
+     var seats=g.explore.interior.trip.seats
+     if g.msg_time>0. and not (seats and seats.plan.active):play_notice(false)
+    else:
+     playing()
+     g.walkbook.track_hint(self)
     if g.timing.active:g.timing.render(self)
     elif g.prefs.fps:txt(str(Engine.get_frames_per_second())+" FPS",w-49.,128.,20,ICE,BOLD,2,-1.,true)
  if g.fade>.0:
@@ -382,12 +388,15 @@ func chart_view():
     if part0.size()<2:continue
     draw_polyline(part0,Color("07151fbe"),6.2,true)
     draw_polyline(part0,Color(line0.color),3.27,true)
+ var selected=hover-1000 if hover-1000 in coords else -1
+ var preview=g.atlas.rail_preview(self,g,coords,selected,boundary)
  if g.point_way!=Vector2.INF:
   var target=to_map(g.point_way)
-  if g.atlas.line.is_empty():link_across(to_map(current),target,GOLD)
-  else:g.atlas.draw_line(self,mp,map_origin,map_scale*mp.size.x/MAP_SIZE.x,true,current)
+  # A straight bearing across the water must not compete with a train route.
+  if preview=="" or g.cars.driving or metro.marked_gate(g)<0:
+   if g.atlas.line.is_empty():link_across(to_map(current),target,GOLD)
+   else:g.atlas.draw_line(self,mp,map_origin,map_scale*mp.size.x/MAP_SIZE.x,true,current)
   if mp.grow(-12.).has_point(target):ring(target.x,target.y,12.,GOLD,3.)
- var selected=hover-1000 if hover-1000 in coords else -1
  var names=[]
  # Keep shop targets stationary when the pointer enters one.
  if selected>=0 and not g.districts.Stalls.SITES.has(metro.stops[selected].code):names.append(selected)
@@ -433,8 +442,11 @@ func chart_view():
    track(box,1000+i,"node")
    break
  var shop_legend=g.atlas.draw_shops(self,g,marker,selected)
- g.atlas.shop_icon(self,Vector2(x+207.,y+16.),GOLD)
- txt(shop_legend,x+228.,y+16.,18,PAPER,REG,0,mw-456.)
+ if preview=="":
+  g.atlas.shop_icon(self,Vector2(x+207.,y+16.),GOLD)
+  txt(shop_legend,x+228.,y+16.,18,PAPER,REG,0,mw-456.)
+ else:
+  txt("港铁  "+preview,x+197.,y+16.,19,GOLD,BOLD,0,mw-425.)
  if mp.grow(-18.).has_point(marker):
   cx(marker.x,marker.y,15.,INK)
   arrow(marker,-(g.cars.yaw if g.cars.driving else g.yaw),12.,GOLD)
@@ -446,7 +458,7 @@ func chart_view():
   var shop=g.atlas.shop_details(g,active) if selected>=0 else ""
   if shop!="":label0=shop
   txt(label0,x,mp.end.y+36.,21 if shop!="" else 23,GOLD if selected>=0 else ICE,BOLD,0,mw*.60)
- txt("滚轮缩放    拖动平移    点击车站前往入口",mp.end.x,mp.end.y+36.,19,MUTED,REG,2,mw*.38)
+ txt("滚轮缩放   左键前往   右键标记车站 / 清除" if g.taxi.stage==0 else "滚轮缩放   拖动平移   点击车站前往入口",mp.end.x,mp.end.y+36.,19,MUTED,REG,2,mw*.38)
  keyline("Esc","返回",x,h-47.)
  track(Rect2(x-7.,h-78.,151.,62.),501,"back")
  keyline("0","总览",x+186.,h-47.)
@@ -769,6 +781,16 @@ func hint_box(a,b="",extra=""):
  txt(b,x+70.,y,22,PAPER,BOLD)
  if extra!="":txt(extra,center.x,y+63.,19,PAPER,BOLD,1,778.,true)
 
+func play_notice(on_apm:bool):
+ if g.msg_time>0:
+  var caption=g.msg
+  var ww=minf(BOLD.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,23).x+70.,676.)
+  var yy=126. if g.tutorial>0. and not g.flying_hkg() else 67.
+  if on_apm:yy=206.
+  fill(center.x-ww*.5,yy-26.,ww,52.,Color("05151dd8"))
+  fill(center.x-ww*.5,yy-26.,3.,52.,ICE)
+  txt(caption,center.x,yy,23,PAPER,BOLD,1,ww-46.)
+
 func playing():
  if g.explore.ride_id>=0:
   var e=g.explore
@@ -892,14 +914,7 @@ func playing():
    keyline(pair[0],pair[1],x+6.,64.)
  else:
   if g.msg_time<=0. and not on_apm:txt("O   城市影集       U   叮叮车       F2   取景点       F4   暖阳       F1   操作指南" if not c.driving and not indoor else "O   城市影集       F1   操作指南",w-55.,57.,18,Color("f4f1e5d9"),BOLD,2,-1,true)
- if g.msg_time>0:
-  var caption=g.msg
-  var ww=minf(BOLD.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,23).x+70.,676.)
-  var yy=126. if g.tutorial>0. else 67.
-  if on_apm:yy=206.
-  fill(center.x-ww*.5,yy-26.,ww,52.,Color("05151dd8"))
-  fill(center.x-ww*.5,yy-26.,3.,52.,ICE)
-  txt(caption,center.x,yy,23,PAPER,BOLD,1,ww-46.)
+ play_notice(on_apm)
  if is_instance_valid(e.interior) and e.interior.busy:
   var place=e.interior.detail
   fill(center.x-218.,h*.13,436.,78.,Color("041217e6"))
@@ -1020,6 +1035,7 @@ func action(tag:String,n:int):
   "r_pick":journey.select_station(self,n-2700)
   "r_go":journey.confirm(self)
   "r_cycle":journey.cycle(self)
+  "r_exit":journey.cycle_exit(self)
   "train_mode":
    g.explore.rail_scenic=not g.explore.rail_scenic
    g.sound.cue("click",-4.)
@@ -1169,18 +1185,24 @@ func event_input(ev):
      last_drag=xy
      if ev.button_index==MOUSE_BUTTON_MIDDLE:return
   if g.panel=="map" and click and ev.button_index==MOUSE_BUTTON_RIGHT and mp.has_point(xy):
-   if regional:return
+   if regional and g.taxi.stage!=0:return
    var here=g.player.position
    var point=from_map(xy)
+   var station=-1
    for button in boxes:
     if not button[0].has_point(xy):continue
     if button[2]=="pin":
      var stop_row=g.arrival[button[1]]
      point=Vector2(stop_row[2],stop_row[3])
     elif button[2]=="node":
-     var row=g.city.stops[button[1]-1000]
+     station=button[1]-1000
+     var row=g.city.stops[station]
      point=Vector2(row[4],row[5])
-   if g.point_way!=Vector2.INF and (to_map(g.point_way).distance_to(xy)<19. or g.point_way.distance_to(point)<2.):point=Vector2.INF
+     if regional:break
+   if regional and station<0:
+    if not g.point_way.is_finite() or to_map(g.point_way).distance_to(xy)>19.:return
+    point=Vector2.INF
+   elif g.point_way!=Vector2.INF and (g.point_way.distance_to(point)<2. or (not regional and to_map(g.point_way).distance_to(xy)<19.)):point=Vector2.INF
    g.point_way=point
    g.atlas.set_point(Vector2(here.x,here.z),g.point_way,true)
    g.sound.cue("ticket")

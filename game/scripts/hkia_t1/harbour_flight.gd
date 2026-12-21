@@ -868,7 +868,7 @@ func key(k):
    g.notice("客舱广播已静音    ·    字幕保留" if mm else "客舱广播已恢复")
  elif k==KEY_Q:finish()
 
-func finish():
+func finish(return_to_hall=true):
  if not active:return
  active=false
  hold_boost=false
@@ -894,6 +894,9 @@ func finish():
  g.pitch=saved.pitch
  g.first=saved.first
  g.hide_hud=saved.hide_hud
+ # A warp/unload will dispose the terminal. Restore shared state, but avoid
+ # rebuilding a gate, teleporting to Arrivals or emitting a stale notice.
+ if not return_to_hall:return
  g.city.visible=false
  g.scenery.visible=false
  g.air.mode_inside(true)

@@ -22,6 +22,9 @@ Thumbs.db
 !/game/art/plan.png.import
 /game/world/*
 !/game/world/ding_routes.hkd
+!/game/world/illumination/
+/game/world/illumination/*
+!/game/world/illumination/metro_air_52644.hkd
 /game/people/
 /game/audio/
 /game/models/

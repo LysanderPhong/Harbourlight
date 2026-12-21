@@ -539,6 +539,9 @@ func _draw_hud(w:float,h:float):
  if t==null:return
  var tr=t.trip
  if tr==null or not bool(tr.active):return
+ if tr.seats!=null and tr.seats.plan.active:
+  tr.seats.plan.draw(panel,REG,BOLD,tr.seats)
+  return
  # Sit below the top-centre notice band (y 41..93) so long notices never collide.
  var x=54.;var y=100.;var cw=minf(620.,w-300.);var ch=156.
  panel.draw_rect(Rect2(x,y,cw,ch),Color("05151de0"))
@@ -571,7 +574,7 @@ func _draw_hud(w:float,h:float):
  # key hints
  var help="E 客舱   鼠标环视   R 复位   V 视角   T 倍速   空格 跳过   Q 返回   P 静音"
  if tr.seats!=null and tr.seats.seated:
-  help=tr.seats.label+"   "+("第三" if tr.seats.third else "第一")+"人称   WASD 换座   V 切换   E 机外   R 复位   Q 返回"
+  help=tr.seats.label+"   "+("第三" if tr.seats.third else "第一")+"人称   Tab 座位图   WASD 换座   V 视角   E 机外   R 复位   Q 返回"
  panel.draw_string(REG,Vector2(x+24.,y+138.),help,HORIZONTAL_ALIGNMENT_LEFT,cw-40.,15,MUTED)
 
 func _draw_subtitle(w:float,h:float):
@@ -594,6 +597,9 @@ func _draw_subtitle(w:float,h:float):
  var zlh=float(zs)+10.;var elh=float(es)+8.
  var ph=16.+26.+zl.size()*zlh+(8. if el.size()>0 else 0.)+el.size()*elh+16.
  var x=roundf(w*.5-pw*.5);var y=roundf(h-190.-ph)
+ if _g.flying_hkg():
+  var seats=_g.explore.interior.trip.seats
+  if seats!=null and seats.plan.active:y=h-ph-20.
  # soft backing + accent
  panel.draw_rect(Rect2(x,y,pw,ph),Color(5./255.,21./255.,29./255.,.91*alpha))
  panel.draw_rect(Rect2(x,y,4.,ph),Color(GOLD.r,GOLD.g,GOLD.b,alpha))
