@@ -6,7 +6,7 @@ const WHITE = Color("#F4F8FF")
 const MUTED = Color("#A5BEDA")
 const NAVY = Color("#06162F")
 const BLUE = Color("#123765")
-const LABELS = ["離港時間  Departure time", "航空公司  Airline", "目的地  Destination"]
+const LABELS = ["離港時間  Departure time", "航空公司  Airline", "目的地  Destination","特色機型  Fleet"]
 const BRANDS = {
  "CX":"#006B65", "UO":"#65389C", "HX":"#BD2941", "HB":"#176278",
  "BA":"#234A92", "JL":"#BC2639", "NH":"#1556AC", "SQ":"#284780",
@@ -32,7 +32,10 @@ func _sort_rows(rows,selected):
  _order.clear()
  for i in range(rows.size()):
   var r = rows[i]
-  ranks.append(str(r[fields[_mode]]) + "|" + str(r[0]) + "|" + str(r[1]))
+  if _mode==3 and r.size()<12:
+   ranks.append("")
+   continue
+  ranks.append(str(r[fields[_mode%3]]) + "|" + str(r[0]) + "|" + str(r[1]))
   _order.append(i)
  _order.sort_custom(func(a,b):
   var cmp = ranks[a].naturalnocasecmp_to(ranks[b])
@@ -58,7 +61,7 @@ func key(g,k):
   KEY_RIGHT,KEY_PAGEDOWN:
    click(g,3021)
   KEY_TAB:
-   click(g,3010 + (_mode + 1) % 3)
+   click(g,3010 + (_mode + 1) % 4)
   KEY_ENTER,KEY_KP_ENTER:
    click(g,3022)
   KEY_ESCAPE:
@@ -75,7 +78,7 @@ func click(g,n:int):
   var pos = _page_start() + n - 3000
   if pos < _order.size():
    _cursor = pos
- elif n >= 3010 and n <= 3012:
+ elif n >= 3010 and n <= 3013:
   _mode = n - 3010
   _sort_rows(hall.schedule,_order[_cursor])
  elif n == 3020 and _page_start() > 0:
@@ -120,7 +123,7 @@ func _draw_row(u,r,i,pos):
  u.txt(str(r[1]),270,y+30,22,WHITE,u.BOLD,0,120)
  var airline = str(r[5])
  u.txt(airline,400,y+19,19 if airline.length() < 29 else 16,WHITE,u.BOLD,0,316)
- u.txt("HKG   →   " + str(r[8]),400,y+43,16,secondary,u.REG,0,316)
+ u.txt(str(r[11]) if r.size()>11 else "HKG   →   " + str(r[8]),400,y+43,16,secondary,u.REG,0,316)
  u.txt(str(r[8]),735,y+30,21,GOLD,u.BOLD,0,62)
  u.txt(str(r[2]),808,y+18,21,WHITE,u.BOLD,0,250)
  u.txt(str(r[3]),808,y+43,16,secondary,u.REG,0,250)
@@ -146,8 +149,8 @@ func draw(u):
  u.txt("T1 / T2",1410,53,27,GOLD,u.BOLD,0,130)
  u.fill(56,100,1488,3,GOLD)
  u.txt("排序  Sort by",58,139,20,MUTED,u.BOLD,0,170)
- for j in range(3):
-  _button(u,233+j*273,116,261,46,3010+j,LABELS[j],_mode == j)
+ for j in range(4):
+  _button(u,172+j*220,116,212,46,3010+j,LABELS[j],_mode == j)
  u.txt("Tab  切換排序  Cycle sort",1070,139,17,MUTED,u.REG,0,258)
  u.txt("%d 班航班  Flights" % total,1340,139,18,WHITE,u.BOLD,0,200)
  u.fill(56,176,1488,46,Color("#173E6B"))

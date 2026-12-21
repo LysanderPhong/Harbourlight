@@ -15,7 +15,7 @@ func prepare(c):
   for i in 5:c.pal[["fabric","head","band","mood","panel"][i]]=data[i]
   c.pal.carpet=c.pal.panel
 func place(c,p,premium,x,row,taken=false):
- var wide=c.model<4
+ var wide=c.is_widebody()
  var style=("suite" if wide else "club") if premium else ("tour" if wide or c.flight[1].begins_with("CI") else "slim")
  if not batches.has(style):batches[style]=[]
  var w=(1.315 if wide else 1.195) if premium else (.976 if wide else 1.04)

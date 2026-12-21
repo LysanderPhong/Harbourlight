@@ -1,7 +1,28 @@
 extends RefCounted
 const Ops=preload("res://scripts/hkia_t1/apron_ops.gd")
 const Cabin=preload("res://scripts/hkia_t1/cabin.gd")
-const KEYS=["a359","b77w","a333","b789","a20n","a21n"]
+const KEYS=["a359","b77w","a333","b789","a20n","a21n","b744","a343","a388"]
+# Supplementary sightseeing services. Keep published indices stable.
+const SPECIAL=[
+ ["07:47","CA 9747","北京首都","Beijing Capital","29","Air China","PEK","J","PEK","T1",1,"747-400 · 凤凰"],
+ ["08:47","CI 9747","台北桃園","Taipei Taoyuan","66","China Airlines","TPE","F","TPE","T1",2,"747-400 · 梅花"],
+ ["09:47","CI 9165","台北桃園","Taipei Taoyuan","66","China Airlines","TPE","F","TPE","T1",3,"747-400 · B-165"],
+ ["10:40","LH 9340","法蘭克福","Frankfurt","29","Lufthansa","FRA","F","FRA","T1",4,"A340-300 · 经典"],
+ ["11:40","LH 9341","法蘭克福","Frankfurt","29","Lufthansa","FRA","F","FRA","T1",5,"A340-300 · 星空联盟"],
+ ["12:40","LX 9340","蘇黎世","Zurich","27","SWISS","ZRH","F","ZRH","T1",6,"A340-300 · 阿尔卑斯"],
+ ["13:40","W5 9340","德黑蘭","Tehran","27","Mahan Air","IKA","F","IKA","T1",7,"A340-300 · 马汉"],
+ ["14:38","EK 9380","迪拜","Dubai","62","Emirates","DXB","G","DXB","T1",8,"A380-800 · 阿联酋"],
+ ["15:38","NH 9380","東京成田","Tokyo Narita","64","All Nippon Airways","NRT","E","NRT","T1",9,"A380-800 · 蓝海龟"],
+ ["16:38","EY 9380","阿布扎比","Abu Dhabi","66","Etihad Airways","AUH","K","AUH","T1",10,"A380-800 · 金色沙丘"],
+ ["17:37","EY 9789","阿布扎比","Abu Dhabi","29","Etihad Airways","AUH","K","AUH","T1",11,"787-9 · McLaren"]]
+static func scheme(row):
+ return int(row[10]) if row.size()>10 else 0
+static func add_services(schedule):
+ for f in SPECIAL:
+  if f[10]==5 and not FileAccess.file_exists("res://art/livery_titles/alliance.svg.hkd"):continue
+  if f[10]==7 and not FileAccess.file_exists("res://art/livery_titles/mahan.png.hkd"):continue
+  schedule.append(f)
+
 const extensions=["13","16","19","23","24","35","36"]
 func port_key(id):
  var num=int(id)
@@ -151,6 +172,7 @@ var staged=[]
 var pools={}
 func release_plane(jet):
  jet.visible=false
+ if jet.get_meta("type")==3:jet.material_override=null
  for child in jet.get_children():
   if child.has_meta("extension"):child.visible=false
  var kind=jet.get_meta("type")
@@ -177,9 +199,24 @@ const EDITIONS={"JX 234":1,"JX 236":2,"CI 602":3,"CI 910":3,"CX 255":4,"CX 105":
  "UO 616":5,"UO 854":5,"UO 676":5,"UO 618":5,"HX 606":6,"HX 616":6,"HX 452":6,"5J 115":7,"5J 273":7,
  "5J 243":7,"HB 352":8,"HB 2386":8,"CI 934":9,"CI 920":9, "CI 904":10, "CI 916":10, "BR 892":11, "BR 852":11}
 const THEMES=["","空山基 · 银","空山基 · 金","碳纤维","翠峰维港","星夜","紫荆","群岛","白海豚","梅园","春日花海","云端派对"]
+func apply_special(t,jet,row,flying=false):
+ var id=scheme(row)
+ if not id:return
+ jet.material_override=t.apron.west_paint
+ jet.set_instance_shader_parameter("scheme_id",float(id))
+ if id==11:return
+ if not jet.has_meta("visor"):
+  var glass=t.b.instance(KEYS[model_id(row)]+"_glass",jet,Vector3.ZERO,.0,Vector3.ONE,2)
+  glass.material_override=t.apron.west_glass
+  glass.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  jet.set_meta("visor",glass)
+ jet.get_meta("visor").visible=flying
+ jet.set_instance_shader_parameter("open_glass",1. if flying else .0)
 func repaint(jet,row):
  jet.set_instance_shader_parameter("edition",float(EDITIONS.get(row[1],0)))
 func model_id(row):
+ var id=scheme(row)
+ if id:return 6 if id<=3 else 7 if id<=7 else 8 if id<=10 else 3
  var code=row[1].left(2)
  var gate=int(row[4])
  # Midfield contact gates 201-227: UO flies the A321neo; HX/HB the A320neo.
@@ -201,11 +238,12 @@ func prepare(t,relief=""):
  var active=[focus]
  for j in range(1,t.schedule.size()):
   var i=posmod(focus-j,t.schedule.size())
-  if posmod(start-minutes(t.schedule[i]),1440)<=45:active.append(i)
+  if not scheme(t.schedule[i]) and posmod(start-minutes(t.schedule[i]),1440)<=45:active.append(i)
  t.day_picks.clear()
  for i in range(t.schedule.size()):
   var index=posmod(focus+i,t.schedule.size())
   var code=t.schedule[index][4]
+  if scheme(t.schedule[index]) and index!=focus:continue
   if not t.day_picks.has(code):t.day_picks[code]=index
  for code in RELIEF:
   if not t.day_picks.has(code):t.day_picks[code]=t.day_picks[RELIEF[code]]
@@ -224,7 +262,7 @@ func prepare(t,relief=""):
   if bridge:
    pose=stand(exits[key],kind)
    for c in centres:
-    if c.distance_to(pose*Vector3(0,0,32.))<75.:
+    if c.distance_to(pose*Vector3(0,0,32.))<(85. if dock_type==8 else 75.):
      bridge=false
      break
   if not bridge:
@@ -272,10 +310,11 @@ func dock(t,key):
   var pos=stand(tf,type)
   for other in static_fleet:
    var center=other.position+other.basis.z*32.
-   if center.distance_to(pos.origin+pos.basis.z*32.)<70. or center.distance_to(tf.origin)<57.:
+   if center.distance_to(pos.origin+pos.basis.z*32.)<(85. if type==8 else 73.) or center.distance_to(tf.origin)<57.:
     other.visible=false
     locks.append(other)
   boarding_plane=acquire(t,type,line)
+  apply_special(t,boarding_plane,row)
   repaint(boarding_plane,row)
   boarding_plane.transform=pos
   boarding_plane.set_instance_shader_parameter("docking",1.)
@@ -356,7 +395,7 @@ func sleeve(jet,tf,type):
  node.transform=jet.transform.affine_inverse()*tf
  node.position+=Vector3.UP*14.262
  var drop=Cabin.LEVEL[type]-.31-14.262-tf.origin.y
- if type>=4:
+ if type in [4,5]:
   preload("res://scripts/hkia_t1/boarding_nb.gd").closed(self,node,tf,drop)
   return node
  var angle=-atan(drop/15.5)

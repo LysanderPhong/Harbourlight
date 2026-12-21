@@ -4,11 +4,11 @@ extends RefCounted
 # Motion is a pure function of the flight clock (clock += dt * time_scale), so
 # Space skipping and Shift fast-forward can never leave the aircraft between
 # profiles.  The profiles below are parameterised per airframe (A359 / B77W /
-# A333 / B789 / A20N / A21N): taxi -> takeoff roll -> rotation at Vr -> liftoff -> climb ->
+# A333 / B789 / A20N / A21N / B744 / A343 / A388): taxi -> takeoff roll -> rotation at Vr -> liftoff -> climb ->
 # scenic route -> decelerating approach -> flare -> main-gear touchdown ->
 # derotation -> reverse/autobrake rollout -> taxi-in.  Main gear is the pitch
 # pivot on the ground (lever = measured main-gear arm, metres), and the takeoff
-# pitch maxima keep the tail cone clear of the runway for all four meshes.
+# pitch maxima keep the tail cone clear of the runway for all nine meshes.
 #
 # Controls: hold Shift = smooth x1 -> x3.5 time acceleration, T cycles 1x/2x/3x,
 # Space / Enter / N = next phase (single stage, unchanged), V view, Q return,
@@ -16,27 +16,27 @@ extends RefCounted
 # flight_audio.gd / announcements.gd; this file only publishes telemetry.
 const Field=preload("res://scripts/flights.gd")
 const Cabin=preload("res://scripts/hkia_t1/cabin.gd")
-# Main-gear axle arm behind nose datum (m) for a359/b77w/a333/b789/a20n/a21n.
-const LEVER=[33.29,37.11,31.55,31.24,17.71,21.97]
+# Main-gear axle arm behind nose datum (m) for a359/b77w/a333/b789/a20n/a21n/b744/a343/a388.
+const LEVER=[33.29,37.11,31.55,31.24,17.71,21.97,33.35,32.55,36.85]
 # Lowest tail-cone sample (y, z from nose) - used for the tailstrike audits.
-const TAIL_Y=[5.11,4.57,4.50,3.46,2.77,1.96]
-const TAIL_Z=[57.85,65.05,54.86,53.97,30.50,33.20]
+const TAIL_Y=[5.11,4.57,4.50,3.46,2.77,1.96,6.02,5.59,6.85]
+const TAIL_Z=[57.85,65.05,54.86,53.97,30.50,33.20,66.,58.,65.]
 # Takeoff: Vr (m/s), net accel, rotation seconds, max attitude, initial climb rate,
 # vertical-speed ramp, climb angle-of-attack.
-const TO_VR=[73.0,76.5,70.5,72.5,72.5,74.5]
-const TO_ACC=[2.55,2.72,2.50,2.62,2.65,2.55]
-const TO_ROT=[2.9,3.0,2.8,2.9,2.7,2.9]
-const TO_PMAX=[0.172,0.142,0.160,0.138,0.160,0.150]
-const TO_VS=[9.8,10.2,9.4,10.0,8.8,9.2]
-const TO_RAMP=[5.0,4.6,4.8,4.6,4.6,4.8]
-const TO_AOA=[0.054,0.045,0.052,0.045,0.052,0.050]
+const TO_VR=[73.0,76.5,70.5,72.5,72.5,74.5,74.6,72.7,74.9]
+const TO_ACC=[2.55,2.72,2.50,2.62,2.65,2.55,2.76,2.54,2.79]
+const TO_ROT=[2.9,3.0,2.8,2.9,2.7,2.9,3.25,3.07,3.46]
+const TO_PMAX=[0.172,0.142,0.160,0.138,0.160,0.150,.144,.155,.147]
+const TO_VS=[9.8,10.2,9.4,10.0,8.8,9.2,9.7,9.25,9.5]
+const TO_RAMP=[5.0,4.6,4.8,4.6,4.6,4.8,4.7,4.8,4.6]
+const TO_AOA=[0.054,0.045,0.052,0.045,0.052,0.050,.048,.052,.049]
 # Landing: Vref, touchdown attitude, derotation seconds, rollout decel (m/s2).
-const VREF=[73.0,76.0,70.0,72.5,68.5,71.5]
-const TD_PITCH=[0.101,0.092,0.098,0.088,0.098,0.094]
-const DEROT=[3.14,3.33,3.05,3.12,2.83,2.95]
-const SETTLE=[.31,.38,.32,.34,.25,.28]
-const LIFT_ATTITUDE=[.120,.111,.116,.108,.119,.114]
-const ROLL_DECEL=[2.30,2.15,2.25,2.35,2.40,2.30]
+const VREF=[73.0,76.0,70.0,72.5,68.5,71.5,75.3,72.4,76.2]
+const TD_PITCH=[0.101,0.092,0.098,0.088,0.098,0.094,.094,.101,.093]
+const DEROT=[3.14,3.33,3.05,3.12,2.83,2.95,3.36,3.32,3.59]
+const SETTLE=[.31,.38,.32,.34,.25,.28,.34,.35,.39]
+const LIFT_ATTITUDE=[.120,.111,.116,.108,.119,.114,.112,.116,.107]
+const ROLL_DECEL=[2.30,2.15,2.25,2.35,2.40,2.30,2.19,2.21,2.14]
 const TAXI_V=13.0
 const TAXI_ACC=4.2
 const TAXI_DEC=4.0
@@ -482,6 +482,7 @@ func start(hall):
    hidden.append(obj)
  jet=t.b.instance(st.KEYS[model]+"_0",g,Vector3.ZERO,.0,Vector3.ONE,2)
  jet.set_instance_shader_parameter("carrier",float(st.carrier(t.traveller())))
+ st.apply_special(t,jet,t.traveller(),true)
  st.repaint(jet,t.traveller())
  jet.set_instance_shader_parameter("gear",1.)
  jet.transform=field*plane_start
@@ -790,9 +791,9 @@ func camera():
   var s=1. if view==1 else -1.
   # Seat-window view sits just outside the skin (widebody half-width ~2.9 m,
   # narrowbody ~1.98 m) so the exterior fuselage never occludes the view.
-  var sx=3.17 if model<4 else 2.22
+  var sx=[3.17,3.17,3.17,3.17,2.22,2.22,3.53,3.08,3.85][model]
   # Forward of the wing, with the engines on the aft edge of the window.
-  var sz=18.9 if model<4 else (9.15 if model==4 else 13.45)
+  var sz=18.9 if model not in [4,5] else (9.15 if model==4 else 13.45)
   var eye=jet.transform*Vector3(sx*s,Cabin.LEVEL[model]+1.03,sz)
   var line=(b.x*s+b.z*.38-b.y*.41).normalized()
   if coast>0.:line=line.slerp(_coast_view(eye,s),.84*coast)
@@ -815,7 +816,7 @@ func camera():
    var dir=_outbound_line(center.x)
    var old=g.cam.global_position-center
    var orbit=old.normalized().slerp(-dir,coast)
-   var dist=lerpf(old.length(),106. if model<4 else 83.,coast)
+   var dist=lerpf(old.length(),126. if model==8 else 106. if model not in [4,5] else 83.,coast)
    g.cam.global_position=center+orbit*dist
    g.cam.fov=lerpf(56.,37.,coast)
    aim=aim.lerp(center,coast)

@@ -5,10 +5,19 @@ const TRIM="8d8b82"
 const INK0="152a33"
 const DEPTH=17.
 const AXIS=5.16
-const DOOR=[6.874,6.683,5.87,6.311,5.04,5.00]
-const LEVEL=[5.865,5.708,5.076,5.081,3.71,3.75]
+const DOOR=[6.874,6.683,5.87,6.311,5.04,5.00,9.47,5.87,6.4]
+const LEVEL=[5.865,5.708,5.076,5.081,3.71,3.75,4.99,5.16,5.34]
 var camera_solids:Array[AABB]=[]
 var airborne=false
+const Upper=preload("res://scripts/hkia_t1/upper_deck.gd")
+var upper_windows:Array[Vector2]=[]
+var cut_open=false
+func is_widebody():return model<4 or model>=6
+func twin():return model in [6,8]
+func deck_rise():return 2.67 if model==6 else 2.775
+func upper_end():return 15.55 if model==6 else 44.0
+func upper_width():return 2.27 if model==6 else 2.81
+
 var sightlines:Array[Vector2]=[]
 var drop=.0
 var model=0
@@ -25,41 +34,60 @@ func link(t,key,tf,type):
  radius=3430.
  t.add_child(self)
  setup(t.e)
-func length_m():return [47.8,53.6,44.6,42.8,28.1,35.0][model]
-func entry_x():return 4.31 if model<4 else AXIS
+func length_m():return [47.8,53.6,44.6,42.8,28.1,35.0,48.55,48.3,51.1][model]
+func entry_x():return AXIS if twin() else 4.31 if is_widebody() else AXIS
 func inside(q):
  var v=inverse*q
- var hw=2.84 if model<4 else 1.855
- if model>=4:
+ var hw=2.84 if is_widebody() else 1.855
+ if not is_widebody():
   return (v.z>=-.05 and v.z<18.37 and absf(v.x)<1.29) or (absf(v.z-17.)<.748 and v.x>=0. and v.x<AXIS+hw) or (v.z>15.6 and v.z<17.35+length_m() and absf(v.x-AXIS)<hw)
  return (v.z>=-.05 and v.z<18.4 and absf(v.x)<1.72) or (v.z>15.98 and v.z<18.01 and v.x>=.0 and v.x<AXIS+hw) or (v.z>15.6 and v.z<17.35+length_m() and v.x>AXIS-hw and v.x<AXIS+hw)
 func level(q):
+ if twin() and (inverse*q).z>=16.:
+  return transform.origin.y+drop+Upper.height(self,inverse*q-origin)
  return transform.origin.y+drop*clampf((inverse*q).z/15.5,.0,1.)
 func camera_fit(q,player):
  var v=inverse*q
  var p=inverse*player
+ if twin():
+  var local_p=p-origin
+  if local_p.y>deck_rise()-.43 and (local_p.z>Upper.END or absf(local_p.x)>.68):
+   var w=upper_width()-.19
+   v-=origin
+   v.x=clampf(v.x,-w,w)
+   v.z=clampf(v.z,Upper.END+.11,upper_end()-.18)
+   v.y=clampf(v.y,deck_rise()+.22,deck_rise()+1.63)
+   return transform*(origin+v)
+  if absf(local_p.x)<.665 and local_p.z>Upper.START-.58 and local_p.z<=Upper.END+.32:
+   v-=origin
+   v.x=clampf(v.x,-.465,.465)
+   v.z=clampf(v.z,maxf(.41,local_p.z-1.58),minf(Upper.END+.86,local_p.z+1.05))
+   var tread=Upper.stair_y(self,v.z)
+   var roof=2.016 if v.z<Upper.START+.15 else deck_rise()+1.97
+   v.y=clampf(v.y,tread+.62,minf(roof,local_p.y+1.84))
+   return transform*(origin+v)
  if p.z<15.8 or (p.x<1.07 and p.z<18.4):
-  var width=1.23 if model<4 else .929
+  var width=1.23 if is_widebody() else .929
   v.x=clampf(v.x,-width,width)
   v.z=clampf(v.z,-.02,18.1)
- elif p.x<AXIS-(2.84 if model<4 else 1.855):
+ elif p.x<AXIS-(2.84 if is_widebody() else 1.855):
   # Structural outside-left sliver only; all seat rows use the main branch.
-  v.z=clampf(v.z,16.47,17.53) if model<4 else clampf(v.z,16.54,17.46)
-  v.x=clampf(v.x,-1.12 if model<4 else -.91,5.44)
+  v.z=clampf(v.z,16.47,17.53) if is_widebody() else clampf(v.z,16.54,17.46)
+  v.x=clampf(v.x,-1.12 if is_widebody() else -.91,5.44)
  else:
-  var hw=2.84 if model<4 else 1.855
+  var hw=2.84 if is_widebody() else 1.855
   v.z=clampf(v.z,16.22,15.76+length_m())
   v.x=clampf(v.x,AXIS-hw+.12,AXIS+hw-.12)
   # Include the whole camera arm, including a sweep across the centre bins.
   if maxf(p.z,v.z)>17.86:
    var outer=maxf(absf(p.x-AXIS),absf(v.x-AXIS))
-   var edge=1.43 if model<4 else .91
-   var ceiling=1.71 if model<4 else 1.86
+   var edge=1.43 if is_widebody() else .91
+   var ceiling=1.71 if is_widebody() else 1.86
    v.y=minf(v.y,drop+lerpf(ceiling,1.492,smoothstep(edge-.22,edge,outer)))
   if v.z<17.89:v.x=minf(v.x,AXIS+1.22)
   if v.z>17.+length_m()-5.28 and absf(v.x-AXIS)<.76:v.y=minf(v.y,drop+1.625)
  var base=drop*clampf(v.z/15.5,.0,1.)
- v.y=clampf(v.y,base+.19,base+(1.862 if model>=4 and v.x>1. else 2.015))
+ v.y=clampf(v.y,base+.19,base+(1.862 if not is_widebody() and v.x>1. else 2.015))
  return transform*v
 
 var origin:Vector3
@@ -83,7 +111,14 @@ func part(kind:int,p:Vector3,sz:Vector3,basis:Basis,code,finish:int,emission:flo
  if widen!=1.0:
   p.x=widen_x+(p.x-widen_x)*widen
   sz.x*=widen
- if airborne and p.y+sz.y*.5>.74 and p.y-sz.y*.5<1.85 and (sz.y>.25 or sz.z>.7 or sz.x>.65):
+ if cut_open and p.y-origin.y>1.69 and absf(p.x-origin.x)-sz.x*.5<.652:
+  var back=p.z+sz.z*.5
+  var edge=origin.z+Upper.END+.22
+  if back<edge:return
+  if p.z-sz.z*.5<edge:
+   sz.z=back-edge
+   p.z=edge+sz.z*.5
+ if airborne and p.y+sz.y*.5>origin.y+.74 and p.y-sz.y*.5<origin.y+(4.73 if twin() else 1.85) and (sz.y>.25 or sz.z>.7 or sz.x>.65):
   # Store in the moving cabin frame. Do not attach thousands of moving physics bodies.
   camera_solids.append(Transform3D(basis,p-origin)*AABB(-sz*.5,sz))
  super.part(kind,p,sz,basis,code,finish,emission)
@@ -97,22 +132,26 @@ const SHELL="e2dccf"
 const LINER="c9c4b7"
 const JOINT="3b4244"
 const SEAT="25323a"
-const PITCH=[.635,.6096,.5334,.629,.762,.762]
+const PITCH=[.635,.6096,.5334,.629,.762,.762,.516,.533,.634]
 # terminal_zone() uses x > 3.37. Keep the port seat centres and
 # the full standing capsule within that boundary, including at the sill.
 # Widebody layouts: business 1-2-1, economy 3-4-3. Cabin cross-section is
 # widened by 1.24 below so the ten-abreast cabin has real 50 cm aisles.
-const FRONT=[[-2.12,-.46,.46,2.12],[-2.12,-.46,.46,2.12],[-2.12,-.46,.46,2.12],[-2.12,-.46,.46,2.12],[-1.30,-.69,.69,1.30],[-1.30,-.69,.69,1.30]]
-const ROWS=[6,8,8,7,3,4]
+const FRONT=[[-2.12,-.46,.46,2.12],[-2.12,-.46,.46,2.12],[-2.12,-.46,.46,2.12],[-2.12,-.46,.46,2.12],[-1.30,-.69,.69,1.30],[-1.30,-.69,.69,1.30],[-2.12,-.46,.46,2.12],[-2.12,-.46,.46,2.12],[-2.12,-.46,.46,2.12]]
+const ROWS=[6,8,8,7,3,4,3,7,3]
 const ECONOMY_WIDE=[-2.38,-1.91,-1.44,-.68,-.227,.227,.68,1.44,1.91,2.38]
 const ECONOMY_NARROW=[-1.48,-.98,-.48,.48,.98,1.48]
 # Legacy name retained for old tests/scripts; widebody economy 3-4-3.
 const ECONOMY=ECONOMY_WIDE
-const TYPES=["A350-900","B777-300W","A330-300","B787-9","A320neo","A321neo"]
+const TYPES=["A350-900","B777-300W","A330-300","B787-9","A320neo","A321neo","747-400","A340-300","A380-800"]
 # Real-world cabin references: one muted fabric family per operator, with
 # warm greige sidewalls, champagne metal, and a restrained LED accent.
 const LOOK_KEYS=["fabric","fabric2","fabric3","head","band","trim","mood","carpet","shell","panel"]
 const LOOKS={
+ "LH":["1c314b","34455a","24344b","ded5b8","e4ad33","aa9371","ffd28a","252c39","ebe8df","343f4a"],
+ "LX":["602431","833342","4c3038","ece6dd","c02433","ae9576","ffe2b5","383539","e4dfd6","674333"],
+ "W5":["18564b","307261","254b42","d4e3cd","9cba83","a99a76","fff0bf","273e3a","dce5db","425a50"],
+ "EY":["593b55","76465b","4c3e56","e7d2ac","bc873d","b99c6a","ffd1a1","322739","e1d4bf","51403d"],
  "CX":["2a4a44","355a52","234039","b3ac97","c3a76d","cbb486","9cc4b3","2b3134","343c3e","21423d"],
  "QR":["592b33","6d3741","48222a","c7bead","c7a66e","c9ae7c","d8ba8f","312c30","393638","472129"],
  "MM":["44444b","525159","393940","a84a78","d08aa6","bcbcc0","d9a9bd","303036","33363a","352f39"],
@@ -136,7 +175,7 @@ const LOOKS={
  "HB":["414e60","455365","414c5c","25789a","81d1de","a7b5bd","dbedf3","293845","414c56","273d4e"],
  "CZ":["274a63","325d7b","1e3a4e","c6c5be","c7a36a","b9b7ab","a9c6dc","2c3238","333b42","1f3c53"]
 }
-const MODEL_LOOKS=["CX","QR","MM","NH","CX","CX"]
+const MODEL_LOOKS=["CX","QR","MM","NH","CX","CX","CA","LH","SQ"]
 const PAINTS=preload("res://scripts/flights.gd").PAINTS
 
 func _hex(c:Color)->String:
@@ -195,12 +234,12 @@ func prepare_cabin_style():
  surface.shader=preload("res://shaders/cabin.gdshader")
  surface.set_shader_parameter("to_cabin",global_transform.translated_local(origin).affine_inverse())
  surface.set_shader_parameter("grade",drop/15.5)
- surface.set_shader_parameter("narrow_liner",model>=4)
+ surface.set_shader_parameter("narrow_liner",not is_widebody())
  surface.set_shader_parameter("collection",float(chairs.theme))
  surface.set_shader_parameter("divider",b.mats.aero.get_shader_parameter("festival_ink"))
  surface.set_shader_parameter("mood_color",Color(mood_tint))
  surface.set_shader_parameter("accent_color",Color(accent))
- surface.set_shader_parameter("brand_logo",load(logo_path))
+ surface.set_shader_parameter("brand_logo",g.city.airport.west_paint.get_shader_parameter("mahan") if brand=="W5" else load(logo_path))
 
 func build():
  prepare_cabin_style()
@@ -208,10 +247,10 @@ func build():
   body.collision_layer=0
   cabin()
   return
- if model>=4:preload("res://scripts/hkia_t1/boarding_nb.gd").bridge(self)
+ if not is_widebody():preload("res://scripts/hkia_t1/boarding_nb.gd").bridge(self)
  else:bridge()
  cabin()
- if model<4:preload("res://scripts/hkia_t1/cabin_joints.gd").finish(self)
+ if is_widebody():preload("res://scripts/hkia_t1/cabin_joints.gd").finish(self)
 
 # All heights are vertical offsets from the same ramp as level().
 func run_at(x,y,z):
@@ -321,7 +360,7 @@ func cabin():
  reveals=SurfaceTool.new()
  reveals.begin(Mesh.PRIMITIVE_TRIANGLES)
  bevel_panels=false
- shell_widen=1.24 if model<4 else .81
+ shell_widen=1.24 if is_widebody() else .81
  var end=length_m()
  var aft=end-2.65
  var cross_at=lerpf(14.,aft,.5)
@@ -335,10 +374,11 @@ func cabin():
    var y=(k+.5)*.115
    var half=2.29-maxf(0.,(y-1.5)/.84)**2*1.16
    box(origin+Vector3(0,y,stop),Vector3(half*2.,.118,.10),LINER if y<1.55 else SHELL,PANEL)
- if model>=4:
+ if not is_widebody():
   for side in [-1.,1.]:
    for offset in [.209,.229]:
     box(origin+Vector3(side*offset,.002,mid),Vector3(.009,.003,end-.42),pal.band,FABRIC)
+ cut_open=twin()
  # --- ceiling: centre panel, sculpted shoulder coves, recessed LED lines
  box(origin+Vector3(0,2.238,mid),Vector3(1.06,.074,end+1.07),SHELL,PANEL)
  box(origin+Vector3(0,2.197,mid),Vector3(.086,.028,end-.9),"8a8579",PANEL)
@@ -370,17 +410,18 @@ func cabin():
   profile(s,center_z,span,[Vector2(2.13,-.05),Vector2(2.215,.19),Vector2(2.27,.396)],.058,LINER)
   box(origin+Vector3(s*2.182,.124,center_z),Vector3(.092,.137,span),JOINT,METAL)
   windows(s,end,cross_at)
-  if model<4:
+  if is_widebody():
    profile(s,(end+.21)*.5,end-1.38,[Vector2(2.219,1.475),Vector2(2.124,1.602),Vector2(1.973,1.683)],.037,"d7d7d3")
-  if model>=4:
+  if not is_widebody():
    profile(s,(end+.21)*.5,end-1.38,[Vector2(2.25,1.53),Vector2(2.11,1.684),Vector2(1.92,1.811)],.032,"dbdfe2")
    strip(origin+Vector3(2.11*s,1.655,mid+.65),Vector3(.032,.022,end-1.74),"e1efff",.81)
   bins(s,end)
   bevel_panels=true
   for z in [12.84,cross_at,aft+.34]:exit_door(s,z)
-  curtain(s,12.2 if model<4 else club_end())
+  curtain(s,12.2 if is_widebody() else club_end())
   curtain(s,aft-.1)
   bevel_panels=false
+ cut_open=false
  if airborne:
   for side in [-1.,1.]:
    box(origin+Vector3(side*2.253,1.08,-.035),Vector3(.074,2.19,1.94),LINER,PANEL)
@@ -395,7 +436,7 @@ func cabin():
  bevel_panels=true
  part(0,origin+Vector3(-1.08,.004,.56),Vector3(1.62,.010,1.08),Basis.IDENTITY,pal.carpet2,FLOOR,0.)
  for zz in [.08,1.04]:part(0,origin+Vector3(-1.08,.010,zz),Vector3(1.54,.004,.012),Basis.IDENTITY,pal.trim,METAL,0.)
- if model<4:
+ if is_widebody():
   var divide=origin+Vector3(0,0,12.32)
   box(divide+Vector3(0,.841,0),Vector3(1.414,1.682,.094),pal.panel,PANEL)
   box(divide+Vector3(0,1.212,0),Vector3(1.451,.87,.102),"916c4d",WOOD)
@@ -410,11 +451,11 @@ func cabin():
  forward_station()
  shell_widen=1.0
  seating(aft,cross_at)
- shell_widen=1.24 if model<4 else .81
+ shell_widen=1.24 if is_widebody() else .81
  galley(end)
- if model<4:
+ if is_widebody():
   for side in [-1.,1.]:
-   strip(origin+Vector3(.611*side,2.031,mid),Vector3(.053,.077,end-1.62),mood_tint,1.28)
+   strip(origin+Vector3(.611*side,2.031,mid+(3.95 if twin() else 0.)),Vector3(.053,.077,end-(9.52 if twin() else 1.62)),mood_tint,1.28)
  for k in range(0,int(end),5):
   lamp(origin+Vector3(0,1.985,k),"fff0de",.52,5.1)
  lamp(origin+Vector3(0,1.87,end-1.67),"fff0de",.84,3.6)
@@ -423,7 +464,7 @@ func cabin():
  # fuselage taper. A continuous inner return (at the original lining radius)
  # closes that gap so the exterior livery skin can never show inside the cabin.
  for s in [-1.,1.]:
-  var bx=2.65 if model<4 else 1.78
+  var bx=2.65 if is_widebody() else 1.78
   box(origin+Vector3(s*bx,1.806,(end-1.)*.5),Vector3(.052,.606,end-2.35),LINER,PANEL)
   box(origin+Vector3(s*(bx-.026),1.905,(end-1.)*.5),Vector3(.020,.028,end-2.45),pal.trim,METAL)
   strip(origin+Vector3(s*(bx-.038),1.508,(end-1.)*.5),Vector3(.024,.012,end-2.45),"fff0dc",.72)
@@ -478,10 +519,10 @@ func windows(s,end,cross_at):
  var prev=.88
  for i in range(2,110):
   var z=i*pitch
-  if model>=4:z=(2.70 if model==4 else 1.14)+(i-2)*.5334
+  if not is_widebody():z=(2.70 if model==4 else 1.14)+(i-2)*.5334
   if z>end-3.08:break
-  if absf(z+DOOR[model]-[18.849,17.09,17.71,18.314,18.849,18.849][model])<1.05 or absf(z-12.84)<.81 or absf(z-cross_at)<.89:continue
-  var h=.31+[.646,.431,.713,.729,.835,.755][model]+(.0054*(z+DOOR[model])-.047 if model==2 else .0)
+  if absf(z+DOOR[model]-[18.849,17.09,17.71,18.314,18.849,18.849,18.87,17.71,16.71][model])<1.05 or absf(z-12.84)<.81 or absf(z-cross_at)<.89:continue
+  var h=.31+[.646,.431,.713,.729,.835,.755,.69,.742,.742][model]+(.0054*(z+DOOR[model])-.047 if model==2 else .0)
   var w=origin+Vector3(2.27*s,h,z)
   var start_z=z-.234
   box(origin+Vector3(s*2.27,.965,(prev+start_z)*.5),Vector3(.064,1.216,start_z-prev+.002),SHELL,PANEL)
@@ -493,7 +534,7 @@ func windows(s,end,cross_at):
   # TILE is the perforated sidewall sheet: the shader cuts the oval aperture
   # (open front windows) or draws the lowered roller blind (aft windows).
   var opened=z<12.4 or (z<end-5. and i%5!=1)
-  if model>=4:
+  if not is_widebody():
    var local_z=z+DOOR[model]
    if (model==4 and absf(local_z-14.9)<1.33) or (model==5 and (absf(local_z-13.69)<.84 or absf(local_z-25.0)<1.28)):opened=false
   box(w,Vector3(.066,.631,.469),SHELL,TILE,0.,0. if opened else .01)
@@ -514,7 +555,7 @@ func bins(s,end):
  var n=ceili((end-2.2)/1.395)
  var pitch=(end-2.2)/n
  var mid=.97+(end-2.2)*.5
- var wide=model<4
+ var wide=is_widebody()
  var x0=1.264 if wide else 1.252
  var outer=2.038
  bevel_panels=false
@@ -546,7 +587,7 @@ func bins(s,end):
  bevel_panels=true
 
 func value_service():
- return model>=4 and flight[1].left(2) in ["5J","UO","HB"]
+ return not is_widebody() and flight[1].left(2) in ["5J","UO","HB"]
 func club_pitch():
  return 1.125 if value_service() else 1.21
 func economy_pitch():
@@ -556,9 +597,9 @@ func club_end():
 func seating(aft,cross_at):
  var front=FRONT[model]
  var count0=ROWS[model]
- var econ=ECONOMY_WIDE if model<4 else ECONOMY_NARROW
+ var econ=ECONOMY_WIDE if is_widebody() else ECONOMY_NARROW
  for j in count0:
-  var z=2.14+j*(9.49/(count0-1) if model<4 else club_pitch())
+  var z=8.49+j*1.55 if twin() else 2.14+j*(9.49/(count0-1) if is_widebody() else club_pitch())
   row_sign(j+1,z,front)
   for x in front:
    var p=origin+Vector3(x,0,z)
@@ -569,26 +610,27 @@ func seating(aft,cross_at):
     guest.set_deck(p.y,p.y+.504)
    chairs.place(self,p,true,x,j,taken)
  var row=count0
- var station=13.85 if model<4 else club_end()+.728
+ var station=13.85 if is_widebody() else club_end()+.728
  while station<aft-.58:
-  if absf(station-cross_at)>=1.13 and (model<4 or absf(station-12.84)>.931):
+  if absf(station-cross_at)>=1.13 and (is_widebody() or absf(station-12.84)>.931):
    row+=1
    row_sign(row,station,econ)
    for x in econ:chairs.place(self,origin+Vector3(x,0,station),false,x,row)
   station+=economy_pitch()
+ if twin():Upper.build(self,row)
  chairs.finish(self)
 
 func row_sign(number,z,layout):
  for s in [-1.,1.]:
-  var p=origin+Vector3(s*(1.521 if model<4 else .996),1.801,z)
+  var p=origin+Vector3(s*(1.521 if is_widebody() else .996),1.801,z)
   # Include the centre seats reachable from this aisle.
   var letters="A C" if s<0 else "H K"
-  if model<4:
+  if is_widebody():
    if layout.size()==4:letters="A  ·  D" if s<0 else "G  ·  K"
    else:letters="ABC  ·  DE" if s<0 else "FG  ·  HJK"
   elif layout.size()>4:letters="A B C" if s<0 else "H J K"
   var title=("%02d"%number)+"   "+letters
-  var span=.333 if model<4 else .272
+  var span=.333 if is_widebody() else .272
   part(0,p,Vector3(.026,.062,span),Basis.IDENTITY,"20272a",PANEL,0.)
   part(0,p+Vector3(0,.027,0),Vector3(.028,.006,span-.016),Basis.IDENTITY,pal.band,PANEL,.30)
   part(0,p+Vector3(s*.006,.060,0),Vector3(.014,.080,.060),Basis.IDENTITY,"4a4d4b",METAL,0.)
@@ -598,7 +640,7 @@ func row_sign(number,z,layout):
 func curtain(s,z):
  # A gathered divider curtain: a slim pleated bundle with a header, a
  # champagne tie-back and a brushed ceiling track.
- var p=origin+Vector3(s*(1.57 if model<4 else 1.21),0,z)
+ var p=origin+Vector3(s*(1.57 if is_widebody() else 1.21),0,z)
  part(0,origin+Vector3(s*1.19,1.982,z),Vector3(.52,.036,.060),Basis.IDENTITY,"6a675f",METAL,0.)
  for i in 11:
   var t=float(i)/10.-.5
@@ -670,8 +712,8 @@ func galley(end):
  part(0,p+Vector3(0,.99,.235),Vector3(3.28,1.98,.353),Basis.IDENTITY,"353b3d",PANEL,0.)
  # The parked LOD has a buried fin root. Enclose its swept leading
  # edge in a centre overhead locker, clear of both aisle centre lines.
- var reach=[2.78,5.23,1.37,2.44,1.45,1.45][model]
- var bottom=[1.745,1.906,1.90,1.845,1.74,1.75][model]
+ var reach=[2.78,5.23,1.37,2.44,1.45,1.45,2.78,1.37,2.78][model]
+ var bottom=[1.745,1.906,1.90,1.845,1.74,1.75,1.82,1.87,1.86][model]
  var pod=origin+Vector3(0,bottom,end-reach*.5)
  part(0,pod+Vector3(0,.245,0),Vector3(1.315,.49,reach),Basis.IDENTITY,LINER,PANEL,0.)
  var fascia=pod+Vector3(0,.169,-reach*.5-.021)
@@ -717,9 +759,9 @@ func galley(end):
 # A single indexed lining for all open windows. The parked mesh is wider
 # than the interior. Hide the opposite face of the livery between apertures.
 func reveal(s,z,h):
- var radius=[.122,.133,.122,.161,.098,.098][model]
- var half_y=.238 if model==3 else (.158 if model>=4 else .193)
- var depth=(.047 if model>=4 else [.569,.728,.407,.466][model]-.066*maxf(0.,4.58-z)**1.18)
+ var radius=[.122,.133,.122,.161,.098,.098,.132,.132,.132][model]
+ var half_y=.238 if model==3 else (.158 if not is_widebody() else .193)
+ var depth=(.047 if not is_widebody() else [.569,.728,.407,.466,.047,.047,.41,.19,.63][model]-.066*maxf(0.,4.58-z)**1.18)
  if airborne:
   # The flight pass has no outer livery skin here. End the lining at the pane.
   depth=.062
@@ -733,7 +775,7 @@ func reveal(s,z,h):
   a=Vector2(signf(a.x)*pow(absf(a.x),.78),signf(a.y)*pow(absf(a.y),.78))
   var near_pt=Vector2(.155,.208)*a
   var far_pt=Vector2(radius+.003,half_y+.003)*a
-  var end_x=depth-(.046 if model>=4 else .156)*far_pt.y
+  var end_x=depth-(.046 if not is_widebody() else .156)*far_pt.y
   var r1=near_pt*.985
   var r5=far_pt*1.03
   var defs=[
