@@ -828,7 +828,7 @@ func verify_street_stalls(g,net):
 # Exercise the built package, including raw data files read through FileAccess.
 func verify_airport(g,e):
  check(e.suites.promenade.size()==32,"guide includes rail and air")
- for file in ["journal/t1door","borough/-1_-11","illumination/metro_air","t1flows","illumination/musea","illumination/25589595","illumination/148554945","arrival","district_lines"]:
+ for file in ["journal/t1door","borough/-1_-11","illumination/metro_air_52644","t1flows","illumination/musea","illumination/25589595","illumination/148554945","arrival","district_lines"]:
   check(FileAccess.file_exists("res://world/"+file+".hkd"),"packed "+file)
  e.suites.arrive(g,24)
  await frames(3)
@@ -838,6 +838,7 @@ func verify_airport(g,e):
  var hall=e.interior
  check(e.current==7 and is_instance_valid(hall) and hall.has_method("terminal_zone"),"T1 B entrance")
  if e.current==7 and is_instance_valid(hall) and hall.has_method("terminal_zone"):
+  check(hall.primitives==52644,"terminal lightmap matches geometry",hall.primitives)
   check(hall.sign_font("Departures")==hall.FONT and hall.sign_font("離港",false)==hall.REGULAR,"T1 lettering after Airport Express hall")
   check(hall.flight_crowd and hall.rollers>0 and hall.attendants.size()>=62,"terminal pedestrian routes",hall.rollers)
   hall.choose(hall.schedule.find_custom(func(row):return row[1]=="CX 717"))

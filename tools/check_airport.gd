@@ -124,7 +124,19 @@ func check_west_apron():
 func check_boarding():
  var old=a.flight_pick
  var desk=preload("res://scripts/airport_board.gd").new()
- desk._mode=3
+ desk._mode=desk.LIVERIES
+ desk._sort_rows(a.schedule,old)
+ var painted={}
+ for n in desk._order:painted[a.schedule[n][1]]=true
+ check(painted.size()==desk._order.size(),"unique liveries")
+ for code in a.stands.EDITIONS:check(painted.has(code),"scheduled livery "+code)
+ var extra=["CI 9165","LH 9341","LX 9340","NH 9380","EY 9380","EY 9789"]
+ for row in a.schedule:
+  var expected_paint=a.stands.EDITIONS.has(row[1]) or row[1] in extra
+  check(painted.has(row[1])==expected_paint,"livery filter "+row[1])
+  var types=["A350-900","B777-300ER","A330-300","B787-9","A320neo","A321neo","747-400","A340-300","A380-800"]
+  check(a.stands.aircraft_label(row).get_slice(" · ",0)==types[a.stands.model_id(row)],"board type "+row[1])
+ desk._mode=desk.FLEET
  desk._sort_rows(a.schedule,old)
  check(desk._order.size()==11,"featured timetable")
  for index in desk._order:

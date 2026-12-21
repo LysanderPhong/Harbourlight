@@ -1,9 +1,9 @@
 config_version=5
 
 [application]
-config/name="暮港 Harbourlight · 城市影集 0.9.9.1"
+config/name="暮港 Harbourlight · 城市影集 0.9.9.2"
 config/icon="res://ui/icon.svg"
-config/version="0.9.9.1"
+config/version="0.9.9.2"
 run/main_scene="res://scenes/main.tscn"
 boot_splash/bg_color=Color(0.008,0.018,0.026,1)
 boot_splash/show_image=false

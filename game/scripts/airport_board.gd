@@ -6,7 +6,10 @@ const WHITE = Color("#F4F8FF")
 const MUTED = Color("#A5BEDA")
 const NAVY = Color("#06162F")
 const BLUE = Color("#123765")
-const LABELS = ["離港時間  Departure time", "航空公司  Airline", "目的地  Destination","特色機型  Fleet"]
+const Stands = preload("res://scripts/hkia_t1/stands.gd")
+const LABELS = ["離港時間  Time", "航空公司  Airline", "目的地  Destination", "彩繪機  Liveries", "特殊機型  Fleet"]
+const LIVERIES = 3
+const FLEET = 4
 const BRANDS = {
  "CX":"#006B65", "UO":"#65389C", "HX":"#BD2941", "HB":"#176278",
  "BA":"#234A92", "JL":"#BC2639", "NH":"#1556AC", "SQ":"#284780",
@@ -27,15 +30,15 @@ func open(g,hall):
  g.open_panel("departures")
 
 func _sort_rows(rows,selected):
- var fields = [0,5,3]
+ var fields = [0,5,3,0,0]
  var ranks: Array[String] = []
  _order.clear()
  for i in range(rows.size()):
   var r = rows[i]
-  if _mode==3 and r.size()<12:
+  if (_mode==LIVERIES and not Stands.is_painted(r)) or (_mode==FLEET and not Stands.scheme(r)):
    ranks.append("")
    continue
-  ranks.append(str(r[fields[_mode%3]]) + "|" + str(r[0]) + "|" + str(r[1]))
+  ranks.append(str(r[fields[_mode]]) + "|" + str(r[0]) + "|" + str(r[1]))
   _order.append(i)
  _order.sort_custom(func(a,b):
   var cmp = ranks[a].naturalnocasecmp_to(ranks[b])
@@ -61,7 +64,7 @@ func key(g,k):
   KEY_RIGHT,KEY_PAGEDOWN:
    click(g,3021)
   KEY_TAB:
-   click(g,3010 + (_mode + 1) % 4)
+   click(g,3010 + (_mode + 1) % LABELS.size())
   KEY_ENTER,KEY_KP_ENTER:
    click(g,3022)
   KEY_ESCAPE:
@@ -71,16 +74,17 @@ func click(g,n:int):
  if n == 3023:
   g.close_panel()
   return
+ var hall = g.explore.interior
+ if n >= 3010 and n < 3010 + LABELS.size():
+  _mode = n - 3010
+  _sort_rows(hall.schedule,hall.flight_pick if _order.is_empty() else _order[_cursor])
+  return
  if _order.is_empty():
   return
- var hall = g.explore.interior
  if n >= 3000 and n < 3000 + ROWS:
   var pos = _page_start() + n - 3000
   if pos < _order.size():
    _cursor = pos
- elif n >= 3010 and n <= 3013:
-  _mode = n - 3010
-  _sort_rows(hall.schedule,_order[_cursor])
  elif n == 3020 and _page_start() > 0:
   _move(-ROWS)
  elif n == 3021 and _page_start() + ROWS < _order.size():
@@ -88,7 +92,7 @@ func click(g,n:int):
  elif n == 3022:
   var idx = _order[_cursor]
   var r = hall.schedule[idx]
-  var msg = "已選擇 %s    F3 本班機登機口    ·    %s %s 區可選值機" % [r[1],r[9],r[7]]
+  var msg = "已選擇 %s    F3 本班機登機口    ·    %s %s 區可選值機" % [r[1]+"  "+hall.stands.aircraft_label(r),r[9],r[7]]
   hall.choose(idx)
   g.close_panel()
   g.notice(msg,4.)
@@ -123,7 +127,7 @@ func _draw_row(u,r,i,pos):
  u.txt(str(r[1]),270,y+30,22,WHITE,u.BOLD,0,120)
  var airline = str(r[5])
  u.txt(airline,400,y+19,19 if airline.length() < 29 else 16,WHITE,u.BOLD,0,316)
- u.txt(str(r[11]) if r.size()>11 else "HKG   →   " + str(r[8]),400,y+43,16,secondary,u.REG,0,316)
+ u.txt(u.g.explore.interior.stands.aircraft_label(r),400,y+43,16,secondary,u.REG,0,316)
  u.txt(str(r[8]),735,y+30,21,GOLD,u.BOLD,0,62)
  u.txt(str(r[2]),808,y+18,21,WHITE,u.BOLD,0,250)
  u.txt(str(r[3]),808,y+43,16,secondary,u.REG,0,250)
@@ -148,13 +152,12 @@ func draw(u):
  u.txt("選擇航班  Select a flight",1110,54,22,MUTED,u.REG,0,278)
  u.txt("T1 / T2",1410,53,27,GOLD,u.BOLD,0,130)
  u.fill(56,100,1488,3,GOLD)
- u.txt("排序  Sort by",58,139,20,MUTED,u.BOLD,0,170)
- for j in range(4):
-  _button(u,172+j*220,116,212,46,3010+j,LABELS[j],_mode == j)
- u.txt("Tab  切換排序  Cycle sort",1070,139,17,MUTED,u.REG,0,258)
+ for j in range(LABELS.size()):
+  _button(u,56+j*214,116,206,46,3010+j,LABELS[j],_mode == j)
+ u.txt("Tab  切換分類",1150,139,18,MUTED,u.REG,0,175)
  u.txt("%d 班航班  Flights" % total,1340,139,18,WHITE,u.BOLD,0,200)
  u.fill(56,176,1488,46,Color("#173E6B"))
- var heads = ["時間  Time","航班  Flight","航空公司  Airline","目的地  Destination","航站樓  Terminal","櫃台  Check-in","登機閘  Gate"]
+ var heads = ["時間  Time","航班  Flight","航空公司 / 機型  Airline / Aircraft","目的地  Destination","航站樓  Terminal","櫃台  Check-in","登機閘  Gate"]
  var xs = [78,201,400,735,1080,1240,1400,1544]
  for j in range(heads.size()):
   u.txt(heads[j],xs[j],199,17,WHITE,u.BOLD,0,xs[j+1]-10)
@@ -178,8 +181,8 @@ func draw(u):
  _button(u,433,803,180,66,3023,"Esc   返回  Back")
  if total > 0:
   var r = rows[_order[_cursor]]
-  u.txt("請步行至 %s 航站樓 %s 區櫃台，按 E 辦理登機手續。" % [r[9],r[7]],640,821,19,WHITE,u.BOLD,0,586)
-  u.txt("Walk to counter %s in %s and press E to check in." % [r[7],r[9]],640,851,17,MUTED,u.REG,0,586)
+  u.txt("F3 前往登機閘    ·    可選值機  %s 航站樓 %s 區" % [r[9],r[7]],640,821,19,WHITE,u.BOLD,0,586)
+  u.txt("F3 for gate    ·    Optional check-in at %s in %s" % [r[7],r[9]],640,851,17,MUTED,u.REG,0,586)
  u.fill(1240,806,1,60,Color("#365679"))
  u.txt("離線樣本    18 DEC 2026",1270,821,19,GOLD,u.BOLD,0,270)
  u.txt("Offline sample flights",1270,851,17,MUTED,u.REG,0,270)

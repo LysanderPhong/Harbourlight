@@ -2,7 +2,7 @@
 
 《暮港》是一款以香港为舞台的单人离线城市漫游游戏。你可以沿着电车轨道走过港岛街市，坐上双层电车，到上层看招牌和街角从窗边掠过。想换个角度看香港，也可以去赤鱲角机场，挑一个靠窗座位，从空中认出刚刚走过的海滨。
 
-**[下载 Windows x64 试玩版 · 0.9.9.1 · 1.99 GiB](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.1/Harbourlight-0.9.9.1-Windows-x64.7z)**　·　[下载页面](https://github.com/LysanderPhong/Harbourlight/releases/tag/v0.9.9.1)　·　[SHA-256 校验值](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.1/SHA256SUMS.txt)
+**[下载 Windows x64 试玩版 · 0.9.9.2](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.2/Harbourlight-0.9.9.2-Windows-x64.7z)**　·　[下载页面](https://github.com/LysanderPhong/Harbourlight/releases/tag/v0.9.9.2)　·　[SHA-256 校验值](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.2/SHA256SUMS.txt)
 
 ![黄昏的维多利亚港，隔海望向中环天际线](docs/victoria-harbour-dusk.png)
 
@@ -50,7 +50,14 @@ Windows 64 位玩家只需下载上方的 **.7z 试玩包**。无需登录 GitHu
 
 ### 选航班与登机
 
-在机场选好航班，按 **F3** 前往本班登机口。想体验值机可以先去柜台，也可以直接登机。
+在机场离港大堂按 **F** 打开航班表。航空公司下方是本班执飞机型，彩绘航班还会标出涂装名称。用 **Tab** 切换分类，也可直接点击表头下方的标签。
+
+- **彩繪機** 收录 32 班主题涂装航班，包括星宇空山基、全日空蓝海龟、汉莎星空联盟和阿提哈德 McLaren。
+- **特殊機型** 收录 11 班廊桥航班，涵盖 747-400、A340-300、A380-800 和 787-9。想走楼梯上二层，可以选华航 **CI 9165** 或全日空 **NH 9380**。
+
+按 **Enter** 确认，在 **F3** 中选本班登机口。想体验值机可以先去柜台，也可以直接登机。班表和机型均为游戏设定。
+
+![离港航班表，按彩绘机筛选并查看执飞机型](docs/airport-liveries.png)
 
 | 想体验的路线 | 怎么走 |
 | --- | --- |
@@ -80,7 +87,7 @@ Windows 64 位玩家只需下载上方的 **.7z 试玩包**。无需登录 GitHu
 <details>
 <summary>开发与贡献 · 从源码运行游戏</summary>
 
-日常开发从最新的 `main` 创建分支，验证后提交 PR。要复现本次发行，请检出 [v0.9.9.1](https://github.com/LysanderPhong/Harbourlight/tree/v0.9.9.1)。开发环境使用 **Godot 4.7.2** 和 **Python 3.10+**。
+日常开发从最新的 `main` 创建分支，验证后提交 PR。要复现本次发行，请检出 [v0.9.9.2](https://github.com/LysanderPhong/Harbourlight/tree/v0.9.9.2)。开发环境使用 **Godot 4.7.2** 和 **Python 3.10+**。
 
 ### 运行完整游戏
 
@@ -90,6 +97,7 @@ Windows 64 位玩家只需下载上方的 **.7z 试玩包**。无需登录 GitHu
 
 ~~~sh
 python tools/restore_assets.py Downloads
+python tools/restore_west_marks.py
 godot --headless --path game --import
 godot --path game
 ~~~
