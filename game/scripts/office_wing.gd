@@ -31,13 +31,18 @@ var board_pos:Vector3
 var slides=[]
 var slide_index=0
 var board_screens=[]
+var presenter_screens=[]
 const Display=preload("res://scripts/display_finish.gd")
+const Fittings=preload("res://scripts/floor_interiors.gd")
+var studio=0
+var variant=0
 # Presentation sequences use the same artwork as the corresponding desks.
 const DECKS=[[0,2,1],[0,2,4,1],[0,3,1,5],[2,0,1]]
 const SCREENS=[9,10,11,9]
 
 func place(k,tenant,edge,structure,ring,height,level):
  index=k
+ studio=tenant
  company=TENANTS[tenant]
  role=tenant%4
  outer=edge
@@ -58,6 +63,7 @@ func brief():return company.slice(4,7)
 
 func build():
  radius=123.
+ variant=posmod((e.suites.tag>>5)+floor_no+studio*3+index,6)
  # Landmark wings and the compact module have fixed footprints. Match
  # exact dimensions before reusing per-face irradiance data.
  if is_equal_approx(outer,26.73) and is_equal_approx(ht,3.07):trace_layout="harbour"+str(role)
@@ -75,12 +81,14 @@ func build():
  pantry()
  desks()
  fitout()
+ if not publish_surfaces and DisplayServer.get_name()!="headless":
+  Fittings.new().office(self,studio,variant)
 func shell():
  var span=outer+inner
  var mid=-deep*.5
  var cz=-inner-deep*.5
  # Each suite occupies one complete perimeter bay and one corner.
- box(Vector3(mid,.008,cz),Vector3(span,.016,deep),["6c726e","756c65","535f67","736c61"][role],FABRIC)
+ box(Vector3(mid,.008,cz),Vector3(span,.016,deep),["7b7d72","88665a","535f67","857663","7d7869","516966","434854","70675d"][studio],FABRIC)
  block(Vector3(inner,ht*.5,cz),Vector3(.162,ht,deep),"b1a99d",PANEL)
  for j in range(-1,2,2):
   box(Vector3(mid,.022,cz+j*(deep*.5-.229)),Vector3(span-.42,.008,.032),brand,METAL)
@@ -194,7 +202,7 @@ func storefront():
  # Entry sightline remains open. Reception sits to the left of the route.
  var c=Vector3(-3.985,.0,-inner-2.302)
  block(c+Vector3.UP*.506,Vector3(3.69,1.013,.829),wood,WOOD)
- box(c+Vector3.UP*1.026,Vector3(3.791,.087,.926),"d8c9b5",MARBLE)
+ box(c+Vector3.UP*1.026,Vector3(3.791,.087,.926),["dfc49f","423f3c","c5c9c7","cfa87a","dbc8ad","b79b72","b0977f","434d51"][studio],MARBLE)
  for k in 41:
   box(c+Vector3((k-20)*.088,.517,.426),Vector3(.018,.895,.03),BRASS,METAL)
  box(c+Vector3(.0,.53,.457),Vector3(2.481,.482,.055),brand,PANEL)
@@ -204,9 +212,9 @@ func storefront():
  magazines(c+Vector3(.931,1.076,.043),-.172)
  visitor("chi" if index%2==0 else "ho",c+Vector3(0.,.0,-.871),.0,"host")
  var at=c+Vector3(.0,ht*.5,-1.671 if large else -1.219)
- block(at,Vector3(4.659,ht,.161),brand,WOOD)
- text3(company[0],at+Vector3(.0,.658,.094),.333,WHITE,.0,3.981)
- text3(subtitle(),at+Vector3(.0,.288,.096),.134,"e7cca6",.0,3.77)
+ block(at,Vector3(4.659,ht,.161),brand,[WOOD,PANEL,MARBLE,WOOD,PANEL,WOOD,MARBLE,METAL][studio])
+ text3(company[0],at+Vector3(-.493,.658,.094),.333,WHITE,.0,2.943)
+ text3(subtitle(),at+Vector3(-.493,.288,.096),.134,"e7cca6",.0,2.981)
  strip(at+Vector3(.0,ht*.5-.119,.187),Vector3(4.482,.044,.151),PAPER,1.86)
  lamp(c+Vector3(.0,ht-.286,-.611),"ffdbaf",1.293,4.46,true)
  plant(c+Vector3(-2.241,.0,-.542),1.471,wood)
@@ -230,7 +238,7 @@ func meeting():
  var len0=4.76 if large else 3.81
  var yaw=PI*.5 if role%2==1 else .0
  var t=Transform3D(Basis(Vector3.UP,yaw),p)
- block(p+Vector3.UP*.739,Vector3(len0,.111,1.413),"896849" if role!=2 else "443b36",WOOD,yaw)
+ block(p+Vector3.UP*.739,Vector3(len0,.111,1.413),["b5956e","62453e","333d47","825b39","b39370","a37c53","443b36","765742"][studio],WOOD,yaw)
  for s in [-1.,1.]:
   box(t*Vector3(s*1.318,.38,.0),Vector3(.179,.72,1.16),CHARCOAL,METAL,yaw)
   var count0=5 if large else 4
@@ -244,7 +252,7 @@ func meeting():
  for j in 2:
   var at=t*Vector3((j-.5)*1.73,ht-.577,.0)
   for s in [-1.,1.]:rod(at+t.basis.x*s*.496,at+t.basis.x*s*.496+Vector3.UP*.593,.008,BLACK)
-  box(at,Vector3(1.575,.059,.259),wood,WOOD,yaw)
+  box(at,Vector3(1.575,.059,.259),brand,METAL if role==2 else WOOD,yaw)
   strip(at-Vector3.UP*.041,Vector3(1.531,.036,.214),PAPER,2.135,yaw)
  lamp(p+Vector3.UP*(ht-.788),"ffe4c3",1.634,6.51)
  var screen=Vector3(p.x,1.53,-inner-.149)
@@ -261,7 +269,8 @@ func meeting():
 func next_slide():
  slide_index=(slide_index+1)%slides.size()
  for k in board_screens.size():board_screens[k].visible=k==slide_index
- return ["建筑方案","出版选题","市场研究","工程排期"][role]+"    /    "+str(slide_index+1)+"  /  "+str(slides.size())
+ for k in presenter_screens.size():presenter_screens[k].visible=k==slide_index
+ return company[4]+"    /    "+str(slide_index+1)+"  /  "+str(slides.size())
 
 func pantry():
  var center=Vector3(inner-.51,.0,-inner-deep*.493)
@@ -435,7 +444,7 @@ func desk_chair(p:Vector3,yaw:float,executive=false):
   var tip=p+Vector3(.32*sin(j*TAU/5.),.072,.32*cos(j*TAU/5.))
   rod(p+Vector3.UP*.124,tip,.019,BLACK)
   post(tip,.039,.081,BLACK)
- var finish="624334" if executive and role in [0,3] else "2c363a"
+ var finish=["385651","843e32","304055","856444","795242","35494e","4c4640","435449"][studio] if executive else "2c363a"
  box(t*Vector3(.0,.438,.0),Vector3(.513,.119,.481),finish,FABRIC,yaw)
  var tilt0=t.basis*Basis(Vector3.RIGHT,-.13)
  part(0,t*Vector3(.0,.812,-.27),Vector3(.483,.722,.091),tilt0,finish,FABRIC,.0)

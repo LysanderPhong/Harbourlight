@@ -56,6 +56,14 @@ var rich_window=false
 var west=false
 var forecast=[]
 var check_east=false
+var station_art
+
+# setup() verifies and loads the original HGI2 charts before bake(). Keep
+# architectural trim in the same batches but out of the static light atlas.
+func bake():
+ if station_art and not publish_surfaces:station_art.install(self)
+ super.bake()
+
 func build():
  rail_lettering=true
  net=e.metro
@@ -79,6 +87,9 @@ func build():
  tiles=PIER.get(plan.code,plan.tile)
  accent=plan.stripe
  theme=accent
+ if style!="airport" and plan.code!="AIR":
+  station_art=preload("res://scripts/station_interiors.gd").new()
+  station_art.select_scheme(self)
  highlight="192c3d" if Color(tiles).get_luminance()>.627 else "f6f4ec"
  passage=net.walks.get(stop,-1)
  west=plan.code in ["AUS","KOW"]
@@ -337,6 +348,10 @@ func boundary():
     roundel(p+Vector3(-1.791,1.468,.317),.874)
     text3(plan.zh+"站",p+Vector3(.451,1.688,.254),.526,WHITE,.0,3.414)
     text3(plan.en+" Station",p+Vector3(.451,1.153,.261),.218,"c9dee8",.0,3.447)
+   elif station_art:
+    var plaque=p+Vector3(-s*length*.286,.0,-.307)
+    text3(plan.zh+"站",plaque+Vector3.UP*1.66,.526,WHITE,face,length*.315,false)
+    text3(plan.en,plaque+Vector3.UP*1.123,.226,station_art.paper,face,length*.315)
    else:
     text3(plan.zh+"站",p+Vector3(.0,1.54,-.184),.568,highlight if not central else ENAMEL,face,length-1.,false)
     text3(plan.en,p+Vector3(.0,1.014,-.197),.221,highlight if not central else ENAMEL,face,length-1.,false)
@@ -366,19 +381,20 @@ func ceiling():
     var a=p+Vector3(0.,-.08,.0)
     var c=p+Vector3(half*.617*s,-.141 if elevated else -.619,.0)
     var v=p+Vector3(half*s,-.232 if elevated else -.986,.0)
-    var tone="ae947a" if style=="airport" else "c0c1bd"
+    var tone=station_art.soffit if station_art else "ae947a" if style=="airport" else "c0c1bd"
     beam(a,c,length/bars-.057,.124,tone,PANEL)
     beam(c,v,length/bars-.057,.124,tone,PANEL)
     if j%6==1:
      beam(c-Vector3.UP*.13,a-Vector3.UP*.13,.241,.129,WHITE,BASIC,2.216)
      beam(v-Vector3.UP*.13,c-Vector3.UP*.13,.241,.129,WHITE,BASIC,2.216)
   else:
-   box(p,Vector3(half*2.,.116,length/bars-.034),["cbcecb","d6d0c6","ced8dc","d4d0c0","a5b7be"][model],PANEL)
+   var skin=station_art.soffit if station_art else ["cbcecb","d6d0c6","ced8dc","d4d0c0","a5b7be"][model]
+   box(p,Vector3(half*2.,.116,length/bars-.034),skin,PANEL)
  var m=6 if central else 4
  for i in range(-m,m+1):
   var x=half*(i/(m+.41))
   var y=surface_y-.159-(absf(x)/half*(.21 if elevated else 1.056) if central else .0)
-  var steel="717f89" if central else "67747d"
+  var steel=station_art.frame if station_art else "717f89" if central else "67747d"
   box(Vector3(x,y,center),Vector3(.336,.218,length),steel,METAL)
   for j in 8:
    var at=Vector3(x,y-.131,B+((j+.5)/8.)*length)
@@ -483,6 +499,8 @@ func guides():
  var p=Vector3(.0,h+2.979,C-.316)
  box(p,Vector3(7.283,.769,.124),PUBLIC,BASIC,.0,.641)
  exit_signs.append(text3("↑   出口   /   Way out",p+Vector3(.0,.067,-.083),.316,AMBER,PI,6.986))
+ if station_art:
+  text3("↑   售票及入閘   /   Tickets & Gates",p+Vector3(.0,.0,.082),.286,PAPER,.0,6.932)
  var step="↑   前往大堂"
  panel(Vector3(.0,top+2.759,D+.147),4.214,step,"Concourse  •  Tickets",.0,accent,.81)
  for s in [-1.,1.]:

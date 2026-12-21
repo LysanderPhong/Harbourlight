@@ -1,6 +1,7 @@
 extends "res://scripts/hospitality.gd"
 const EDGES=[-11.2,-5.,3.18,13.02]
-const HUES=["284552","746054","314c45"]
+const Fittings=preload("res://scripts/floor_interiors.gd")
+var home=0
 var portals=[]
 var sun
 var panorama
@@ -11,19 +12,20 @@ var room_lamps=[[],[],[]]
 var service=preload("res://scripts/room_service.gd").new()
 var reading_lights=[true,true,true]
 func build():
+ home=Fittings.house(e)
  detail="12F    酒店客房层"
  bevel_panels=true
  trace_layout="guest12"
  deck(.0,Vector4(4.26,4.8,4.1,.682),"edcca4")
  start=Vector3(.0,.046,3.176)
  var centre=Vector3(.91,0.,-3.8)
- block(centre-Vector3.UP*.119,Vector3(24.44,.238,16.4),"786052",WOOD)
+ block(centre-Vector3.UP*.119,Vector3(24.44,.238,16.4),["786052","a88362","8b745b","593f36","826754","aa9579"][home],WOOD)
  box(centre+Vector3.UP*3.616,Vector3(24.43,.144,16.41),"d6ccb8",PANEL)
  for x in [EDGES[0],EDGES[3]]:
   block(Vector3(x,1.8,-3.8),Vector3(.16,3.6,16.4),"574137",WOOD)
  for x in [EDGES[1],EDGES[2]]:block(Vector3(x,1.79,-6.),Vector3(.17,3.6,12.),"c7bcaa",PANEL)
  block(Vector3(.91,1.84,4.311),Vector3(24.48,3.68,.18),"513729",WOOD)
- box(Vector3(.91,.009,2.118),Vector3(24.,.018,3.03),"39434a",FABRIC)
+ box(Vector3(.91,.009,2.118),Vector3(24.,.018,3.03),Fittings.INKS[home],FABRIC)
  for z in [.743,3.484]:
   for n in 3:box(Vector3(.91,.0191,z+n*.027),Vector3(24.,.003,.012),BRASS,METAL)
   strip(Vector3(.91,3.482,z),Vector3(24.,.048,.043),"ffe3a3",2.34)
@@ -35,13 +37,16 @@ func build():
  for x in [-.515,.515]:box(Vector3(x,1.27,4.128),Vector3(1.017,2.54,.12),"98856e",METAL)
  text3("12    /    LOBBY   ↓",Vector3(.0,2.818,4.099),.221,PAPER,PI,2.636)
  for i in 3:bedroom(i)
+ if not publish_surfaces and DisplayServer.get_name()!="headless":Fittings.new().guest(self,home)
  room_view()
  for x in [-10.21,11.81]:plant(Vector3(x,.0,3.19),1.834)
  sun=daylight()
  adapt()
 func bedroom(i):
  var x=e.hotel.AXES[i]
- var tone=HUES[i]
+ var family=(home+i)%Fittings.INKS.size()
+ var tone=Fittings.INKS[family]
+ var timber=Fittings.LACQUER[home]
  var a=EDGES[i]+.094
  var b0=EDGES[i+1]-.094
  var w=b0-a
@@ -59,7 +64,7 @@ func bedroom(i):
  strip(Vector3(x,2.65,.147),Vector3(1.413,.031,.045),"ffdc9a",2.4)
  var door=MeshInstance3D.new()
  var material=StandardMaterial3D.new()
- material.albedo_color=Color("744d37")
+ material.albedo_color=Color(timber)
  material.albedo_texture=b.tex("wood_table_diff.jpg")
  material.roughness=.461
  door.mesh=BoxMesh.new()
@@ -124,7 +129,7 @@ func bedroom(i):
  box(Vector3(head,1.049,-5.519),Vector3(.186,2.093,4.329),tone,FABRIC)
  for j in 17:box(Vector3(head+.106,1.134,-7.506+j*.248),Vector3(.026,1.902,.015),"977a57",METAL)
  strip(Vector3(head+.016,2.131,-5.519),Vector3(.121,.036,4.341),"ffcf84",2.58)
- box(Vector3(head+2.136,.011,-5.548),Vector3(4.189,.022,4.736),"948373",FABRIC)
+ box(Vector3(head+2.136,.011,-5.548),Vector3(4.189,.022,4.736),Fittings.RUGS[family],FABRIC)
  for j in 3:
   var m=.052+j*.044
   var c=tone if j==1 else "d6bc8e"
@@ -136,9 +141,10 @@ func bedroom(i):
   box(Vector3(head+.121,1.28,dz),Vector3(.048,1.602,.617),tone,FABRIC)
   if not publish_surfaces:
    Cloth.pillow(self,Vector3(head+.16,1.314,dz),Vector3(1.47,.123,.59),Basis(Vector3.BACK,PI*.5),tone,"ba9d73")
- # A relief of ridgelines and the harbour sits above the bed.
+ # Keep the solid backing and retain the old relief's lightmap indices.
  box(Vector3(head,2.793,-5.519),Vector3(.114,1.077,3.65),"655542",WOOD)
  box(Vector3(head+.064,2.793,-5.519),Vector3(.021,1.018,3.593),"c5b399",PANEL)
+ invisible_proxy=true
  for j in 74:
   var f=j/73.
   var h=.211+.23*absf(sin(f*6.2+i))+.068*sin(f*31.)+.046*sin(f*71.)
@@ -146,6 +152,7 @@ func bedroom(i):
   box(pos+Vector3.UP*h*.5,Vector3(.024,h,.048),tone,PANEL)
   box(pos+Vector3(.022,.107,.0),Vector3(.034,.095+.062*sin(f*17.),.046),"9d8867",METAL)
  part(1,Vector3(head+.128,3.042,-6.277),Vector3(.289,.032,.289),Basis(Vector3.BACK,PI*.5),BRASS,METAL,.12)
+ invisible_proxy=false
  for j in (2 if i==1 else 1):
   var z=-5.538 if i!=1 else -4.636-j*1.832
   var bw=1.353 if i==1 else 2.15
@@ -163,7 +170,7 @@ func bedroom(i):
    Cloth.dress(self,base,bw,tone)
  for s in [-1.,1.]:
   var p0=Vector3(head+.477,.0,-5.519+s*1.931)
-  block(p0+Vector3.UP*.293,Vector3(.617,.586,.471),"72452b",WOOD)
+  block(p0+Vector3.UP*.293,Vector3(.617,.586,.471),timber,WOOD)
   post(p0+Vector3.UP*.814,.031,.468,BRASS,METAL)
   post(p0+Vector3.UP*1.075,.179,.298,"ffe0b7",FABRIC,1.082)
   for dy in [.919,1.229]:post(p0+Vector3.UP*dy,.185,.017,BRASS)

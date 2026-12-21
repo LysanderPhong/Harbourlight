@@ -9,6 +9,12 @@ uniform sampler2D pastry:source_color,filter_linear_mipmap_anisotropic,repeat_di
 uniform sampler2D grain_dir:filter_linear_mipmap_anisotropic,repeat_disable;
 uniform sampler2D travertine:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform bool local_room=false;
+uniform int shop_scheme=0;
+uniform vec4 shop_base:source_color;
+uniform vec4 shop_accent:source_color;
+uniform vec4 shop_wall:source_color;
+uniform vec4 shop_ceiling:source_color;
+uniform vec3 shop_stain=vec3(1.);
 uniform sampler2D reflection_buffer:source_color,filter_linear,repeat_disable;
 uniform float reflect_y=-170.;
 uniform float shine=.0;
@@ -242,6 +248,103 @@ void fragment(){
   float h=length(fract(t)-.5);
   c*=mix(.101,1.,smoothstep(.216,.283,h));
   metal=.61;
+ }
+ // Apply shop-specific finishes before irradiance and mirror compositing.
+ // The material atlas also contains food, glass and printed labels. Only
+ // alter the floor plane, room envelope, joinery and upholstered seating.
+ if(shop_scheme>0){
+  vec2 st=pt.xz;
+  vec2 detail=texture(material_set,st*.97).rg-.5;
+  float age=texture(material_set,coord*.75).b-.5;
+  if(n.y>.96 && abs(pt.y)<.013){
+   vec3 dye=shop_accent.rgb;
+   vec3 biscuit=shop_base.rgb;
+   vec2 uv=st;
+   float seam=.0;
+   if(shop_scheme==1){
+    // Octagonal glazed tiles with a separate square insert at each corner.
+    uv=(st+.12)*2.64;
+    vec2 edge=abs(fract(uv)-.5);
+    float cut=edge.x+edge.y;
+    float aa=max(.001,fwidth(cut));
+    float insert=smoothstep(.754-aa,.754+aa,cut);
+    seam=max(joint(uv,.007)*(1.-insert),1.-smoothstep(.003,.01+aa,abs(cut-.754)));
+    c=mix(biscuit,dye,insert);
+    rough=.251+.35*seam+.103*br;
+   }else if(shop_scheme==2){
+    // Terrazzo with paired metal dividers down the centre aisle.
+    uv=st*1.34;
+    vec3 chips=texture(stone,st*1.07).rgb;
+    float line_dist=abs(abs(st.x)-.816);
+    float aa=max(.001,fwidth(st.x));
+    float border=1.-smoothstep(.011,.017+aa,abs(line_dist-.048));
+    c=mix(biscuit,dye,.42+.5*smoothstep(.855,.862+aa,abs(st.x)));
+    c*=.64+.97*chips;
+    c=mix(c,vec3(.53,.35,.14),border);
+    seam=joint(uv,.002);
+    rough=.284+.28*br-.088*border;
+    metal=.63*border;
+   }else if(shop_scheme==3){
+    // Diamond checkerboard in the old shop houses.
+    uv=vec2(st.x+st.y,st.y-st.x)*1.32;
+    float checker=mod(floor(uv.x)+floor(uv.y),2.);
+    float fade=smoothstep(.25,.87,length(fwidth(uv)));
+    c=mix(biscuit,dye,mix(checker,.5,fade)*.82);
+    seam=joint(uv,.005);
+    rough=.33+br*.11+seam*.27;
+   }else if(shop_scheme==4){
+    // Staggered timber with a central woven runner and woven fret borders.
+    uv=st*vec2(4.67,.72);
+    uv.y+=square_hash(vec2(floor(uv.x),2.33));
+    float wood=texture(material_set,st.yx*vec2(.55,4.1)).g;
+    c=biscuit*(.46+wood);
+    seam=joint(uv,.007);
+    float warp=abs(st.x);
+    float aa=max(.001,fwidth(warp));
+    float runner=1.-smoothstep(.882-aa,.882+aa,warp);
+    float outer_edge=1.-smoothstep(.009,.014+aa,abs(warp-.825));
+    float fret=abs(warp-.733)+abs(fract(st.y*4.)-.5)*.18;
+    float trim=max(outer_edge,1.-smoothstep(.007,.012+aa,abs(fret-.077)));
+    vec3 rug=mix(dye,vec3(.65,.417,.191),trim*.84);
+    c=mix(c,rug*(1.+detail.x*.52),runner);
+    seam*=1.-runner;
+    rough=.334+.51*runner;
+   }else{
+    // Limestone flags with a course offset every other row.
+    uv=st*vec2(.81,1.61);
+    uv.x+=mod(floor(uv.y),2.)*.5;
+    c=biscuit*(.71+texture(travertine,st*.21).rgb*.6);
+    seam=joint(uv,.003);
+    rough=.332+.25*age;
+   }
+   c*=clamp(.929+.163*square_hash(floor(uv))+.32*br,.58,1.26)*(1.-seam*.48);
+   grad=detail*.041;
+   ss=.155;
+  }else if(n.y<-.96 && abs(pt.y-upper.y)<.035){
+   c=shop_ceiling.rgb*(1.+age*.61);
+   if(shop_scheme==4 || shop_scheme==5){
+    c*=1.-.37*joint(pt.xz*vec2(1.16,.54),.007);
+   }
+  }else if(abs(n.y)<.04 && (abs(abs(pt.x)-upper.x)<.053 || abs(pt.z+upper.z)<.053)){
+   if(kind==6 || kind==13 || kind==21 || kind==16 || kind==42){
+    vec3 paint=shop_wall.rgb;
+    if(shop_scheme==1 || shop_scheme==3){
+     vec2 wall=coord*vec2(4.,8.);
+     wall.x+=mod(floor(wall.y),2.)*.5;
+     float glaze=joint(wall,.018);
+     vec3 lower_wall=shop_accent.rgb*(.89+.22*square_hash(floor(wall)));
+     paint=mix(lower_wall,paint,smoothstep(1.34,1.35,pt.y));
+     paint*=1.-.43*glaze;
+     if(abs(pt.y-1.35)<.035){paint=vec3(.42,.212,.061);}
+     rough=.233+glaze*.32;
+    }
+    c=paint*(1.+age*.57);
+   }
+  }else if(kind==14){
+   c=mix(c,shop_accent.rgb*(.948+.32*br),.85);
+  }else if(kind==16 || kind==42 || kind==26){
+   c*=shop_stain;
+  }
  }
  rough=clamp(rough,.095,.951);
  n=normalize(n+grad.x*x_axis+grad.y*y_axis);

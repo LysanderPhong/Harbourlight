@@ -280,6 +280,7 @@ func stock(e):
   person.name=row[0]+"_"+row[5]
   person.work("watch" if row[5]=="sit" and slug=="planetarium" else row[5],row[6],row[7])
  if show_control:return
+ preload("res://scripts/shop_interior.gd").furnish(e,slug,room_shader,size)
  var env=g.air.env
  var luxury=slug in ["museashop","hotelcourt","estuary","mantle"]
  env.ambient_light_color=Color("c3d4e9" if upper_floor else "d5e1e9" if luxury else "e1e8f2")

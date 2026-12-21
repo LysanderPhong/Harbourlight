@@ -765,6 +765,9 @@ func make_room(idx:int):
   tea_light.shadow_enabled=g.quality>=1
   tea_light.shadow_bias=.017
   tea_light.shadow_opacity=.64
+ if redesigned and idx<7:
+  var slug=b.PLACES[idx]
+  preload("res://scripts/shop_interior.gd").furnish(self,slug,b.mats[slug],b.SHELLS[idx])
  if redesigned and idx in [1,2]:
   add_passenger("wan",Vector3(-4.933,.512,4.554),PI-.068,true,true)
   add_passenger("chi",Vector3(4.933,.512,1.902),.132,true)
