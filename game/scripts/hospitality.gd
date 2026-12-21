@@ -38,9 +38,8 @@ func circulate(model,legs:Array,initial:float,pace:float,id=0):
  move_guest(curve,.0,true)
 
 func interpolate_guest(entry,d):
- var n=0
  var u=fposmod(d,entry.loop)
- while n<entry.lengths.size()-1 and entry.lengths[n]<u:n+=1
+ var n=mini(entry.lengths.bsearch(u),entry.lengths.size()-1)
  var prev=0. if n==0 else entry.lengths[n-1]
  return entry.route[n].lerp(entry.route[(n+1)%entry.route.size()],(u-prev)/maxf(.001,entry.lengths[n]-prev))
 
@@ -74,7 +73,7 @@ func position_guest(a,pt:Vector3,initial=false):
  if active!=(a.collider.collision_layer!=0):a.collider.collision_layer=16 if active else 0
  if active:a.collider.force_update_transform()
 
-func move_guest(a,dt:float,initial=false):
+func move_guest(a,dt:float,initial=false,pose=true):
  var person0=a.actor
  var speed=a.pace
  if not initial:
@@ -98,8 +97,9 @@ func move_guest(a,dt:float,initial=false):
  var face=interpolate_guest(a,a.way+.477)-next
  var angle=atan2(face.x,face.z)
  person0.rotation.y=angle if initial else rotate_toward(person0.rotation.y,angle,4.294*dt)
- if not initial:person0.move_torso(person0.basis.inverse()*(next-person0.position).slide(Vector3.UP),dt,.0)
+ if not initial and pose:person0.move_torso(person0.basis.inverse()*(next-person0.position).slide(Vector3.UP),dt,.0)
  position_guest(a,next+a.offset_side,initial)
+ if not pose:return
  person0.set_deck(person0.position.y,.0)
  person0.animate(maxf(.0016,dt),speed,false,false,.0)
 
@@ -125,12 +125,14 @@ func handle_gates(q,dt):
  for gate in door_wings:
   var touch=absf(gate.at.z-q.z)<2.453 and absf(gate.at.x-q.x)<gate.w*.781+.397 and absf(gate.at.y-q.y)<2.11
   if not touch:
-   for a in attendants:
+   for a in gate.get("candidates",attendants):
     var pos=a.actor.position-gate.at
     if absf(pos.y)<1.66 and absf(pos.z)<1.384 and absf(pos.x)<gate.w*.67:
      touch=true
      break
-  gate.u=move_toward(gate.u,1. if touch else .0,dt*(3.151 if touch else 1.778))
+  var progress0=move_toward(gate.u,1. if touch else .0,dt*(3.151 if touch else 1.778))
+  if gate.u==progress0:continue
+  gate.u=progress0
   for j in 2:
    gate.leaves[j].scale.x=maxf(.02,1.-smoothstep(.0,1.,gate.u))
 

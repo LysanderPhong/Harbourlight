@@ -20,6 +20,9 @@ Thumbs.db
 /game/art/*
 !/game/art/plan.png
 !/game/art/plan.png.import
+!/game/art/livery_titles/
+/game/art/livery_titles/*
+!/game/art/livery_titles/CZ_wordmark.svg.hkd
 /game/world/*
 !/game/world/ding_routes.hkd
 !/game/world/illumination/

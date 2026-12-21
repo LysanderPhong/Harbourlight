@@ -1118,7 +1118,13 @@ func tick(dt:float):
   else:
    for n in occupants:n.animate(dt,0.,false,false,0.)
   if current==7 and ride_id<0 and rail:
-   rail.update_station(dt)
+   # Both trains, doors, sounds and platform collisions keep running.
+   # No passenger skeleton in the enclosed station is visible from the piers.
+   var pose_riders=true
+   if is_instance_valid(interior) and interior.trace_layout=="metro_air":
+    var at=g.player.position-ORIGIN
+    pose_riders=absf(at.x)<26. and absf(at.z)<92. and room.visible
+   rail.update_station(dt,pose_riders)
    metro.station_tick(self,dt)
  if ride_id<0:return
  ride_time+=dt

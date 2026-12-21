@@ -1564,6 +1564,9 @@ func populate_terminal():
    circulate(skin,sequence,slot,pace,1+posmod(k,7))
    var a=attendants.back()
    a.index=seq
+   # Spread the first off-screen movement sample across the interval.
+   # Never add fictitious elapsed time to a passenger's trip.
+   a.first_sample=(seq%18)/18.
    a.label=plan0[0]
    a.preferred=pace
    a.idle=.0
@@ -1585,6 +1588,18 @@ func populate_terminal():
     roll_case(a)
    seq+=1
  flight_crowd=true
+ # A path stays within the bounds of its segment endpoints. Include room
+ # for yielding, the gate sensor and contact with the player.
+ var bounds:Array[AABB]=[]
+ for guest in attendants:
+  var box0=AABB(guest.route[0],Vector3.ZERO)
+  for pt in guest.route:box0=box0.expand(pt)
+  bounds.append(box0.grow(3.))
+ for gate in door_wings:
+  var candidates=[]
+  for i in bounds.size():
+   if bounds[i].grow(gate.w*.67).has_point(gate.at):candidates.append(attendants[i])
+  gate.candidates=candidates
 
 func roll_case(a):
  var actor=a.actor
@@ -1612,6 +1627,12 @@ func footfall(dt:float):
  if spacing_frame>.0:return
  spacing_frame=.086
  var nearby=[]
+ var positions=PackedVector3Array()
+ var cells={}
+ # The contact radius is sqrt(6.713) < 2.6 m. Insert each actor into the
+ # cells touched by that square, in original order for deterministic yields.
+ const R=2.6
+ const CELL=2.*R
  for a in attendants:
   if not a.has("label"):continue
   a.needs=1.
@@ -1622,7 +1643,16 @@ func footfall(dt:float):
   if absf(gap.y)>3.45 or gap.length_squared()>17940.:
    a.idle=.0
    continue
+  var pos=a.actor.position
+  var j=nearby.size()
   nearby.append(a)
+  positions.append(pos)
+  var low_cell=Vector2i(floori((pos.x-R)/CELL),floori((pos.z-R)/CELL))
+  for dz in 2:
+   for dx in 2:
+    var key=low_cell+Vector2i(dx,dz)
+    if not cells.has(key):cells[key]=[]
+    cells[key].append(j)
  for i in nearby.size():
   var a=nearby[i]
   var forward=a.actor.basis.z.normalized()
@@ -1642,12 +1672,13 @@ func footfall(dt:float):
    if absf(side)<.747 and separation.dot(forward)>.0:
     a.needs=minf(a.needs,lerpf(smoothstep(.712,1.638,separation.length()),1.,smoothstep(.45,.737,absf(side))))
   else:a.yield_side=.0
-  for j in nearby.size():
+  var cell=Vector2i(floori(positions[i].x/CELL),floori(positions[i].z/CELL))
+  for j in cells[cell]:
    if i==j:continue
-   var other=nearby[j]
-   var rel=other.actor.position-a.actor.position
+   var rel=positions[j]-positions[i]
    var dist=rel.length_squared()
    if dist>6.713 or absf(rel.y)>.82:continue
+   var other=nearby[j]
    var ahead=rel.dot(forward)
    if ahead<-.11:continue
    var offset=rel.dot(left)
@@ -1678,7 +1709,13 @@ func traffic(dt:float):
  var here=local()
  for a in attendants:
   if not a.has("label"):
-   move_guest(a,dt)
+   # Platform commuters still walk, yield and trigger doors. Their poses
+   # are only needed inside the enclosed rail hall and its approaches.
+   var pose=absf(here.x)<32. and absf(here.z)<96.
+   if not pose and here.distance_squared_to(a.actor.position)<22500.:
+    # A player can turn back towards the glazed entrance.
+    pose=g.cam.is_position_in_frustum(a.actor.global_position+Vector3.UP)
+   move_guest(a,dt,false,pose)
    continue
   var actor=a.actor
   var delta0=actor.position-here
@@ -1689,7 +1726,8 @@ func traffic(dt:float):
    if a.bag:a.bag.visible=seen
   a.stopped+=dt
   var interval=.293 if not seen else .085 if gap>2916. else .037 if gap>686. else .0
-  if a.stopped<interval:continue
+  if a.stopped<interval*(1.-a.first_sample):continue
+  a.first_sample=.0
   var step0=a.stopped
   a.stopped=.0
   var speed=move_toward(a.pace,a.preferred*a.needs*a.flow,step0*(4.936 if a.needs<.75 else 1.407))
