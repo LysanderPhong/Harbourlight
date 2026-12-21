@@ -37,6 +37,7 @@ func run():
  check(e.current==7 and is_instance_valid(a) and a.trace_layout=="metro_air","Airport station")
  if not failed:
   check_terminal()
+  check_west_apron()
   var flights=preload("res://scripts/flights.gd")
   for code in ["CZ","CA"]:
    var rows=a.schedule.filter(func(row):return row[1].begins_with(code+" "))
@@ -88,3 +89,31 @@ func check_terminal():
   a.handle_gates(gate.at,1.)
   if gate.u==1. and gate.leaves[0].scale.x<.05:opened+=1
  check(opened==a.door_wings.size(),"opens on player",opened)
+
+func check_west_apron():
+ var field=a.apron
+ var bounds={"b744":Vector3(64.44,19.41,70.67),"a343":Vector3(60.3,16.91,63.66),"a388":Vector3(79.75,24.09,72.73)}
+ var ids={}
+ var count=0
+ var clear=true
+ for pair in field.planes:
+  var plane=pair[0]
+  if not plane.has_meta("airframe_label"):continue
+  var id=roundi(plane.get_instance_shader_parameter("scheme_id"))
+  ids[id]=true
+  count+=1
+  for lod in 3:
+   var mesh=field.bank.model(pair[1]+"_"+str(lod))
+   var box=mesh.get_aabb()
+   var size_ok=not bounds.has(pair[1]) or box.size.distance_to(bounds[pair[1]])<.075
+   check(size_ok and absf(box.position.y)<.05,"west dimensions "+str([id,lod]),box.size)
+   if lod!=0:continue
+   var world_box=plane.transform*box
+   for other in field.planes:
+    if other[0]==plane or not other[0].visible:continue
+    if world_box.intersects(other[0].transform*other[0].get_aabb()):clear=false
+  if count==1:
+   for key in ["mahan","alliance","heritage","ocean","EK_calligraphy","emblems"]:
+    check(plane.material_override.get_shader_parameter(key)!=null,"west artwork "+key)
+ check(count==11 and ids.size()==11 and not ids.has(0),"west schemes",ids.keys())
+ check(clear,"west parking clearance")

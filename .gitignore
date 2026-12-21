@@ -30,7 +30,15 @@ Thumbs.db
 !/game/world/illumination/metro_air_52644.hkd
 /game/people/
 /game/audio/
-/game/models/
+/game/models/*
+!/game/models/b744_glass.hkm
+!/game/models/a343_glass.hkm
+!/game/models/a388_glass.hkm
+!/game/models/b744_[012].hkm
+!/game/models/a343_[012].hkm
+!/game/models/a388_[012].hkm
+!/game/art/livery_titles/heritage.svg.hkd
+!/game/art/livery_titles/ocean.svg.hkd
 /game/addons/
 /build/
 /Builds/

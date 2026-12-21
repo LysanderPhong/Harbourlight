@@ -25,12 +25,13 @@ func install(f):
  f.add_child(self)
  finishes(f.bank)
  surface.set_shader_parameter("deck",f.position.y)
- for points in [SOUTH,NORTH,[[211,-98],[211,-411]]]:
+ for points in [SOUTH,NORTH,[[211,-98],[211,-411]],[[1718,-500],[1965,-500],[2205,-500],[2205,360],[1965,360],[1965,-500]]]:
   for i in range(1,points.size()):
    lane(Vector3(points[i-1][0],0,points[i-1][1]),Vector3(points[i][0],0,points[i][1]))
  # Cross from the T2 footway to the east side of the south apron road.
  for i in 8:box(Vector3(205.4+i*1.6,.043,-405.08),Vector3(.71,.012,2.65),WHITE,PANEL)
  terminal_front()
+ west_parking()
  schedule=JSON.parse_string(FileAccess.get_file_as_string("res://world/hkg_departures.hkd"))
  for row in schedule:
   if row[4] in Ops.GATES and not roster.has(row[4]):roster[row[4]]=row
@@ -42,6 +43,31 @@ func install(f):
   if node is GeometryInstance3D:
    node.layers=2
    if node is Label3D:node.visibility_range_end=165.
+
+# Nose, wheel trucks and nacelles in each aircraft's local frame.
+# Preserve the gap under the wing and the space between engines.
+func west_parking():
+ var layouts={
+  "b744":[7.75,[[5.50,32.0,2],[1.92,33.35,2]],[[11.68,2.84,23.01,1.41],[21.,3.47,32.16,1.41]]],
+  "a343":[6.67,[[5.34,32.05,2],[.0,33.04,1]],[[9.37,2.47,22.39,1.22],[19.27,3.61,28.96,1.22]]],
+  "a388":[4.97,[[6.23,33.58,2],[2.63,36.85,3]],[[14.8,3.06,22.23,1.96],[25.7,4.13,29.94,1.96]]],
+  "b789":[5.41,[[4.9,31.24,2]],[[9.91,2.68,20.8,1.91]]]}
+ for entry in field.planes:
+  var plane=entry[0]
+  if not plane.has_meta("airframe_label"):continue
+  var layout=layouts[entry[1]]
+  var tf=plane.transform
+  field.equipment(field.apron_objects,tf.translated_local(Vector3(0.,0.,layout[0])),Vector3(.88,2.54,1.02))
+  for side in [-1.,1.]:
+   for wheel in layout[1]:
+    if wheel[0]==.0 and side<.0:continue
+    var base=tf.translated_local(Vector3(side*wheel[0],.0,wheel[1]))
+    field.equipment(field.apron_objects,base,Vector3(1.25,1.25,1.53*wheel[2]-.32))
+    field.equipment(field.apron_objects,base,Vector3(.44,3.53,.44))
+   for fan in layout[2]:
+    var radius=fan[3]
+    var base=tf.translated_local(Vector3(side*fan[0],fan[1]-radius,fan[2]+radius))
+    field.equipment(field.apron_objects,base,Vector3(1.56*radius,1.72*radius,1.92*radius))
 
 func lane(a:Vector3,c:Vector3):
  var axis=(c-a).normalized()
@@ -142,6 +168,17 @@ func update_guides():
    lettering(label0,value,span,height,tint)
 
 func signs():
+ board(1698,-490,WEST,"↑   西機坪   /   747 · A340","West apron    •    Beyond 525")
+ board(1949,-489,WEST,"→   747 · A340       A380   ↑","West apron    •    Viewing loop")
+ board(2194,-489,WEST,"→    A380   /   787","East row    •    Aircraft viewing")
+ for x in [1965,2205]:
+  board(x+10,-471,.0,"←    525   /   T1   /   T2","South apron    •    Terminals")
+  for slot in field.planes:
+   var plane=slot[0]
+   if not plane.has_meta("airframe_label") or absf(plane.position.x-x-55.)>1.:continue
+   var at=Vector3(x+11.,2.6,plane.position.z-12.)
+   board(at.x,at.z,WEST,plane.get_meta("airframe_label"),"西機坪   •   West apron")
+
  board(-314.3,-41.15,EAST,"←    T2   /   511 – 525","經中央門    •    Via central crossing")
  board(-314.3,94.86,EAST,"T2   /   511 – 525    →","經中央門    •    Via central crossing")
  board(219,-109,0.,"↑   T2    /    511 – 525","South apron   •   Service road",["↑",211,391])
