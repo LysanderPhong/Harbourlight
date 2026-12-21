@@ -59,7 +59,7 @@ func build(b, cam:Camera3D, q:int=2, t:int=1):
  sky_mat=ShaderMaterial.new()
  sky_mat.shader=preload("res://shaders/sky.gdshader")
  env.sky.sky_material=sky_mat
- env.sky.radiance_size=Sky.RADIANCE_SIZE_256
+ env.sky.radiance_size=Sky.RADIANCE_SIZE_512
  env.sky.process_mode=Sky.PROCESS_MODE_QUALITY
  env.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
  env.reflected_light_source=Environment.REFLECTION_SOURCE_SKY
@@ -70,15 +70,15 @@ func build(b, cam:Camera3D, q:int=2, t:int=1):
  env.glow_intensity=.39
  env.glow_strength=.939
  env.glow_bloom=.02
- env.glow_hdr_threshold=.964
- env.glow_hdr_scale=.91
- env.glow_hdr_luminance_cap=3.96
- env.glow_blend_mode=Environment.GLOW_BLEND_MODE_ADDITIVE
+ env.glow_hdr_threshold=1.08
+ env.glow_hdr_scale=.86
+ env.glow_hdr_luminance_cap=4.5
+ env.glow_blend_mode=Environment.GLOW_BLEND_MODE_SCREEN
  env.fog_enabled=true
  env.fog_mode=Environment.FOG_MODE_EXPONENTIAL
  env.fog_depth_begin=54.
  env.fog_depth_end=6600.
- env.fog_aerial_perspective=.27
+ env.fog_aerial_perspective=.39
  env.fog_sky_affect=.032
  env.fog_sun_scatter=.035
  env.adjustment_enabled=true
@@ -100,10 +100,10 @@ func build(b, cam:Camera3D, q:int=2, t:int=1):
  sun.light_specular=.81
  sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
  sun.directional_shadow_blend_splits=true
- sun.shadow_bias=.025
- sun.shadow_normal_bias=1.4
- sun.shadow_blur=1.25
- sun.shadow_opacity=.9
+ sun.shadow_bias=.018
+ sun.shadow_normal_bias=.62
+ sun.shadow_blur=1.12
+ sun.shadow_opacity=.96
  sun.sky_mode=DirectionalLight3D.SKY_MODE_LIGHT_ONLY
  add_child(sun)
  water=MeshInstance3D.new()
@@ -213,14 +213,14 @@ func conditions(dt:float,city,open_sea:bool):
 var local_exposure=.0
 var compensation=.0
 func expose():
- var base=[.885,.919,.978,1.087][clock_id]
- if indoors:base=.958 if indoor_id in [7,8] else .99
+ var base=[.835,.845,.905,1.02][clock_id]
+ if indoors:base=.918 if indoor_id in [7,8] else .945
  if indoors and local_exposure>.0:base=local_exposure
  env.tonemap_exposure=base*pow(2.,compensation)
 
-func set_time(t:int):
- clock_id=posmod(t,4)
- t=clock_id
+func set_time(_t:int=1):
+ clock_id=clampi(_t,0,3)
+ var t=clock_id
  var image=bank.tex(FILES[t])
  sky_mat.set_shader_parameter("panorama",image)
  sky_mat.set_shader_parameter("cloud_field",bank.tex("day.jpg"))
@@ -239,10 +239,10 @@ func set_time(t:int):
  env.ambient_light_energy=[.523,.566,.412,.359][t]
  env.fog_light_color=[Color("b9cede"),Color("d5b7ac"),Color("769abc"),Color("335875")][t]
  env.fog_light_energy=[.79,.71,.65,.417][t]
- env.fog_density=[.000182,.000229,.000214,.000223][t]+.000645*showers
+ env.fog_density=[.000203,.000264,.000233,.000223][t]+.000645*showers
  env.fog_light_color=env.fog_light_color.lerp(Color("8c9bab") if t<3 else Color("506680"),showers*.78)
  env.fog_sky_affect=.032+showers*.31
- env.fog_aerial_perspective=.27
+ env.fog_aerial_perspective=.39
  env.fog_sun_scatter=.035
  env.ambient_light_energy*=1.-.127*showers
  env.glow_intensity=[.365,.47,.416,.379][t]+.127*showers
@@ -307,9 +307,9 @@ func set_quality(q:int):
  sun.shadow_enabled=true
  sun.directional_shadow_max_distance=[115.,205.,315.][q]
  bank.sunlight_range=sun.directional_shadow_max_distance
- sun.directional_shadow_split_1=.061
- sun.directional_shadow_split_2=.2
- sun.directional_shadow_split_3=.49
+ sun.directional_shadow_split_1=.045
+ sun.directional_shadow_split_2=.16
+ sun.directional_shadow_split_3=.44
  sun.directional_shadow_mode=DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS if q==0 else DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
  env.ssao_enabled=q>=1
  env.ssr_enabled=q==2
@@ -356,17 +356,21 @@ func mode_inside(yes:bool):
  env.ssao_detail=1.0
  env.ssil_enabled=false
  env.ssr_enabled=quality==2
- env.glow_hdr_threshold=.964
+ env.glow_hdr_threshold=1.08
  env.volumetric_fog_enabled=false
- env.fog_aerial_perspective=.27
+ env.fog_aerial_perspective=.39
  env.fog_sun_scatter=.035
  indoors=yes
- camera.far=72. if yes else 8920.
+ # Interiors were clipped at 72 m, which made the far half of T1's long
+ # concourse and satellite piers vanish into near-distance darkness. Keep a
+ # compact near plane but let long indoor halls draw their full depth.
+ camera.far=900. if yes else 8920.
  rain.visible=not yes and showers>.01
  water.visible=!yes
  env.fog_enabled=!yes
  sun.visible=!yes
  vapour.indoor(yes,self)
+ vapor_sky_grad(not yes)
  if yes:
   if rayglass:rayglass.bind(false)
   if road_view:road_view.suspend()
@@ -375,13 +379,18 @@ func mode_inside(yes:bool):
   env.ambient_light_color=Color("d5e6ea") if metro else Color("fee6d1")
   env.ambient_light_energy=.39 if metro else .51
   expose()
-  env.adjustment_saturation=.97 if metro else .954
-  env.adjustment_contrast=1.071
+  env.adjustment_saturation=1.025 if metro else 1.015
+  env.adjustment_contrast=1.078
   env.background_energy_multiplier=.3
   env.glow_intensity=.371
   mirror.render_target_update_mode=SubViewport.UPDATE_DISABLED
  else:
   set_time(clock_id)
+
+func vapor_sky_grad(outdoor:bool):
+ var host=get_parent()
+ if host and "vignette" in host and host.vignette and host.vignette.material:
+  host.vignette.material.set_shader_parameter("sky_grad",1. if outdoor else .0)
 
 func update_mirror(force=false):
  if indoors:
@@ -403,6 +412,13 @@ func update_mirror(force=false):
  if not force and p.distance_squared_to(old_position)<.000023 and dir.distance_squared_to(old_forward)<.00000021 and abs(camera.fov-reflected.fov)<.01 and frame%6!=0:
   frame+=1
   return
+ # Reuse at most one frame of the rippled sea for subpixel motion.
+ # Compare to the last actual capture, never to a skipped camera.
+ if not force and frame%2==1 and absf(camera.fov-reflected.fov)<.01 and p.y>-.9:
+  var error_px=(p.distance_to(old_position)/(p.y+1.92)+dir.distance_to(old_forward))*mirror.size.y/(2.*tan(deg_to_rad(camera.fov)*.5))
+  if error_px<1.:
+   frame+=1
+   return
  frame+=1
  old_position=p
  old_forward=dir
@@ -410,6 +426,10 @@ func update_mirror(force=false):
  reflected.fov=camera.fov
  var flip=Basis(g.basis.x.bounce(Vector3.UP),-g.basis.y.bounce(Vector3.UP),g.basis.z.bounce(Vector3.UP))
  reflected.global_transform=Transform3D(flip,p)
+ # The image starts on the sea, not at the virtual eye below it.
+ # Cull only objects closer than the nearest possible surface intersection.
+ var reach=-flip.z.y+tan(deg_to_rad(camera.fov)*.5)*(absf(flip.y.y)+aspect*absf(flip.x.y))
+ reflected.near=clampf((-1.92-p.y)/maxf(.01,reach)-.65,.35,256.)
  # Match the backing surface to physical pixels. Keep reflection detail
  # on a large display and avoid a supersampled pass in a small window.
  var screen=get_window().size

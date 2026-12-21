@@ -10,6 +10,7 @@ const STYLES=[
 const OFFICES=["kingway","gazette","highmark"]
 const CNAME=["建築設計","編輯部","研究部"]
 const ENAME=["Design Studio","Editorial Office","Research"]
+const LANDMARKS=[25589595,112685826,200238336,295407372,148554945]
 var wide=7.5
 var depth=8.
 var high=5.52
@@ -72,17 +73,39 @@ func dimensions(row:Array,building:Array,ground:float):
  var short_axis=maxf(2.91,row[8])
  area=maxf(6.,row[9])
  var slender=clampf(long_axis/short_axis,1.,3.2)
+ # Project the footprint onto the actual entrance axes. A narrow street
+ # facade should lead into a deep lobby, even when the OSM way is reversed.
+ var frontage=Vector2.ZERO
+ if tag not in LANDMARKS and building.size()>6 and building[6].size()>=6 and building[6].size()%2==0:
+  var outline=building[6]
+  var pivot=Vector2(row[1],row[2])
+  var last=Vector2(outline[-2],outline[-1])-pivot
+  var area2=.0
+  var bounds=Rect2(last.rotated(row[3]),Vector2.ZERO)
+  for i in range(0,outline.size(),2):
+   var corner=Vector2(outline[i],outline[i+1])-pivot
+   area2+=last.cross(corner)
+   bounds=bounds.expand(corner.rotated(row[3]))
+   last=corner
+  if absf(area2)>=12. and minf(bounds.size.x,bounds.size.y)>2.:
+   frontage=bounds.size
+   area=absf(area2)*.5
  var density=clampf((tower-8.)/158.,.0,1.)
  var factor=clampf(.678-.19*smoothstep(271.,4281.,area)+.142*density,.43,.838)
  var footprint=clampf(sqrt(area)*factor,7.62,39.4)
  var ratio=clampf(sqrt(slender)*.85,.778,1.53)
- if posmod(tag,3)!=0:ratio=1./ratio
+ if frontage!=Vector2.ZERO:ratio=clampf(pow(frontage.x/frontage.y,.74),.46,2.21)
+ elif posmod(tag,3)!=0:ratio=1./ratio
  wide=clampf(.5*footprint*sqrt(ratio),4.17,23.45)
  depth=clampf(.5*footprint/sqrt(ratio)+1.42,5.83,22.37)
+ if frontage!=Vector2.ZERO:
+  wide=minf(wide,maxf(4.17,frontage.x*.462))
+  depth=minf(depth,maxf(5.83,frontage.y*.462))
  high=clampf(3.238+sqrt(area)*.066+tower*.016,3.134,15.38)
  high=minf(high,maxf(3.21,tower*.86))
  floors=clampi(floori((tower-high)/3.83)+1,1,105)
  if tag==25589595:floors=88
+ if tag==148554945:floors=39
  style=posmod((tag>>4)*5+17*tag,6)
  if tag==25589595:style=1
  if tag==112685826:style=2
@@ -94,7 +117,7 @@ func dimensions(row:Array,building:Array,ground:float):
  bank_z=-depth+3.09
  bank_width=3.42*count_lifts
  # Keep the bespoke double-height spaces and lightmapped landmarks.
- layout=0 if (high>7.642 and wide>10.432 and depth>12.571) or tag in [25589595,112685826,200238336,295407372,148554945] else posmod((tag>>7)^tag,4)
+ layout=0 if (high>7.642 and wide>10.432 and depth>12.571) or tag in LANDMARKS else posmod((tag>>7)^tag,4)
  return Vector3(wide*2.,high,depth*2.)
 
 func build():
@@ -117,6 +140,8 @@ func build():
  for j in num_options:
   var i=posmod(tenant+j,3)
   var storey=1+posmod(floor_no-1+maxi(1,floori(floors*.311))*j,floors)
+  if tag==25589595:storey=[56,28,77][j]
+  if tag==148554945:storey=[26,12,36][j]
   options.append([i,storey])
  if floors<=3:
   for j in num_options:options[j][1]=j+1
@@ -137,7 +162,7 @@ func build():
    accent="987855"
    dark="1b292e"
  sunlight=daylight()
- polish(.0,.396 if upper else .322)
+ polish(.0,.333 if upper else .294)
  shell()
  facade()
  ceiling()
@@ -253,7 +278,8 @@ func ceiling():
  var d=depth
  box(Vector3(.0,h+.133,.0),Vector3(2.*wd+.141,.28,2.*d+.182),cream,PANEL)
  if upper:
-  if tag==148554945 or style in [2,5]:linear_atrium()
+  if tag==25589595:ifc_canopy()
+  elif tag==148554945 or style in [2,5]:linear_atrium()
   elif tag==295407372 or style==4:coffered_atrium()
   else:crown()
   return
@@ -401,7 +427,20 @@ func elevator_lobby():
   if cap>3.33:
    box(Vector3(x,(3.192+cap)*.5,z+.159),Vector3(3.389,cap-3.192,.232),dark if style!=1 else "394748",WOOD if style in [2,3,5] else MARBLE)
    strip(Vector3(x,cap-.146,z+.271),Vector3(3.367,.038,.036),PAPER,1.776)
-   text3("↑    G – "+str(floors)+" F",Vector3(x,3.118+(cap-3.116)*.482,z+.301),.201,WHITE,.0,1.891)
+   if tag in [25589595,148554945]:
+    var featured=options[j%options.size()]
+    var business=int(featured[0])
+    var cy=3.118+(cap-3.116)*.482
+    var tone="edcf91"
+    box(Vector3(x,cy,z+.298),Vector3(3.182,.971,.043),"142326",METAL)
+    for edge in [-1.,1.]:
+     strip(Vector3(x+1.512*edge,cy,z+.327),Vector3(.012,.801,.012),tone,1.634)
+     box(Vector3(x+edge*.976,.013,z+1.476),Vector3(.034,.008,2.91),BRASS,METAL)
+    text3(str(featured[1])+"F",Vector3(x-.946,cy,z+.333),.362,tone,.0,.756)
+    strip(Vector3(x-.421,cy,z+.332),Vector3(.012,.571,.009),tone,1.322)
+    text3(CNAME[business],Vector3(x+.501,cy+.113,z+.334),.217,WHITE,.0,1.659)
+    text3(ENAME[business],Vector3(x+.501,cy-.171,z+.334),.128,"cadde5",.0,1.659,false)
+   else:text3("↑    G – "+str(floors)+" F",Vector3(x,3.118+(cap-3.116)*.482,z+.301),.201,WHITE,.0,1.891)
   var screen=text3("G",Vector3(x,2.773,z+.166),.179,JADE,.0,.74)
   text3(label,Vector3(x-1.411,1.79,z+.076),.375,PAPER)
   box(Vector3(x+1.441,1.291,z+.089),Vector3(.184,.62,.044),SILVER,METAL)
@@ -441,15 +480,15 @@ func sculpture(at:Vector3):
 
 func adapt():
  g.cam.far=radius
- g.air.env.ambient_light_color=Color("b9d0e8" if style in [1,3,5] else "c6d1e0")
- g.air.env.ambient_light_energy=.18 if g.air.clock_id<2 else .154
+ g.air.env.ambient_light_color=Color("bbd3ef" if style in [1,3,5] else "c3d5e9")
+ g.air.env.ambient_light_energy=.212 if g.air.clock_id<2 else .164
  g.air.env.glow_intensity=.423
  g.air.env.adjustment_saturation=.908 if style in [0,2] else .971
- g.air.env.adjustment_contrast=1.082
+ g.air.env.adjustment_contrast=1.055
  var clock=g.air.clock_id
  var dir=Vector3(-.433,.278,1.) if clock!=1 else Vector3(.512,.187,1.)
  sunlight.rotation=Basis.looking_at(-dir.normalized(),Vector3.UP).get_euler()
- sunlight.light_energy=[3.272,3.662 if upper else 2.891,.727,.0][clock]*(1.-g.air.showers*.847)
+ sunlight.light_energy=[3.272,3.361 if upper else 2.81,.727,.0][clock]*(1.-g.air.showers*.847)
  sunlight.light_color=Color(["fff0d7","ffce91","aed8ff","a5d1ff"][clock])
  sunlight.visible=clock!=3 and g.quality>0
  sunlight.light_volumetric_fog_energy=1.81
@@ -522,9 +561,17 @@ func label()->String:
   return "呼叫电梯"
  if local().z>depth-2.6 and absf(local().x)<2.37:return "回到街上"
  return "查看楼层指南"
+func express_index()->int:
+ if tag in [25589595,148554945] and cab>=0:return cab%options.size()
+ return 0
+
+func choose_floor():
+ g.open_panel("lift")
+ g.hud.choice=express_index()
+
 func hints()->String:
  if up():return "沿玻璃栏杆前往楼梯    ·    下楼乘电梯"
- if aboard():return "F  前往 "+str(options[0][1])+" 楼    ·    Q  天台"
+ if aboard():return "F  前往 "+str(options[express_index()][1])+" 楼    ·    Q  天台"
  if reach():return "开门后走进轿厢，按 E 选择楼层"
  return "去电梯厅按 F 叫梯    ·    Q  天台观景"
 func action():
@@ -533,7 +580,7 @@ func action():
 func use():
  if busy:return
  if aboard():
-  travel(0)
+  travel(express_index())
   return
  if up():
   g.open_panel("guide")
@@ -556,7 +603,7 @@ func use():
 func interact():
  if busy:return
  if aboard():
-  g.open_panel("lift")
+  choose_floor()
  elif reach():
   use()
  elif local().z>depth-2.6 and absf(local().x)<2.37:e.leave()
@@ -620,7 +667,7 @@ func tick(dt:float):
    elif aboard():
     direction=0
     g.motion=Vector3.ZERO
-    g.open_panel("lift")
+    choose_floor()
    else:
     var aim=Vector3(lifts[cab].x,.033,bank_z-1.423)-p
     g.player.move_and_collide(aim.slide(Vector3.UP).limit_length(dt*1.933))
@@ -870,6 +917,51 @@ func tea_bar(at:Vector3,yaw:float):
  visitor("ho",at+v*Vector3(1.738,.0,-.117),yaw,"host",2)
  visitor("wan",p+v*Vector3(1.874,.0,.968),yaw+PI,"chat",0)
  lamp(p+v*Vector3(.0,2.931,-.814),PAPER,2.612,5.863,true,.067)
+
+func ifc_canopy():
+ # Recessed ribbon skylight. Two tapered banks of suspended fins leave a
+ # clear view of the lettering on the mezzanine from the street doors.
+ var h=high
+ var half=wide*.425
+ var end=depth*.718
+ box(Vector3(0,h-.13,0),Vector3(wide*2.,.238,depth*2.),"293638",METAL)
+ box(Vector3(0,h-.26,0),Vector3(half*2.,.032,end*2.),"c6e0eb",BASIC,.992)
+ for j in range(-7,8):
+  var z=end*j/7.
+  box(Vector3(.0,h-.382,z),Vector3(half*2.,.218,.085),"687675",METAL)
+  if j%2==0:strip(Vector3(.0,h-.494,z),Vector3(half*2.,.012,.03),"dce9e9",1.62)
+ for j in range(-4,5):
+  box(Vector3(j*half*.2,h-.327,0.),Vector3(.036,.083,end*2.),"66747a",METAL)
+ for side in [-1.,1.]:
+  var margin=wide-half
+  for i in 32:
+   var q=(i+.5)/32.
+   var x=side*(half+q*margin)
+   var y=h-.56-.81*q*q
+   box(Vector3(x,y,0.),Vector3(margin*.022,.343,depth*2.),"8a9795" if i%4 else "a9aeab",METAL)
+   if i%8==0:strip(Vector3(x,y-.18,0.),Vector3(.082,.025,depth*1.998),"ffebce",2.097)
+  for i in 18:
+   var z=side*(end+(depth-end)*(i+.5)/18.)
+   box(Vector3(0.,h-.56,z),Vector3(half*2.,.343,(depth-end)*.041),"7c8986",METAL)
+  for j in 128:
+   var u=(j+.5)/128.
+   var edge=sin(PI*u)
+   var phase=TAU*u+side*.517
+   var z=lerpf(-end*.832,end*.844,u)
+   var x=side*(4.15-1.456*sin(phase-.7))
+   var base=h-1.232-edge*(3.927+1.044*cos(phase+side*.85))
+   var span=.57+edge*(1.31+.621*sin(phase+1.72))
+   var slant=.285*side*cos(phase*.915)
+   var from=Vector3(x,base,z)
+   var to=from+Vector3(slant,span,0.)
+   var frame=Basis(Vector3.FORWARD,atan2(slant,span))*Basis(Vector3.UP,side*(.282+.34*sin(phase)))
+   var finish=["cc9a53","e7c594","b58a5c","bac7c4","d5b482"][j%5]
+   rod(to,Vector3(to.x,h-.367,z),.006,"63716c")
+   part(0,(from+to)*.5,Vector3(.424,span,.048),frame,finish,METAL,.135)
+   part(0,from,Vector3(.438,.071,.072),frame,"ffe3ac",BASIC,1.96)
+   if j%3==1:
+    part(0,to,Vector3(.414,.096,.062),frame,"e2f1f6",BASIC,1.25)
+    post(from-Vector3.UP*.142,.027,.221,"ffe1a4",BASIC,1.86)
 
 func crown():
  # Recessed oval lantern with concentric acoustic baffles and suspended

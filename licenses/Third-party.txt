@@ -1,0 +1,101 @@
+﻿暮港  /  HARBOURLIGHT
+用于本地离线试玩的第三方素材和地图说明
+
+© OpenStreetMap contributors
+https://www.openstreetmap.org/copyright
+https://www.openstreetmap.org/copyright/zh-Hans
+Source data distributed via Geofabrik
+https://download.geofabrik.de/asia/china/hong-kong.html
+OpenStreetMap is open data, licensed under the Open Data Commons Open
+Database License 1.0 (ODbL) by the OpenStreetMap Foundation (OSMF).
+https://opendatacommons.org/licenses/odbl/1-0/
+The derived geographic database, including the modified footprint, street and
+shoreline data, is available under ODbL 1.0 in the accompanying project
+archive, along with conversion source. Contents have been transformed into
+local metric coordinates, filtered, generalized, supplemented and edited for
+gameplay. The views and game contents are fictional interpretations, not
+endorsed by any source. Do not use for navigation.
+本游戏对道路、海岸、建筑轮廓等作了抽取、合并、简化和游戏化修改。
+地图衍生数据库依据 ODbL 1.0 提供，见同页工程下载中的 MapData 文件夹。
+列车、渡轮、站口、建筑功能和室内均为游戏模拟。
+
+Terrain information
+Mapzen terrain tiles on AWS Open Data, Terrarium format, zoom 12.
+https://registry.opendata.aws/terrain-tiles/
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+Mapzen terrain data includes SRTM and GMTED2010. Data available from the
+U.S. Geological Survey. Includes data from NASA. Processed and adapted for
+this visualization. Elevations have been smoothed, extrapolated and modified.
+
+Godot Engine. MIT and bundled third-party terms in Godot-Licenses.txt.
+https://godotengine.org/license/
+
+Noto Sans CJK / Noto Serif CJK. SIL Open Font License 1.1. See OFL.txt.
+DejaVu font used to rasterize part of the signage. See DejaVu.txt.
+
+Character base, deformation data and skin weights
+MakeHuman Community, MakeHuman system assets, CC0 public domain dedication.
+https://www.makehumancommunity.org/
+https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/
+https://github.com/makehumancommunity/makehuman
+Derived character geometry, rig adjustments, outfits and in-game animations
+created for this project.
+
+Skies, material scans and indoor panoramas
+Poly Haven and its contributors. CC0 1.0. Textures and panoramas have been
+resized, color adjusted, cropped or combined into atlases for use in the game.
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+https://polyhaven.com/a/asphalt_02
+https://polyhaven.com/a/asphalt_04
+https://polyhaven.com/a/brick_pavement_02
+https://polyhaven.com/a/granite_tile_03
+https://polyhaven.com/a/concrete_wall_003
+https://polyhaven.com/a/granite_tile
+https://polyhaven.com/a/rectangular_paving
+https://polyhaven.com/a/wood_floor
+https://polyhaven.com/a/wood_table
+https://polyhaven.com/a/painted_plaster_wall
+https://polyhaven.com/a/wood_floor_deck
+https://polyhaven.com/a/rocky_terrain_02
+https://polyhaven.com/a/floor_tiles_09
+https://polyhaven.com/a/plaster_grey_04
+https://polyhaven.com/a/aerial_grass_rock
+https://polyhaven.com/a/kloofendal_38d_partly_cloudy_puresky
+https://polyhaven.com/a/industrial_sunset_02_puresky
+https://polyhaven.com/a/qwantani_dusk_2_puresky
+https://polyhaven.com/a/qwantani_moonrise_puresky
+https://polyhaven.com/a/comfy_cafe
+https://polyhaven.com/a/warm_restaurant
+https://polyhaven.com/a/warm_bar
+https://polyhaven.com/a/newman_cafeteria
+https://polyhaven.com/a/newman_lobby
+https://polyhaven.com/a/cinema_lobby
+https://polyhaven.com/a/phone_shop
+https://polyhaven.com/a/decor_shop
+https://polyhaven.com/a/witsand_woolshop
+https://polyhaven.com/a/hotel_room
+https://polyhaven.com/a/reading_room
+https://polyhaven.com/a/lythwood_lounge
+https://polyhaven.com/a/gear_store
+https://polyhaven.com/a/artist_workshop
+https://polyhaven.com/a/aft_lounge
+https://polyhaven.com/a/warm_restaurant_night
+
+
+Additional materials and lighting in 0.2
+Poly Haven artists, CC0 1.0
+https://polyhaven.com/a/table_mountain_1_puresky
+https://polyhaven.com/a/sunflowers_puresky
+https://polyhaven.com/a/marble_01
+https://polyhaven.com/a/bark_brown_02
+https://polyhaven.com/a/palm_bark
+
+The skies are derived from outdoor panoramas used as lighting sources.
+The hills, city, water, traffic, ferries and the character are rendered in 3D.
+No third-party game or film scene is embedded.
+
+Geometry preparation
+meshoptimizer by Arseny Kapoulkine and contributors, v0.25, MIT license.
+https://github.com/zeux/meshoptimizer
+See meshoptimizer.txt. Used offline to prepare lower-detail meshes.

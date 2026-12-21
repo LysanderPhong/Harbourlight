@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 #include "res://shaders/skyfield.gdshaderinc"
 #include "res://shaders/runoff.gdshaderinc"
+uniform sampler2D bank_detail : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D grain : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D scratch : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D variation : filter_linear_mipmap, repeat_enable;
@@ -82,6 +83,16 @@ void fragment(){
  vec2 uv=wp*.211;
  float d=length(dist);
  float near_vis=1.-smoothstep(50.,170.,d);
+ // The mountain ribbons are double-sided and authored with vertical normals
+ // even on switchbacks. Orient the true surface towards the sky on both sides.
+ if((kind==0||kind==2)&&world.y>220.){
+  vec3 bank_n=cross(dFdx(world),dFdy(world));
+  if(bank_n.y<0.)bank_n=-bank_n;
+  if(bank_n.y>.00000001){
+   vec3 upward=normalize(mat3(VIEW_MATRIX)*normalize(bank_n));
+   NORMAL=upward;
+  }
+ }
  vec3 weather=texture(variation,wp*.036).rgb;
  vec3 detail=texture(grain,uv).rgb;
  vec3 color=detail;
@@ -157,6 +168,13 @@ void fragment(){
   color*=1.-.329*(1.-smoothstep(-.03,.12,lip));
   color=mix(color,vec3(.156,.116,.071),ditch*fine_dust*.427*(1.-strip*.632));
   puddles+=ditch*wet*(.12+.064*weather.g);
+  // Weathered narrow upland service roads retain dusty aggregate and a
+  // gravel verge after the road paint falls below pixel coverage.
+  float hill=smoothstep(280.,505.,world.y)*(1.-smoothstep(4.,6.,width));
+  float shoulder=1.-smoothstep(.07,.56+min(ar,.29),edge+.13*(geology.g-.5));
+  vec3 chip=vec3(.157,.155,.139)*(.64+.37*weather.g+.32*geology.r);
+  chip=mix(chip,vec3(.135,.126,.072)*(.72+.48*grit.g),shoulder);
+  color=mix(color,chip,hill*(.27+.59*smoothstep(13.,119.,d))*(1.-strip));
   r=.48+fine*.106-wheeltrack+cavity.g*.213+repair*.132;
   if(d<51.){
    // Cast covers and continuous slotted gullies in road-local metric UVs.
@@ -224,6 +242,8 @@ void fragment(){
  }
  if(kind==2){
   float edge_dist=min(UV.x,abs(UV2.x-UV.x));
+  float trail=smoothstep(240.,432.,world.y);
+  color=mix(color,vec3(.184,.154,.112)*(.63+.61*weather.g+.19*geology.r),trail*.86);
   color*=.89+.216*weather.r+.28*weather.b;
   float curb=1.-smoothstep(.039,.23,edge_dist);
   color=mix(color,vec3(.158,.156,.146)*(.79+detail.g*2.),curb*.73);
@@ -285,22 +305,31 @@ void fragment(){
  }
  if(kind==5){
   float h=max(0.,world.y);
-  float slope=clamp((1.-(INV_VIEW_MATRIX*vec4(NORMAL,0.)).y)*3.2,0.,1.);
-  vec3 moss=texture(grain,wp*.0023).rgb;
-  float forest=texture(variation,wp*.0014).r;
+  vec3 facet=normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
+  float slope=1.-abs(facet.y);
+  // Translate the large aerial texture by drainage basin. Two oblique
+  // projections keep the exposed rock striations off the city grid.
+  vec2 basin=texture(variation,vec2(wp.x*.00073+wp.y*.00044,wp.y*.00073-wp.x*.00044)).rg-.5;
+  vec2 bed=vec2(wp.x*.88+wp.y*.47,wp.y*.88-wp.x*.47);
+  vec3 moss=texture(grain,bed*.0023+basin*.23).rgb;
+  float forest=clamp(.5+basin.x,.0,1.);
   color=mix(vec3(.028,.087,.054),vec3(.151,.19,.073),clamp(moss.g*2.2+forest*.42,0.,1.));
-  color=mix(color,vec3(.155,.133,.104),slope*.53);
   color*=.72+weather.r*.48+moss.r*1.35;
   color*=mix(.89,1.18,smoothstep(75.,500.,h));
   r=.98;puddles=0.;
   float gap=in_light(world+vec3(.0,3.4,.0));
-  vec2 grove=texture(variation,wp*.0081).gb;
-  float wild=texture(variation,wp*.023+grove*.037).g;
+  vec2 grove=texture(variation,bed*.0081+basin*.16).gb;
+  vec2 fracture=vec2(dot(wp,vec2(.064,-.035)),h*.134+dot(wp,vec2(.008,.017)));
+  vec2 joint=texture(variation,fracture+grove*.066).rg;
+  float wild=joint.g;
   float canopy_shade=.713+.456*grove.x+.334*(wild-.487);
-  float woodland=smoothstep(79.,147.,h)*(1.-.314*slope);
+  float woodland=smoothstep(79.,147.,h)*(1.-.77*slope);
   vec3 shrub=mix(vec3(.019,.048,.044),vec3(.092,.107,.061),clamp(.835*forest+.318*grove.g,.0,1.));
   color=mix(color,shrub*(.64+weather.r*.426+geology.g*.237),woodland*.814);
   color*=canopy_shade;
+  float cleft=smoothstep(.124,.286,slope+.137*basin.y+.081*(wild-.5)+.109*(grove.x-.5));
+  vec3 granite=mix(vec3(.088,.081,.069),vec3(.222,.202,.169),smoothstep(.22,.71,joint.r+.212*basin.y));
+  color=mix(color,granite*(.66+.53*wild+.23*geology.g),cleft*.91);
   if(amber>.0){
    color*=vec3(.747,.706,.746)*(.416+.584*gap);
    color+=vec3(.011,.014,.017)*(.478+.411*grove.g);
@@ -308,27 +337,47 @@ void fragment(){
  }
  if(kind==7){
   // Aerial grass, scrub, cliffs, reservoirs and paved ground share a continuous elevation mesh.
-  float slope=smoothstep(.02,.51,1.-clamp((INV_VIEW_MATRIX*vec4(NORMAL,0.)).y,.0,1.));
-  vec3 moss=texture(grain,wp*.0023).rgb;
-  vec2 cell=texture(variation,wp*.00147).rg;
+  vec3 facet=normalize(mat3(INV_VIEW_MATRIX)*NORMAL);
+  float slope=1.-abs(facet.y);
+  vec2 bed=vec2(wp.x*.88+wp.y*.47,wp.y*.88-wp.x*.47);
+  vec2 cell=texture(variation,vec2(wp.x*.00073+wp.y*.00044,wp.y*.00073-wp.x*.00044)).rg;
+  vec3 moss=texture(grain,bed*.0023+(cell-.5)*.23).rgb;
   vec3 stone=texture(scratch,wp*.224).rgb;
   float brush=clamp(moss.g*2.9+cell.r*.46,.0,1.);
   float fx=COLOR.r;
-  vec2 grove=texture(variation,wp*.0271+cell*.082).rg;
-  float outcrop=texture(scratch,wp*.053+grove*.083).r;
-  float rock=smoothstep(.137,.874,slope+.19*cell.g+outcrop*.27-.17*grove.r);
+  vec2 grove=texture(variation,bed*.0081+(cell-.5)*.16).gb;
+  vec2 fracture=vec2(dot(wp,vec2(.064,-.035)),world.y*.134+dot(wp,vec2(.008,.017)));
+  vec2 seams=texture(variation,fracture+grove*.066).rg;
+  float rock=smoothstep(.124,.286,slope+.137*(cell.g-.5)+.081*(seams.g-.5)+.109*(grove.x-.5));
   vec3 scrub=mix(vec3(.019,.058,.037),vec3(.14,.174,.068),brush);
   scrub*=.87+weather.r*.27+detail.r*.68;
-  scrub=mix(scrub,vec3(.153,.131,.105)*(.571+.4*weather.g+stone.r*1.03),rock*.9);
+  vec3 granite=mix(vec3(.088,.081,.069),vec3(.222,.202,.169),smoothstep(.22,.71,seams.r+.212*(cell.g-.5)));
+  scrub=mix(scrub,granite*(.66+.53*seams.g+.23*geology.g),rock*.94);
   scrub*=1.-COLOR.g*.204;
   vec3 laurel=mix(vec3(.011,.037,.023),vec3(.098,.128,.046),smoothstep(.21,.78,grove.r*.59+cell.g*.41));
-  float fern=smoothstep(.09,.71,grove.g+.17*stone.g);
+  float fern=smoothstep(.09,.71,grove.g+.17*stone.g-.21*facet.z);
   scrub=mix(scrub,laurel*(.69+.63*fern),.47*(1.-rock));
-  scrub*=.854+.236*grove.r+.241*stone.g;
+  scrub*=.773+.281*grove.r+.32*seams.g;
+  scrub*=mix(vec3(1.),vec3(1.046,1.014,.945),smoothstep(455.,825.,world.y)*(1.-rock));
   float joint=max(abs(fract(wp.x*.788)-.5),abs(fract(wp.y*.788)-.5));
   vec3 city=stone*vec3(.935,.971,1.036)*(.858+weather.r*.24+fine*.314);
   city*=1.-smoothstep(.487,.497,joint)*near_vis*.51;
-  color=mix(city,scrub,smoothstep(.18,.849,fx+weather.g*.112-.04));
+  // Terrain classifications include a broad cleared area around narrow
+  // upland paths. Keep level summits paved but recover scrub on the slopes.
+  float bank=smoothstep(325.,613.,world.y)*smoothstep(.006,.067,slope);
+  float cover=max(fx,bank*(.712+.176*grove.g+.141*(seams.g-.5)));
+  // Aerial ground cover has no blade-scale structure at eye height.
+  if(d<88.){
+   vec3 sod=texture(grain,bed*.116+grove*.024).rgb;
+   vec3 grit=texture(bank_detail,bed*.259+seams*.011).rgb;
+   vec3 fleck=clamp(.52+1.89*sod+.88*grit,vec3(.47),vec3(1.68));
+   float nearness=1.-smoothstep(26.,86.,d);
+   float relief=clamp(dot(grit,vec3(.94,2.62,.44))+.51,.56,1.47);
+   float exposure=smoothstep(.36,.81,geology.g*.6+weather.g*.28+slope*.97);
+   vec3 soil=mix(scrub*fleck*vec3(.87,.94,.89),grit*vec3(.81,.78,.62),exposure*.67);
+   scrub=mix(scrub,soil*relief,nearness);
+  }
+  color=mix(city,scrub,smoothstep(.18,.849,cover+weather.g*.112-.04));
   if(COLOR.b>.19){
    float shore=smoothstep(.59,.92,COLOR.b);
    vec3 lake=vec3(.024,.107,.115)*(.654+fine*.78);
@@ -348,7 +397,11 @@ void fragment(){
   puddles*=hard;
   if(d<82.){
    vec2 bump_t=(texture(bump,wp*.34).xy-vec2(.5))*(.032+.064*fx);
-   NORMAL=normalize(NORMAL+(VIEW_MATRIX*vec4(bump_t.x,0.,bump_t.y,0.)).xyz);
+   vec3 nw=normalize((INV_VIEW_MATRIX*vec4(NORMAL,.0)).xyz);
+   vec3 tu=normalize(cross(nw,vec3(.0,.0,1.)));
+   if(length(cross(nw,vec3(.0,.0,1.)))<.01)tu=vec3(1.,.0,.0);
+   vec3 tv=normalize(cross(tu,nw));
+   NORMAL=normalize(mat3(VIEW_MATRIX)*normalize(nw+tu*bump_t.x+tv*bump_t.y));
   }
  }
  if(kind==8){
@@ -429,9 +482,13 @@ void fragment(){
  float sunset=smoothstep(.52,.957,warmth)*(1.-.703*showers);
  float dry=kind==0||kind==4?.0:1.;
  float matte=.222+sunset*(.089+dry*.108+.038*(fine-.5));
- ROUGHNESS=clamp(r-puddles*(.821-.121*sunset),max(.083,matte-.365*pool),.96);
- METALLIC=clamp(m+.083*puddles*(1.-.79*sunset),0.,.98);
- SPECULAR=(.251+puddles*.197)*(1.-(.187+.221*dry)*sunset);
+ ROUGHNESS=clamp(r-puddles*(.72-.11*sunset),max(.083,matte-.32*pool),.96);
+ // Water is dielectric: use Clearcoat for thin wet film instead of metallic tinting.
+ METALLIC=clamp(m,0.,.98);
+ float wet_coat=clamp(puddles*.82+wet*.18+pool*.25,.0,1.)*(1.-casting_mask*.7);
+ CLEARCOAT=wet_coat;
+ CLEARCOAT_ROUGHNESS=clamp(.09+.28*(1.-puddles)+.06*sunset,.06,.45);
+ SPECULAR=(.28+puddles*.14)*(1.-(.15+.18*dry)*sunset);
  if((kind==0||kind==1||kind==2||kind==4||kind==8) && near_vis>0.){
   vec3 wave=texture(bump,uv).xyz*2.-1.;
   if(kind==4)wave.xy*=1.-m*.973;
@@ -444,7 +501,7 @@ void fragment(){
    vec2 warp=wave.xy*1.94+off*2.+(fine-.5)*.36;
    vec3 lamp=sheen(world,dist,warp,puddles);
    float vis=1.-smoothstep(29.,48.,d);
-   EMISSION=lamp*vis*(.045*wet+.25*puddles)*(.15+.85*night)*(fine+.33);
+   EMISSION+=lamp*vis*(.056*wet+.31*puddles)*(.15+.85*night)*(fine+.33);
   }
   float dents=(.56-.46*puddles)*(1.-casting_mask*.891);
   vec2 slope=wave.xy*dents+off*.497+relief*.96+vec2(geology.b-.5,geology.r-.5)*.039;
@@ -453,7 +510,12 @@ void fragment(){
    float intensity=min(1.,puddles*.99+.073*wet+.14*pool);
    EMISSION+=runoff(world,dist,SCREEN_UV,noise,intensity,ROUGHNESS,.91);
   }
-  vec3 n=normalize(vec3(slope.x,1.,slope.y));
+  vec3 nw=normalize((INV_VIEW_MATRIX*vec4(NORMAL,.0)).xyz);
+  vec3 tu=cross(vec3(.0,.0,1.),nw);
+  if(dot(tu,tu)<.0001)tu=vec3(1.,.0,.0);
+  else tu=normalize(tu);
+  vec3 tv=normalize(cross(nw,tu));
+  vec3 n=normalize(nw+tu*slope.x+tv*slope.y);
   NORMAL=normalize(mix(NORMAL,normalize(mat3(VIEW_MATRIX)*n),near_vis*.917*(1.-(kind==4?m*.741:.0))));
  }
 }

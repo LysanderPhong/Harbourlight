@@ -89,13 +89,13 @@ void fragment(){
  // Broad diffuse fill on the unlit cheek, with a narrow translucent rim.
  float edginess=pow(1.-clamp(dot(NORMAL,VIEW),.0,1.),3.);
  float sky_fill=.54+.46*max(.0,(mat3(INV_VIEW_MATRIX)*NORMAL).y);
- EMISSION=ALBEDO*(vec3(.046,.057,.074)*sky_fill+edginess*vec3(.092,.052,.037))*warmth;
+ EMISSION=ALBEDO*(vec3(.022,.028,.037)*sky_fill+edginess*vec3(.048,.026,.019))*warmth;
  AO=1.-.347*cavity;
  AO_LIGHT_AFFECT=.717;
  ROUGHNESS=clamp(.539+oils*.294-.088*rain_amount+beard*.127+(.55-micro.g)*.149,.334,.824);
  SPECULAR=clamp((protagonist?.324:.311)-.082*beard-.194*brow+.026*mouth,.063,.369)*backing;
- SSS_STRENGTH=.13*(1.-max(beard,brow)*.894)*(1.-.62*folds);
- BACKLIGHT=skin*vec3(.092,.031,.014)*backing;
+ SSS_STRENGTH=.32*(1.-max(beard,brow)*.894)*(1.-.62*folds);
+ BACKLIGHT=skin*vec3(.19,.058,.026)*backing;
  float lip_row=abs(UV.y-.51684);
  float interior=smoothstep(.9025,.90586,UV.x)*(1.-smoothstep(.91263,.91466,UV.x));
  interior*=1.-smoothstep(.0116,.02236,lip_row);

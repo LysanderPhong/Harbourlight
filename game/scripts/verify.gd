@@ -36,6 +36,9 @@ func mouseclick(pos:Vector2,btn:int=1):
 
 func run(g):
  game=g
+ if g.debug_args.has("--test") and g.debug_args.has("--endurance"):
+  await endurance(g)
+  return
  if g.debug_args.has("--capture"):
   if g.debug_args.has("--graphics"):await test_graphics(g)
   elif g.debug_args.has("--route"):await release_route(g)
@@ -54,6 +57,7 @@ func run(g):
  check(district.is_land(p.position.x,p.position.z),"dry spawn",p.position)
  check(c.parked.size()>0 and c.people.size()>0,"nearby traffic + pedestrians",[c.parked.size(),c.moving.size(),c.people.size()])
  check(district.traffic.size()>10000 and district.stops.size()==108 and district.metro.codes.size()==98,"network")
+ await check_walkbook(g)
  var distant=g.bank.mats.ground.get_shader_parameter("far_plot")
  check(distant is Texture2D and distant.get_width()==6144 and distant.get_height()==3456 and g.bank.mats.ground.get_shader_parameter("districts")==true,"far field mapped roads")
  var initial=p.position
@@ -214,26 +218,26 @@ func run(g):
  await frames()
  g.arcade.begin()
  await frames(3)
- check(g.arcade.targets.size()>0,"arcade targets",g.arcade.targets.size())
- for i in 5:
-  if g.arcade.targets.is_empty():break
-  var t=g.arcade.targets[0].m
-  g.cam.look_at(t.global_position)
-  g.arcade.shoot()
-  g.arcade.tick(.3)
-  await frames(1)
- check(g.arcade.hits>=3 and g.arcade.record>0,"arcade impacts",[g.arcade.hits,g.arcade.record])
+ check(g.arcade.targets.is_empty() and g.arcade.rays.is_empty() and g.arcade.flash==null and g.melee!=null,"peaceful melee ready")
+ var swings=g.melee.swing_count
+ g.melee.trigger(1.)
+ for i in 10:g.melee.tick(.05)
+ check(g.melee.swing_count==swings+1 and not g.melee.active,"peaceful swing completes",g.melee.swing_count)
  g.clear_targets()
+ e.souvenirs={"z7":"九窯","a1":"海岸書屋"}
  g.save_progress()
+ e.souvenirs["q2"]="ORBIT"
  var save_at=p.position
  g.visit(5)
  g.load_progression()
  check(save_at.distance_to(p.position)<.2,"save and restore")
+ check(e.souvenirs.keys()==["z7","a1"],"F9 discards unsaved stamps")
  var probes="user://qa_progress_"+str(OS.get_process_id())+".json"
  var test_save=g.state_data()
  # The 0.1.1 disk format does not carry the new visual options.
  var legacy=test_save.duplicate(true)
  legacy.time=3
+ legacy.erase("stamps")
  legacy.erase("mist")
  legacy.erase("golden")
  legacy.erase("paint_id")
@@ -242,6 +246,7 @@ func run(g):
  g.last_save=g.read_progress(probes)
  g.visit(5)
  g.load_progression()
+ check(e.souvenirs.is_empty(),"legacy save without album")
  check(g.air.clock_id==1,"resume old night save at dusk")
  check(save_at.distance_to(p.position)<.2 and g.visited==legacy.places and g.state_data().has("mist") and g.state_data().has("paint_id"),"legacy checkpoint upgraded on resave")
  g.last_save=reference_save
@@ -255,6 +260,7 @@ func run(g):
  check(g.write_progress(probes,new_setting) and g.read_progress(probes).golden,"F4 save to disk")
  g.last_save=g.read_progress(probes)
  g.load_progression()
+ check(e.souvenirs.keys()==["z7","a1"],"preserve stamp order after disk reload")
  check(g.lens_controls.golden and g.lens_controls.in_sun(g) and g.air.vapour.mist==2 and g.lens_controls.values==[-1,3,1,1],"F9 restores F4 from disk")
  new_setting.golden="yes"
  check(not g.write_progress(probes,new_setting) and g.read_progress(probes).golden==true,"reject damaged lighting setting")
@@ -338,7 +344,7 @@ func run(g):
   check(not g.air.rayglass.enabled and not g.air.rayglass.preparing,"unsupported ray device safe fallback")
  tap(KEY_F7)
  check(g.air.scaler==1 and is_equal_approx(scaler_view.scaling_3d_scale,1.25),"supersampling mode")
- g.hud.opt(8,1)
+ g.hud.opt(1,1)
  check(g.air.scaler==2 and is_equal_approx(scaler_view.scaling_3d_scale,.8),"temporal 80 percent")
  tap(KEY_F7)
  check(g.air.scaler==3 and absf(scaler_view.scaling_3d_scale-.66667)<.0001,"temporal 67 percent")
@@ -395,8 +401,8 @@ func run(g):
  tap(KEY_F4)
  check(palette.golden and palette.values==[-1,3,1,1],"F4 selects the warm print")
  check(g.air.vapour.mist==2 and g.air.weather==0 and g.air.clock_id==1,"F4 sun and weather")
- check(is_equal_approx(g.air.env.tonemap_exposure,.919*pow(2.,-1./6.)) and is_equal_approx(g.vignette.material.get_shader_parameter("balance"),.375),"F4 colour and exposure")
- check(absf(g.air.env.fog_density-.0001122)<.0000002 and is_equal_approx(g.air.vapour.shafts.get_shader_parameter("power"),.5291),"F4 scattering and haze")
+ check(is_equal_approx(g.air.env.tonemap_exposure,.845*pow(2.,-1./6.)) and is_equal_approx(g.vignette.material.get_shader_parameter("balance"),.375),"F4 colour and exposure")
+ check(absf(g.air.env.fog_density-.0001804)<.0000002 and is_equal_approx(g.air.vapour.shafts.get_shader_parameter("power"),.5291),"F4 scattering and haze")
  var warm_record=g.state_data()
  check(warm_record.golden and warm_record.mist==2 and warm_record.time==prev_save.time and warm_record.weather==prev_save.weather,"F4 saved light leaves pre-tour clock and weather intact")
  tap(KEY_F3)
@@ -406,7 +412,7 @@ func run(g):
  check(not palette.tweaked and palette.values==palette.LATE_SUN,"restore the active print")
  tap(KEY_F3)
  g.change_time(2,false)
- check(palette.golden and palette.values==palette.NORMAL and is_zero_approx(g.air.compensation),"untinted blue hour")
+ check(g.air.clock_id==1 and palette.golden and palette.values==palette.LATE_SUN and is_equal_approx(g.air.compensation,-1./6.),"sunset lock retains warm exposure")
  g.change_time(1,false)
  check(palette.values==palette.LATE_SUN and palette.applied,"warm sun on return")
  tap(KEY_F4)
@@ -446,9 +452,9 @@ func run(g):
  check(g.air.vapour.mist==0 and g.air.vapour.shafts.get_shader_parameter("power")<light1 and g.air.env.fog_density<fog1,"clear harbour")
  tap(KEY_K)
  check(g.air.vapour.mist==1 and g.state_data()==prev_save,"restore natural mist")
- g.hud.opt(6,-1)
+ g.hud.opt(7,-1)
  check(g.air.vapour.mist==0,"settings select clear")
- g.hud.opt(6,1)
+ g.hud.opt(7,1)
  check(g.air.vapour.mist==1,"settings select light mist")
  for stop in g.locations.STOPS.size():
   if stop>0:tap(KEY_F2)
@@ -459,8 +465,8 @@ func run(g):
   if stop==1:
    check(not g.avatar.visible and g.cam.attributes==null,"vista clears depth of field")
   if stop==2:
-   check(not palette.available(g,2) and not palette.available(g,3) and palette.available(g,1),"twilight disables only sunset-specific controls")
-   check(g.air.clock_id==2 and not g.air.vapour.sheet.visible,"blue hour at Central")
+   check(palette.available(g,2) and palette.available(g,3)==(g.quality>=1) and palette.available(g,1),"Central sunset controls match quality")
+   check(g.air.clock_id==1 and g.air.vapour.sheet.visible==(g.quality>=1),"fixed sunset at Central")
   if stop==0:expected=[0,0,g.locations.seafront.footing().x,g.locations.seafront.footing().z]
   check(g.locations.index==stop and absf(g.cam.fov-take[7])<.2 and Vector2(p.position.x,p.position.z).distance_to(Vector2(expected[2],expected[3]))<.5,"tour stop "+str(stop+1),g.cam.position)
  tap(KEY_SPACE)
@@ -475,7 +481,7 @@ func run(g):
  tap(KEY_P)
  check(palette.values==[0,0,0,0] and not palette.tracking and not palette.shown and is_equal_approx(harbour_wind.beam_scale,1.) and is_zero_approx(g.air.compensation),"no camera overrides left on return to play")
  check(not g.free_cam and not g.locations.active() and p.position.distance_to(where)<.36,"return to original position")
- check(g.air.weather==1 and g.air.clock_id==3,"restored rain and night")
+ check(g.air.weather==1 and g.air.clock_id==1,"restored rain at sunset")
  tap(KEY_F4)
  check(palette.golden and palette.values==palette.LATE_SUN and not g.free_cam and g.air.clock_id==1 and g.air.weather==0,"F4 at street level")
  tap(KEY_F2)
@@ -496,8 +502,9 @@ func run(g):
  g.air.set_weather(1)
  g.change_time(3,false)
  g.warp(where.x,where.z,g.yaw)
+ var prior_mist=g.air.vapour.mist
  tap(KEY_K)
- check(g.air.weather==1 and g.air.clock_id==1 and g.air.vapour.mist==1,"recall harbour light without clearing weather")
+ check(g.air.weather==1 and g.air.clock_id==1 and g.air.vapour.mist==posmod(prior_mist+1,3),"cycle sunset atmosphere without clearing weather")
  g.change_time(3,false)
  check(g.cam.attributes==null and g.avatar.sling.pack.visible,"tour restores game lens and clothing")
  for i in 5:
@@ -538,11 +545,11 @@ func run(g):
  g.warp(where.x,where.z,prev_save.face)
  g.change_time(before_clock,false)
  g.air.set_weather(0)
- g.arcade.cd=0.
- var fuel=g.arcade.cells
+ g.melee.clear()
+ var swings_before_click=g.melee.swing_count
  mouseclick(Vector2(343,249))
  g.clocked(.016)
- check(g.arcade.cells<fuel-.32,"short click fires")
+ check(g.melee.swing_count==swings_before_click+1,"short click swings",g.melee.swing_count)
  tap(KEY_M)
  check(g.panel=="map","map hotkey")
  g.hud.queue_redraw()
@@ -655,15 +662,15 @@ func run(g):
   if supported:
    check(e.terrace.get_aabb().position.y+base.y<406.24,"IFC roof contact")
    check(e.contour_data!=null and e.contour_data.get_width()==1024 and e.contour_data.get_height()==832 and is_instance_valid(e.skyline),"upland field")
-   var periods_match=true
+   var sunset_consistent=true
    var original=g.air.clock_id
    for mood in 4:
     g.change_time(mood,false)
     e.tick(.0)
-    periods_match=periods_match and e.skyline!=null and e.skyline.get_shader_parameter("night")==g.air.night and (e.skyline.get_shader_parameter("sundown")==1.)==(mood==1) and (e.skyline.get_shader_parameter("dusk")==1.)==(mood==2)
+    sunset_consistent=sunset_consistent and e.skyline!=null and g.air.clock_id==1 and e.skyline.get_shader_parameter("night")==g.air.night and e.skyline.get_shader_parameter("sundown")==1. and e.skyline.get_shader_parameter("dusk")==0.
    g.change_time(original,false)
    e.tick(.0)
-   check(periods_match,"four terrace light conditions")
+   check(sunset_consistent,"terrace retains sunset across all requested times")
    check(e.deck_slide(Vector3(0.,1.736,-3.),Vector3(0.,0.,8.)).z<=1.716,"avoid rooftop lift")
    for sign_side in [-1,1]:
     e.lookout_pos=e.deck_slide(Vector3(0.,1.736,-2.946),Vector3(sign_side*3.5,0.,0.))
@@ -712,6 +719,9 @@ func run(g):
    check(e.current==7 and e.stop==j and e.station_panels==22,"localised stop "+str(j),e.room_name)
    e.leave()
  await verify_airport(g,e)
+ await verify_musea(g,e)
+ await verify_retail(g,e,"TUC",g.city.units.SHOP_BASE,16)
+ await verify_retail(g,e,"YUL",g.city.units.MARKET,14)
  g.visit(0)
  g.set_physics_process(true)
  g.set_process(true)
@@ -720,7 +730,7 @@ func run(g):
 # Exercise the built package, including raw data files read through FileAccess.
 func verify_airport(g,e):
  check(e.suites.promenade.size()==32,"guide includes rail and air")
- for file in ["journal/t1door","borough/-1_-11","illumination/metro_air","t1flows"]:
+ for file in ["journal/t1door","borough/-1_-11","illumination/metro_air","t1flows","illumination/musea","illumination/25589595","illumination/148554945","arrival","district_lines"]:
   check(FileAccess.file_exists("res://world/"+file+".hkd"),"packed "+file)
  e.suites.arrive(g,24)
  await frames(3)
@@ -730,15 +740,163 @@ func verify_airport(g,e):
  var hall=e.interior
  check(e.current==7 and is_instance_valid(hall) and hall.has_method("terminal_zone"),"T1 B entrance")
  if e.current==7 and is_instance_valid(hall) and hall.has_method("terminal_zone"):
+  check(hall.sign_font("Departures")==hall.FONT and hall.sign_font("離港",false)==hall.REGULAR,"T1 lettering after Airport Express hall")
   check(hall.flight_crowd and hall.rollers>0 and hall.attendants.size()>=62,"terminal pedestrian routes",hall.rollers)
-  for stage in [Vector2(64.,.0),Vector2(113.,.0),hall.spot[0]]:
+  hall.choose(hall.schedule.find_custom(func(row):return row[1]=="CX 717"))
+  for stage in [Vector2(64.,-14.),Vector2(113.,.0),hall.spot[1]]:
    g.player.position=e.ORIGIN+hall.p(stage.x,.02,stage.y)
    tap(KEY_E)
-   check(hall.ticket==0 and (stage.x<100. or hall.screened) and (stage.x<155. or hall.passed),"airside "+hall.terminal_zone())
+   check(hall.ticket==hall.flight_pick and (stage.x<100. or hall.screened) and (stage.x<155. or hall.passed),"airside "+hall.terminal_zone())
+  check(hall.terminal_zone()=="takeoff","optional check-in reaches cabin")
+  tap(KEY_Q)
+  check(e.current==7 and hall.stands.cabin==null,"cabin to T1")
+  hall.land(hall.spot[1],hall.h,0.)
+  hall.ticket=-1
+  hall.screened=false
+  tap(KEY_E)
+  check(hall.ticket<0 and not hall.screened and hall.terminal_zone()=="takeoff","free boarding")
+  tap(KEY_Q)
   tap(KEY_Q)
   check(e.current<0,"T1 to curb")
  if e.current>=0:e.leave(false)
  await frames(3)
+
+func verify_musea(g,e):
+ e.suites.arrive(g,21)
+ await frames(3)
+ e.probe(g.player.position,true)
+ e.request_entry()
+ for j in 60:
+  if e.crossing<=.0:break
+  e.at_door(1./60.)
+ await frames(2)
+ var a=e.interior
+ var valid_room=e.current==1 and is_instance_valid(a) and a.get_script()==e.Gallery and a.musea
+ check(valid_room,"K11 retail entry")
+ if valid_room:
+  check(a.sign_font("MUSEA")==a.FONT and a.sign_font("中庭",false)==a.REGULAR,"retail typeface")
+  for s in [-1.,1.]:
+   g.player.position=e.ORIGIN+Vector3(s*a.STAIR,.033,6.25)
+   g.grounded=true
+   g.yaw=.0
+   g.motion=Vector3.ZERO
+   for i in 270:
+    g.walking(1./60.,Vector2.UP,true)
+    if a.local().z< -7.7:break
+   check(absf(a.local().y-a.STEP)<.1 and a.local().z< -7.6,"K11 landing "+str(s))
+   g.motion=Vector3.ZERO
+   for i in 270:
+    g.walking(1./60.,Vector2.DOWN,true)
+    if a.local().z>6.25:break
+   check(a.local().y<.1 and a.local().z>6.2,"K11 return to ground "+str(s))
+  tap(KEY_F)
+  await frames(2)
+  check(e.exhibit and e.suites.name_key=="museashop","K11 exhibition")
+  tap(KEY_E)
+  await frames(2)
+  check(not e.exhibit and is_instance_valid(e.interior),"K11 return to atrium")
+  tap(KEY_E)
+  check(e.current<0,"K11 exit")
+ if e.current>=0:e.leave(false)
+ await frames(2)
+
+ await interior_checks(g)
+
+func interior_checks(g):
+ var e=g.explore
+ var groups={}
+ for tag in g.city.accessible:
+  var kind=e.Venue.category(g.city.accessible[tag])
+  if not kind.is_empty():groups[kind]=groups.get(kind,0)+1
+ print("ADDRESS ROUTES ",groups)
+ for pair in [[37664321,"tower"],[35973192,"security"],[98494486,"campus"]]:
+  e.door=g.city.accessible[pair[0]]
+  e.name_door()
+  e.enter(int(e.door[3]),e.show_door)
+  await frames(2)
+  var a=e.interior
+  check(is_instance_valid(a) and a.get_script()==e.Venue and e.venue==pair[1] and not e.room_name.contains("写字楼"),"public venue "+pair[1],e.room_name)
+  g.player.position=e.ORIGIN+Vector3(0.,.033,.05)
+  tap(KEY_F)
+  if is_instance_valid(a) and a.get_script()==e.Venue:
+   check(a.minute==1116 if pair[1]=="tower" else a.issued!="","venue interaction "+pair[1])
+  e.leave(false)
+  await frames(2)
+ for id0 in [742070230,215650544]:
+  e.door=g.city.accessible[id0]
+  e.name_door()
+  e.enter(int(e.door[3]),e.show_door)
+  await frames(2)
+  if id0==742070230:
+   check(e.venue=="hotel" and e.current==2 and e.hotel.available and not e.suites.active(),"hotel overrides old record shop")
+  else:
+   check(e.venue=="private" and is_instance_valid(e.interior) and e.interior.get_script()==e.Venue,"mall substation stays private")
+  e.leave(false)
+  await frames(2)
+ e.door=g.city.accessible[120833435]
+ e.name_door()
+ e.enter(int(e.door[3]),e.show_door)
+ e.hotel.move(e,true)
+ await frames(2)
+ var hotel_floor=e.interior
+ for ri in 3:
+  g.player.position=e.ORIGIN+Vector3(hotel_floor.EDGES[ri+1]-2.433,.033,-8.46)
+  tap(KEY_F)
+  check(hotel_floor.service.orders[ri]==1 and not hotel_floor.service._signs[ri].visible,"breakfast "+str(ri))
+  tap(KEY_F)
+  check(hotel_floor.service.orders[ri]==2 and hotel_floor.reading_lights[ri] and not hotel_floor.closed[ri],"tea "+str(ri))
+  tap(KEY_F)
+  check(hotel_floor.service.orders[ri]==0 and hotel_floor.service._signs[ri].visible and hotel_floor.service._spots[ri].get_child_count()==0,"clear tray "+str(ri))
+ e.leave(false)
+ await frames(2)
+ for tag in [25589595,148554945,89024395]:
+  e.door=g.city.accessible[tag]
+  e.name_door()
+  e.enter(1,e.show_door)
+  var lobby=e.interior
+  if not is_instance_valid(lobby) or not lobby.has_method("travel"):
+   check(false,"expected lobby "+str(tag))
+   e.leave(false)
+   continue
+  var opt=lobby.options[0]
+  e.upper_number=opt[1]
+  e.suites.lift(e,lobby.OFFICES[opt[0]])
+  await frames(2)
+  var floor0=e.interior
+  var valid=is_instance_valid(floor0) and floor0.has_method("floor_plan") and floor0.wings.size()==4
+  check(valid,"four walkable suites "+str(tag))
+  if valid:
+   if tag==25589595:check(absf(4.*(floor0.edge*floor0.edge-floor0.ring*floor0.ring)-2140.)<15.,"IFC floor scale")
+   for n in 4:
+    var wing=floor0.wings[n]
+    var direction=wing.basis*Vector3.FORWARD
+    g.player.position=e.ORIGIN+Vector3.UP*.033
+    g.grounded=true
+    g.yaw=.0
+    g.motion=Vector3.ZERO
+    for j in 390:
+     g.walking(1./60.,Vector2(direction.x,direction.z),true)
+     floor0.tick(1./60.)
+     if floor0.local().dot(direction)>floor0.ring+4.1:break
+    check(floor0.zone==n and floor0.local().dot(direction)>floor0.ring+4.,"enter tenant "+wing.section())
+    g.motion=Vector3.ZERO
+    for j in 390:
+     g.walking(1./60.,-Vector2(direction.x,direction.z),true)
+     floor0.tick(1./60.)
+     if floor0.local().dot(direction)<.19:break
+    check(floor0.local().length()<.41 and floor0.zone<0,"return to core "+str(n))
+   # Activate one presentation from inside the glass wall. The other screens must keep their own state.
+   var w0=floor0.wings[0]
+   g.player.position=e.ORIGIN+w0.basis*Vector3(-floor0.ring-1.29,.033,-floor0.ring-w0.deep*.5)
+   floor0.tick(.016)
+   tap(KEY_F)
+   check(floor0.in_boardroom() and w0.slide_index==1 and floor0.wings[1].slide_index==0,"independent meeting display "+str(tag))
+   g.player.position=e.ORIGIN+Vector3.UP*.033
+   floor0.tick(.016)
+   tap(KEY_E)
+   check(not e.suites.upper_floor and is_instance_valid(e.interior),"back to G")
+  e.leave(false)
+  await frames(2)
 
 func image(g,label:String,n=2):
  if mode!="" and not (label in mode.split(",")):return
@@ -887,7 +1045,8 @@ func shoot(g):
   g.msg_time=.0
   await image(g,"photo")
   tap(KEY_F12)
-  for n in 6:
+  var until=Time.get_ticks_msec()+10000
+  while Time.get_ticks_msec()<until:
    await get_tree().process_frame
    if not g.recording:break
   var photo=Image.load_from_file(g.photo_out) if g.photo_out!="" else null
@@ -946,7 +1105,8 @@ func release_route(g):
  await image(g,"starwalk",3)
  if "f12" in mode.split(","):
   tap(KEY_F12)
-  for n in 6:
+  var until=Time.get_ticks_msec()+10000
+  while Time.get_ticks_msec()<until:
    await get_tree().process_frame
    if not g.recording:break
   var photo=Image.load_from_file(g.photo_out) if g.photo_out!="" else null
@@ -1026,7 +1186,7 @@ func release_route(g):
  g.update_camera(.01666)
  await image(g,"sun020",3)
  tap(KEY_F2)
- check(g.locations.index==2 and g.air.clock_id==2,"Central transfer")
+ check(g.locations.index==2 and g.air.clock_id==1,"Central transfer")
  g.msg_time=0.
  g.update_camera(.01666)
  await image(g,"central020",3)
@@ -1066,7 +1226,7 @@ func test_graphics(g):
  print("CAPABILITY Vulkan RT ",r.capable)
  if r.capable:
   tap(KEY_F6)
-  for frame in 8:
+  for frame in 450:
    if not r.preparing:break
    await get_tree().process_frame
   check(r.enabled and r.available and not r.preparing,"initialise city RT",r.failure)
@@ -1097,7 +1257,7 @@ func test_graphics(g):
  g.msg_time=.0
  if r.capable:
   tap(KEY_F6)
-  for n in 9:
+  for n in 450:
    if not r.preparing:break
    await get_tree().process_frame
   g.air.update_mirror(true)
@@ -1105,3 +1265,139 @@ func test_graphics(g):
   if r.active and not r.driver.calls:await RenderingServer.frame_post_draw
  await image(g,"return020",2)
  print("GRAPHICS COMPLETE ",done," checks ",errors.size()," failures")
+
+func check_walkbook(g):
+ var book=g.walkbook
+ var p=g.player.position
+ for button in [JOY_BUTTON_LEFT_SHOULDER,JOY_BUTTON_LEFT_STICK]:
+  var joy=InputEventJoypadButton.new()
+  joy.button_index=button
+  joy.pressed=true
+  g._input(joy)
+ var deadline=Time.get_ticks_msec()+10000
+ while book.working and Time.get_ticks_msec()<deadline:await get_tree().process_frame
+ check(g.panel=="walkbook" and not book.working,"controller opens photo walk")
+ if g.panel!="walkbook":return
+ for i in range(1,6):
+  tap(KEY_DOWN)
+  check(book.stop_index(g)==[0,16,20,21,23,24][i],"photo stop "+str(i))
+ tap(KEY_ENTER)
+ check(g.panel=="" and g.point_way==book.target(g) and g.player.position==p,"photo route from street")
+ g.point_way=Vector2(56.,23.)
+ book.cancel(g)
+ check(g.point_way==Vector2(56.,23.),"keep manual waypoint")
+ g.point_way=Vector2.INF
+ g.atlas.set_point(Vector2.ZERO,g.point_way)
+ book.selected=0
+ g.pad.reset()
+
+func verify_retail(g,e,code,first_tag,amount):
+ var c=g.city
+ var u=c.units
+ var v=e.metro.arrival_point(e.metro.gate_id(int(e.metro.codes[code])))
+ g.warp(v.x,v.z,.0)
+ g.armed=false
+ await frames(3)
+ check(not u.directory.is_empty(),"suburb entrance data packaged")
+ var names={}
+ var plans={}
+ print("UNITS ",u.address.size()," active ",u.loaded.size())
+ for i in amount:
+  var tag=first_tag+i
+  if not c.fronts.has(tag):
+   check(false,"missing retail unit",tag)
+   continue
+  var f=c.fronts[tag]
+  var n=Basis(Vector3.UP,f[3]).z
+  var p=c.grounded(f[1]+n.x*1.54,f[2]+n.z*1.54)
+  g.player.position=p
+  g.yaw=f[3]
+  e.probe(p,true)
+  check(e.door!=null and int(e.door[5])==tag,"probe "+str(i),e.show_door)
+  check(c.gate(p-n*.54,-n)==tag,"walk "+str(i))
+  if e.door==null:continue
+  names[e.show_door]=true
+  g.player.position=p+n*1.45
+  g.motion=Vector3.ZERO
+  g.grounded=true
+  e.follow_gate(Vector3.ZERO,.02)
+  for step in 108:
+   g.walking(1./60.,Vector2.UP,false)
+   if e.crossing>0. or e.current>=0:break
+  check(e.crossing_tag==tag,"approach "+str(i),[e.crossing_tag,g.player.position.distance_to(p)])
+  if e.crossing<=0.:continue
+  for j in 45:
+   if e.crossing<=.0:break
+   e.at_door(.02)
+  check(e.current>=0 and e.suites.tag==tag,"enter "+str(i),[e.current,e.suites.name_key])
+  plans[e.suites.tenant]=true
+  if e.current>=0:
+   e.leave()
+   check(g.player.position.distance_to(p)<2.,"return "+str(i),g.player.position.distance_to(p))
+  await frames(2)
+ check(names.size()==amount and plans.size()==amount,"distinct",[names.size(),plans.size()])
+
+# --test --endurance uses the real render loop, never the player's save.
+func endurance(g):
+ g.set_process_input(false)
+ g.begin(false)
+ g.prefs.limit=6
+ g.prefs.vsync=false
+ g.prefs.apply_display()
+ g.diagnostic.begin(get_viewport())
+ var r=g.air.rayglass
+ var m=g.explore.metro
+ var start=Time.get_ticks_msec()
+ var duration=3600000
+ if g.debug_args.has("--short"):duration=60000
+ var routes=[3,0,"TUC","shop","YUL","market",9,"SHT",11,"FAN","TUM",6]
+ var leg=0
+ var report=FileAccess.open("user://endurance.tsv",FileAccess.WRITE)
+ report.store_line("elapsed_ms  location  frames  fps  median_ms  p99_ms  peak_ms  video_MB  static_MB  nodes  rt  scale")
+ while Time.get_ticks_msec()-start<duration:
+  var place=routes[leg%routes.size()]
+  if g.explore.current>=0:g.explore.leave()
+  if g.panel!="":g.close_panel()
+  if typeof(place)==TYPE_INT:
+   g.visit(place)
+  elif place=="shop" or place=="market":
+   var tag=g.city.units.SHOP_BASE+(leg/12)%16 if place=="shop" else g.city.units.MARKET+(leg/12)%14
+   var f=g.city.fronts[tag]
+   var n=Basis(Vector3.UP,f[3]).z
+   g.player.position=g.city.grounded(f[1]+n.x*1.43,f[2]+n.z*1.43)
+   g.motion=Vector3.ZERO
+   g.yaw=f[3]
+   g.explore.request_entry()
+   for j in 240:
+    if g.explore.crossing<=.0:break
+    await get_tree().physics_frame
+   check(g.explore.current>=0 and g.explore.suites.tag==tag,"soak shop",tag)
+  else:
+   var idx=m.gate_id(int(m.codes[place]))
+   var at=m.arrival_point(idx)
+   g.warp(at.x,at.z,m.sight(idx))
+  if leg%12==0 or leg%12==6:
+   g.air.scaling(1 if (leg/6)%2==1 else 0)
+   g.change_time([1,2,3,0][(leg/6)%4],false)
+  if r.capable and leg%3==0:r.request((leg/3)%2==1,false)
+  await frames(6)
+  var times=[]
+  var prev=Time.get_ticks_usec()
+  var origin=prev
+  var until=prev+(4000000 if duration<100000 else 55000000)
+  while prev<until and Time.get_ticks_msec()-start<duration:
+   await RenderingServer.frame_post_draw
+   var now=Time.get_ticks_usec()
+   times.append((now-prev)*.001)
+   g.yaw=wrapf(g.yaw+.00000019*minf(50000.,now-prev),-PI,PI)
+   prev=now
+  if times.is_empty():break
+  times.sort()
+  var result=[Time.get_ticks_msec()-start,place,times.size(),snappedf(times.size()*1000000./(prev-origin),.1),times[times.size()/2],times[int(times.size()*.99)],times[-1],RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED)/1048576,OS.get_static_memory_usage()/1048576,get_tree().get_node_count(),r.active,g.air.scaler]
+  print("SOAK ",result)
+  report.store_line(str(result))
+  report.flush()
+  check(g.player.position.is_finite() and g.cam.global_position.is_finite(),"finite pose")
+  leg+=1
+ report.close()
+ print("ENDURANCE COMPLETE ",Time.get_ticks_msec()-start," ms ",leg," scenes ",errors.size()," failures")

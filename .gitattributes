@@ -2,3 +2,5 @@
 *.otf binary
 *.png binary
 *.hkd binary
+
+*.ttf binary

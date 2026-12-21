@@ -4,14 +4,14 @@ extends "res://scripts/hospitality.gd"
 func build():
  var suite=e.suites
  var address=suite.tag
- var layout=posmod((address>>7)^address,4)
+ var layout=posmod(((address>>7)^address)+e.upper_number+2*["kingway","gazette","highmark"].find(suite.name_key),4)
  var ceiling=suite.size.y
  var newsroom=suite.name_key=="gazette"
  var title=suite.entry_name.get_slice(" · ",0).replace("写字楼大堂","")
  var side=-1. if newsroom or (address&2)!=0 else 1.
  if layout==0:return
  var palette0=["4d3330","803d28","2b4342","172734"]
- var shade=palette0[posmod(address>>2,4)]
+ var shade=palette0[posmod((address>>2)+e.upper_number,4)]
  var z=3.43 if not newsroom else 3.11
  var level=str(e.upper_number)+"F"
  var over=ceiling-.55

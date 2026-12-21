@@ -13,7 +13,7 @@ const MAP_SIZE=Vector2(16384.,9216.)
 const MAP_OFFSET=Vector2(7200.,5400.)
 const HELP=[
  ["W A S D","行走 / 驾驶"],["鼠标移动","转动镜头"],["Shift / Tab","按住跑步 / 切换常跑"],["空格","跳跃 / 驻车制动"],["F","上车 / 下车"],["W / E","走进正门 / 靠近外墙进入、互动"],["Q","室内活动 / 离开站台"],["V / 滚轮","第一人称、驾驶座、上层或船头 / 调距离"],["C / B","驾车时回望 / 鸣笛"],
- ["鼠标左键 / 右键","光能射击 / 瞄准"],["G","开启或结束浮动光靶"],["M / I / U","城市地图 / 港铁 / 叮叮车线路图"],["T / Y / K","切换时段 / 天气 / 夕阳光雾"],["P / F2 / F12","自由摄影 / 城市取景点 / 存照片"],["H / N / J","隐藏界面 / 电台 / 静音"],["F5 / F9","保存 / 读取进度"],["R / Home","脱困 / 返回中环"],["L / F11 / F8","切换画质 / 全屏 / 帧时间"]]
+ ["鼠标左键","徒手挥拳（材质与受击反馈）"],["M / I / U","城市地图 / 港铁 / 叮叮车线路图"],["Y / K","切换天气 / 夕阳光雾（锁定落日）"],["P / F2 / F12 / O","摄影 / 取景点 / 存照片 / 城市影集"],["H / N / J","隐藏界面 / 电台 / 静音"],["F5 / F9","保存 / 读取进度"],["R / Home","脱困 / 返回中环"],["L / F11 / F8","切换画质 / 全屏 / 帧时间"]]
 var g
 var journey=preload("res://scripts/journey_panel.gd").new()
 var choice=0
@@ -137,6 +137,10 @@ func _draw():
   "map":map_view()
   "promenade":promenade_view()
   "rail","stations":journey.draw(self)
+  "apm_map":route_apm.planner(self,g.explore.interior)
+  "hkg":g.airport_menu.draw(self)
+  "departures":g.explore.interior.selector.draw(self)
+  "walkbook":g.walkbook.draw(self)
   "ding":g.ding.draw(self)
   "reception":g.explore.hotel.draw(g.explore,self)
   "guide","lift":floors()
@@ -146,7 +150,9 @@ func _draw():
   _:
    if not g.hide_hud:
     playing()
+    g.walkbook.track_hint(self)
     if g.timing.active:g.timing.render(self)
+    elif g.prefs.fps:txt(str(Engine.get_frames_per_second())+" FPS",w-49.,128.,20,ICE,BOLD,2,-1.,true)
  if g.fade>.0:
   fill(0,0,w,h,Color(INK,pow(g.fade/maxf(.01,g.fade_length),1.68)))
 
@@ -183,7 +189,7 @@ func title():
  var edge=h-68.
  txt("星光大道    /    18:21       F2  维港取景       F12  拍照",x,edge,20,PAPER,BOLD,0,-1.,true)
  txt("22°17′ N    114°10′ E",w-94.,edge-31,20,PAPER,BOLD,2,-1,true)
- txt("体验版  "+g.version+"     ·     "+TIERS[g.quality]+"     /     F11  全屏",w-94.,edge+5.,18,Color("d3dcdb"),REG,2,-1.,true)
+ txt("城市影集  ·  "+g.version+"     ·     "+TIERS[g.quality]+"     /     F11  全屏",w-94.,edge+5.,18,Color("d3dcdb"),REG,2,-1.,true)
  if g.msg_time>.0 and g.msg.contains("保存"):
   txt(g.msg,w-94.,edge-83.,21,GOLD,BOLD,2,-1.,true)
  txt("地图数据 © OpenStreetMap contributors  ·  ODbL",x,h-27,14,Color("a1b3b6"))
@@ -232,39 +238,85 @@ func panel_base(title_text:String,secondary:String):
  var back=Rect2(.066*w,h-101.,260,62.)
  keyline("Esc","返回",back.position.x,h-73.)
  track(back,500,"back")
+var pad_help=false
+const PAD_HELP=[
+ ["左摇杆","行走 / 驾车转向"],["右摇杆","环顾四周 / 驾驶座转头"],["LB","按住跑步"],["按左摇杆","切换常跑 / 按住 LB 同按打开影集"],["RB","跳跃 / 手刹"],["RT / LT","加速 / 制动及倒车"],["A","进入建筑、互动、乘港铁"],["X","上车 / 下车 / 使用电梯"],["Y","切换视角"],
+ ["B","室内活动、取消候车、离站"],["方向键 ↑","地图 / 站内路线"],["方向键 ←","叮叮车线路"],["方向键 →","港铁入口"],["方向键 ↓","脱困"],["按右摇杆","鸣笛 / 摄影时保存照片"],["View","摄影模式，RT / LT 升降"],["Menu","暂停或返回"],["菜单内","方向键选择，A 确认，B 返回"]]
 func help():
- panel_base("操作指南","键盘与鼠标   /   键盘请切换到英文输入")
+ var items=PAD_HELP if pad_help else HELP
+ panel_base("操作指南","手柄    /    Y 或 Tab 查看键盘" if pad_help else "键盘与鼠标    /    Tab 或 Y 查看手柄")
+ track(Rect2(w*.59,124.,w*.35,80.),550,"help_swap")
  var width=.412*w
- for n in HELP.size():
+ for n in items.size():
   var x=.066*w+int(n/9)*w*.462
   var y=287.+(n%9)*68.
-  var key=HELP[n][0]
+  var key=items[n][0]
   fill(x,y-21.,155.,42.,Color("214049"))
   txt(key,x+77.5,y,19,ICE,BOLD,1,142.)
-  txt(HELP[n][1],x+188.,y,23,PAPER,REG,0,width-193.)
+  txt(items[n][1],x+188.,y,23,PAPER,REG,0,width-193.)
   line(Vector2(x,y+31.),Vector2(x+width,y+31.),Color("48626862"))
- txt("在室外按 F4 看维港暖阳。F2 切换取景点，F3 微调光影，回车留下，P 原路返回。",w*.934,h-72.,20,MUTED,REG,2,w*.68)
+ txt("影集内 A 标记，Y 前往，左右选照片，X 导出单张，RB 导出整本。" if pad_help else "在室外按 F4 看维港暖阳。F2 切换取景点，F3 微调光影，回车留下，P 原路返回。",w*.934,h-72.,20,MUTED,REG,2,w*.68)
+const ROWS=9
+const ON_OFF=["关闭","开启"]
 func settings():
- panel_base("游玩设置","可在漫游中使用快捷键切换")
- var x=.12*w
- var choices=[["画面质量",TIERS[g.quality],"L"],["显示方式","全屏" if DisplayServer.window_get_mode()==DisplayServer.WINDOW_MODE_FULLSCREEN else "窗口","F11"],["鼠标灵敏度",str(roundi(g.mouse_factor/.00266*100.))+" %","←  →"],["游戏声音","关闭" if g.sound.muted else "开启","J"],["音乐电台","播放中" if g.sound.radio_on else "关闭","N"],["天气",g.air.WEATHER_LABELS[g.air.weather],"Y"],["夕阳光雾",g.air.vapour.ATMOSPHERE[g.air.vapour.mist],"K"],["楼宇玻璃光追",g.air.rayglass.info(),"F6"],["渲染分辨率",g.air.scaled_label(),"F7"]]
- for i in choices.size():
-  var y=268.+i*66.
-  var wid=w*.76
-  var active=i==choice
-  fill(x,y-30.,wid,61.,Color("214048") if active else Color("11232c"))
-  if active:fill(x-5,y-30.,5,61.,GOLD)
-  txt(choices[i][0],x+31.,y,27,PAPER,BOLD)
-  txt(choices[i][2],x+331.,y,19,MUTED)
-  txt("‹     "+choices[i][1]+"     ›",w-x-32.,y,26,GOLD if active else ICE,BOLD,2)
-  track(Rect2(x,y-30,wid,61),i,"opt")
- var tip="室外按 K 调整夕阳光雾。中、高画质可见体积光束。"
- if choice==7:
-  tip="追踪城市建筑的反射与日照。首次开启需载入场景，仅本次游玩有效。"
-  if not g.air.rayglass.capable:tip="当前渲染设备未提供 Vulkan 光追管线。中、高画质仍有动态环境反射。"
- if choice==8:tip="超采样可让细小边缘更平滑。FSR 2 降低内部渲染分辨率，减轻显卡负担。仅本次游玩有效。"
- txt(tip,x,866.,21,MUTED,REG,0,w*.76)
- txt("按左右键调整，按 Esc 返回。",x,909.,20,MUTED)
+ var p=g.prefs
+ var pad=g.pad
+ var cap=p.LIMITS[p.limit]
+ var full=DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+ var choices=[
+  ["画面质量",TIERS[g.quality]],["渲染分辨率",g.air.scaled_label()],
+  ["楼宇玻璃光追",g.air.rayglass.info()],["显示方式","全屏" if full else "窗口"],
+  ["帧率上限",str(cap)+" FPS" if cap else "不限"],["垂直同步",ON_OFF[int(p.vsync)]],
+  ["天气",g.air.WEATHER_LABELS[g.air.weather]],["夕阳光雾",g.air.vapour.ATMOSPHERE[g.air.vapour.mist]],
+  ["显示帧率",ON_OFF[int(p.fps)]],
+  ["鼠标灵敏度",percent(g.mouse_factor/.00266)],["右摇杆灵敏度",percent(pad.sensitivity)],
+  ["摇杆死区",percent(pad.deadzone)],["反转摇杆纵轴",ON_OFF[int(pad.inverted)]],
+  ["步行跟随距离","%.1f m"%g.camera_zoom],["驾车跟随距离","%.1f m"%g.veh_zoom],
+  ["主音量",percent(g.sound.master)],["游戏声音",ON_OFF[int(not g.sound.muted)]],
+  ["音乐电台","播放中" if g.sound.radio_on else "关闭"]]
+ var pads=Input.get_connected_joypads()
+ var device="未检测到手柄" if pads.is_empty() else Input.get_joy_name(pads[0]).left(32)
+ panel_base("游玩设置",device+"      /      Tab  切换栏")
+ var margin=.066*w
+ var span=.419*w
+ for col in 2:
+  var x=margin+col*.449*w
+  txt(["画面与环境     /     DISPLAY","操作与声音     /     CONTROLS"][col],x,271.,20,ICE,BOLD)
+  for row in ROWS:
+   var i=row+col*ROWS
+   var active=i==choice
+   var y=333.+row*63.
+   fill(x,y-29.,span,57.,Color("25474c") if active else Color("122731"))
+   if active:fill(x,y-29.,5.,57.,GOLD)
+   txt(choices[i][0],x+25.,y,25,PAPER,BOLD,0,span*.41)
+   txt("‹",x+span*.52,y,30,GOLD if active else MUTED,BOLD,1)
+   txt(choices[i][1],x+span*.736,y,24,GOLD if active else ICE,BOLD,1,span*.373)
+   txt("›",x+span-26.,y,30,GOLD if active else MUTED,BOLD,1)
+   track(Rect2(x,y-29.,span*.59,57.),i,"opt_less")
+   track(Rect2(x+span*.59,y-29.,span*.41,57.),i,"opt")
+ var tip="↑ ↓  选择    ·    ← →  调整    ·    手柄 LB / RB 换栏，B 返回"
+ match choice:
+  1:
+   var pixels=Vector2(g.get_viewport().get_visible_rect().size)*g.get_viewport().scaling_3d_scale
+   tip="主画面渲染约 %d × %d    ·    "%[roundi(pixels.x),roundi(pixels.y)]
+   tip+="125% 超采样比原生多绘制约 56% 的像素。" if g.air.scaler==1 else "FSR 2 可降低渲染分辨率，保留输出尺寸。"
+  2:tip="光追仅本次生效。首次开启需加载城市数据。" if g.air.rayglass.capable else "当前设备未提供 Vulkan 光追管线，中高画质仍有动态环境反射。"
+  4,5:
+   tip="游戏上限 %d FPS"%cap if cap else "游戏未限帧"
+   tip+="    ·    垂直同步已开启，仍受显示器刷新率限制。" if p.vsync else "    ·    垂直同步已关闭，实际帧率取决于场景和硬件。"
+  8:
+   tip=RenderingServer.get_video_adapter_name()
+   if g.diagnostic.gpu>.0:tip+="    ·    主视口 GPU %.1f ms（每 5 秒采样）"%g.diagnostic.gpu
+  7:tip="室外按 K 调整夕阳光雾。中、高画质可见体积光束。"
+  10,11,12:tip="左摇杆移动，右摇杆转动视角。摇杆松手后仍在移动时可调大死区。"
+  13,14:tip="第三人称下也可以用鼠标滚轮改变跟随距离。"
+  15,16,17:tip="J  静音     N  港湾电台     ·     主音量同时影响音乐和环境音。"
+ txt(tip,margin,927.,21,MUTED,REG,0,w*.86)
+ txt("Tab  切换栏      ·      左右调整      ·      操作指南可查看手柄按键",w-margin,h-74.,20,ICE,REG,2,w*.67)
+
+func percent(value:float):
+ return str(roundi(value*100.))+" %"
+
 func to_map(p:Vector2):
  return mp.get_center()+(p-map_origin)*map_scale*mp.size.x/MAP_SIZE.x
 func from_map(p:Vector2):
@@ -665,7 +717,11 @@ func minimap():
  txt(street,xx,yy+sz.y+33.,20,PAPER,BOLD,0,240.,true)
  txt("[ M ]",xx+sz.x,yy+sz.y+33.,18,ICE,BOLD,2,-1,true)
 
+var route_apm=preload("res://scripts/airport_route.gd").new()
 func terminal_card(hall):
+ fill(53.,h-279.,219.,37.,Color("071928ec"))
+ txt("F3   机场快速前往",68.,h-260.,18,GOLD,BOLD,0,197.)
+ if hall.apm.active:route_apm.draw(self,hall)
  var info=hall.travel_guide()
  if info.is_empty():return
  var y=h-235.
@@ -682,7 +738,7 @@ func terminal_card(hall):
  else:cx(pt.x,pt.y,6.,highlight)
  txt(info[0],x+85.,y+27.,22,PAPER,BOLD,0,334.)
  txt(info[1],x+85.,y+57.,19,highlight,REG,0,273.)
- if not hall.passed:
+ if not hall.passed and not hall.apm.on_board:
   txt(str(ceili(dir.length()))+" m",x+441.,y+57.,19,highlight,BOLD,2,76.)
 func hint_box(a,b="",extra=""):
  var l=REG.get_string_size(b,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x+98.
@@ -708,7 +764,7 @@ func playing():
    var tips="移动鼠标环顾   F12 拍照"
    if e.ride_id==4:
     if e.viewer_side!=0:tips="V 放下望远镜    滚轮变焦    F12 拍照"
-    elif e.nearby_viewer()!=0:tips="V 使用望远镜    T 切换时段    F12 拍照"
+    elif e.nearby_viewer()!=0:tips="V 使用望远镜    K 光雾    F12 拍照"
     else:tips="WASD 移动   前排两侧有望远镜   F12 拍照"
    elif e.suites.page_shader!=null:tips="A / D 翻页    鼠标环顾    F12 拍照"
    elif e.suites.name_key=="planetarium":tips="A / D 切换放映    鼠标环顾    F12 拍照"
@@ -723,8 +779,8 @@ func playing():
    txt("移动鼠标环顾",w-627.,h*.948,19,MUTED,REG,2)
   if e.ride_id==1:
    keyline("V","艇外视角" if e.deck_view else "船头看海",w-589.,h*.948,ICE)
-   txt("移动鼠标环顾    T 切换时段",w-627.,h*.948,19,MUTED,REG,2)
-  if e.ride_id==2:txt("移动鼠标环顾    T 切换时段",w-334.,h*.948,20,MUTED,REG,2)
+   txt("移动鼠标环顾    Y 天气    K 光雾",w-627.,h*.948,19,MUTED,REG,2)
+  if e.ride_id==2:txt("移动鼠标环顾    Y 天气    K 光雾",w-334.,h*.948,20,MUTED,REG,2)
   return
  if g.free_cam:
   # Keep the meter and lens metadata legible even against the setting sun.
@@ -744,24 +800,39 @@ func playing():
    txt(g.air.LABELS[g.air.clock_id]+("   ·   "+g.air.vapour.ATMOSPHERE[g.air.vapour.mist] if g.air.clock_id==1 else "")+("   ·   暖阳" if g.lens_controls.in_sun(g) else "")+"      /      "+str(roundi(g.photo_fov))+"°",w-99.,85.,20,PAPER,BOLD,2,-1,true)
    var state="定格车流" if g.locations.live else "继续车流"
    var drift=("    C 停止运镜" if g.lens_controls.tracking else "    C 运镜") if g.locations.index<2 else ""
-   txt("F2 下一站    WASD 移动    E/Q 升降    滚轮 变焦"+drift+"    空格 "+state+"    T/Y 时段/天气    K 光雾    F3 微调    F4 暖阳    H 隐藏    F12 拍照    回车 步行    "+("Esc 主菜单" if not g.title_preview.is_empty() else "P 返回"),center.x,h-78.,21,PAPER,BOLD,1,w-202.,true)
+   txt("F2 下一站    WASD 移动    E/Q 升降    滚轮 变焦"+drift+"    空格 "+state+"    Y 天气    K 光雾    F3 微调    F4 暖阳    H 隐藏    F12 拍照    回车 步行    "+("Esc 主菜单" if not g.title_preview.is_empty() else "P 返回"),center.x,h-78.,21,PAPER,BOLD,1,w-202.,true)
    if g.msg_time>0.:txt(g.msg,center.x,133.,23,ICE,BOLD,1,-1,true)
   else:
    txt("摄影   /   "+str(int(g.photo_fov))+"°",99.,85.,24,PAPER,BOLD,0,-1,true)
-   txt("WASD  移动      E / Q  升降      滚轮  变焦      T  时段      Y  天气      K  光雾      F3  微调      F4  暖阳      H  隐藏      F12  拍照      P  退出",center.x,h-78.,21,PAPER,BOLD,1,-1,true)
+   txt("WASD  移动      E / Q  升降      滚轮  变焦      Y  天气      K  光雾      F3  微调      F4  暖阳      H  隐藏      F12  拍照      P  退出",center.x,h-78.,21,PAPER,BOLD,1,-1,true)
    if g.msg_time>0:txt(g.msg,center.x,93.,24,ICE,BOLD,1,-1,true)
   return
  var c=g.cars
  var e=g.explore
- var range_game=g.arcade
  var indoor=e.current>=0
- if not indoor:minimap()
+ if not indoor:
+  minimap()
+  if g.airport_menu.available(g):
+   fill(53.,h-386.,221.,36.,Color("071928ec"))
+   txt("F3   机场快速前往",68.,h-368.,18,GOLD,BOLD,0,197.)
+  var local_action=g.districts.hint(g)
+  if local_action!="":
+   var tw=BOLD.get_string_size(local_action,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x+92.
+   var hint_y=h-162.
+   fill(w-tw-52.,hint_y,tw,57.,Color("06171dea"))
+   fill(w-tw-52.,hint_y,4.,57.,ICE)
+   keyline("Z",local_action,w-tw-37.,hint_y+28.,GOLD)
  else:
   fill(53.,h-142.,461.,84.,Color("06171ddc"))
   fill(53.,h-142.,5.,84.,ICE)
+  if g.airport_menu.available(g) and e.interior.terminal_zone()=="station":
+   fill(53.,h-184.,221.,36.,Color("071928ec"))
+   txt("F3   机场快速前往",68.,h-166.,18,GOLD,BOLD,0,197.)
   var room_label=e.room_name
+  if e.hotel.floor_open:room_label=room_label.get_slice(" · ",0)+"  ·  客房"
+  if is_instance_valid(e.interior) and e.interior.has_method("draw_card"):e.interior.draw_card(self)
   if is_instance_valid(e.interior) and e.interior.has_method("travel_guide") and e.interior.terminal_zone()!="station":
-   room_label="香港国际机场   /   T1"
+   room_label="香港国际机场   /   "+("APM" if e.interior.apm.active else "T2" if e.interior.t2_here() else "T1")
    terminal_card(e.interior)
   txt(room_label,78.,h-113.,23,PAPER,BOLD,0,425.)
   txt(e.interior.detail if is_instance_valid(e.interior) else e.ROOMS[e.current]+"   /   "+g.air.LABELS[g.air.clock_id],78.,h-80.,18,ICE,REG,0,416.)
@@ -771,14 +842,22 @@ func playing():
   var y=h-195.
   fill(x,y,279,145,Color("06141ccf"))
   txt(c.brand(c.type_id,c.chassis_code),x+18.,y+27.,19,MUTED,BOLD)
+  if c.type_id==0:
+   fill(x,y-86.,279.,42.,Color("06141ce5"))
+   if g.taxi.stage>0:
+    fill(x,y-131.,279.,44.,Color("06141ce5"))
+    var shift_info="舒适度 %d  ·  连续好评 %d/3"%[g.taxi.comfort,g.taxi.streak%3] if g.taxi.stage==2 else "前往 "+g.taxi.destination_name
+    txt(shift_info,x+12.,y-104.,17,ICE,BOLD)
+    if g.taxi.stage==2:fill(x,y-89.,2.79*g.taxi.comfort,3.,ICE if g.taxi.comfort>=85 else GOLD)
+   txt(g.taxi.label(g.player.position),x+12.,y-59.,17,GOLD,BOLD)
   var km=absf(c.speed)*3.6
   txt("%03d"%roundi(km),x+19.,y+84.,62,PAPER,BOLD)
   txt("km/h",x+154.,y+93.,19,ICE,BOLD)
   txt("R" if c.speed<-.1 else "D" if km>1. else "P",x+242.,y+79.,37,GOLD,BOLD,1)
   for j in range(21):fill(x+17.+j*11.91,y+127.,9.,4.,ICE if j<km/8.72 else Color("496066"))
   if g.sound.radio_on:txt("港湾电台  ·  失重夜航",x+276.,y-27.,19,GOLD,BOLD,2,-1,true)
- if g.tutorial>0. and not range_game.practice:
-  var pairs=[["U","叮叮车"],["F","上下车"],["E","进楼或乘车"],["M","地图"],["F2","取景点"],["F1","操作指南"]]
+ if g.tutorial>0.:
+  var pairs=[["U","叮叮车"],["F","上下车"],["E","进楼或乘车"],["M","地图"],["O","城市影集"],["F1","操作指南"]]
   if c.driving:pairs=[["空格","制动"],["V","视角"],["R","脱困"],["F","下车"]]
   if c.guide:pairs=[["U","线路图"],["W / S","行车"],["空格","制动"],["V","视角"],["B","响铃"],["F","下车"]]
   if indoor:pairs=[]
@@ -790,11 +869,12 @@ func playing():
    fill(x-5.,39.,l,51.,Color("06131dcc"))
    keyline(pair[0],pair[1],x+6.,64.)
  else:
-  if not range_game.practice:txt("U   叮叮车       F2   取景点       F4   暖阳       F1   操作指南" if not c.driving and not indoor else "F1   操作指南",w-55.,57.,18,Color("f4f1e5d9"),BOLD,2,-1,true)
+  if g.msg_time<=0. and not (indoor and e.interior.has_method("goal_station") and e.interior.apm.active):txt("O   城市影集       U   叮叮车       F2   取景点       F4   暖阳       F1   操作指南" if not c.driving and not indoor else "O   城市影集       F1   操作指南",w-55.,57.,18,Color("f4f1e5d9"),BOLD,2,-1,true)
  if g.msg_time>0:
   var caption=g.msg
   var ww=minf(BOLD.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,23).x+70.,676.)
   var yy=126. if g.tutorial>0. else 67.
+  if indoor and e.interior.has_method("goal_station") and e.interior.apm.active:yy=206.
   fill(center.x-ww*.5,yy-26.,ww,52.,Color("05151dd8"))
   fill(center.x-ww*.5,yy-26.,3.,52.,ICE)
   txt(caption,center.x,yy,23,PAPER,BOLD,1,ww-46.)
@@ -805,49 +885,75 @@ func playing():
   return
  var current_hint=e.label()
  var use_car=not indoor and not c.driving and g.nearest!=null and is_instance_valid(g.nearest.node)
- var firearm=g.armed or g.weapon_time>0. or range_game.practice
- if not firearm:
-  if current_hint!="":
-   var extra=""
-   if indoor:extra=e.interior.hints() if is_instance_valid(e.interior) else e.suites.hints(e.current)
-   if e.hotel.available and not e.hotel.floor_open:extra="F  入住、参观客房与退房"
-   elif use_car:extra="F   上车  ·  "+c.brand(g.nearest.t,g.nearest.code)
-   hint_box("E",current_hint,extra)
-  elif use_car:hint_box("F","乘坐叮叮车    U 线路图" if g.nearest.t==8 else "驾驶   "+c.brand(g.nearest.t,g.nearest.code))
-  elif not c.driving and g.tutorial>0. and g.msg_time<=0.:
-   txt("Shift  跑步      空格  跳跃      右键  瞄准      G  光靶挑战",center.x,h-59.,20,PAPER,BOLD,1,-1,true)
- if not c.driving and firearm:
-  cx(center.x,center.y,2.22,PAPER)
-  for dir in [Vector2.LEFT,Vector2.RIGHT,Vector2.UP,Vector2.DOWN]:
-   var start=center+dir*(7.+range_game.pulse*64.)
-   line(start,start+dir*8.,PAPER,2.15)
-  if range_game.marker>0.:
-   for k in range(4):
-    var vec=Vector2.UP.rotated(PI*.25+k*PI*.5)
-    line(center+vec*11.,center+vec*17.,GOLD,3.)
-  var n=w-264.;var y=h-121.
-  fill(n-12.,y-31.,218.,85.,Color("0a1821cb"))
-  txt("光能  /  "+("回充" if range_game.cooldown else str(int(range_game.cells))+"  ·  10"),n+4.,y,21,ICE,BOLD)
-  for i in 10:fill(n+4+i*18.42,y+26,15.,6.,ICE if i<range_game.cells-.5 else Color("466270"))
-  if range_game.practice:
-   fill(w-422.,32.,369.,78.,Color("06161ddb"))
-   txt("浮动光靶   %d" % range_game.score,w-397.,58.,24,GOLD,BOLD)
-   txt("%.1f s"%range_game.tm,w-75.,58.,22,PAPER,BOLD,2)
-   txt("剩余 %d      连中 ×%d      G 收起" % [range_game.targets.size(),range_game.streak],w-397.,91.,17,MUTED)
+ if current_hint!="":
+  var extra=""
+  if indoor:extra=e.interior.hints() if is_instance_valid(e.interior) else e.suites.hints(e.current)
+  if e.hotel.available and not e.hotel.floor_open:extra="F  入住、参观客房与退房"
+  elif use_car:extra="F   上车  ·  "+c.brand(g.nearest.t,g.nearest.code)
+  hint_box("E",current_hint,extra)
+ elif use_car:hint_box("F","乘坐叮叮车    U 线路图" if g.nearest.t==8 else "驾驶   "+c.brand(g.nearest.t,g.nearest.code))
+ elif not c.driving and g.tutorial>0. and g.msg_time<=0.:
+  txt("Shift  跑步      空格  跳跃      左键  挥拳      V  视角",center.x,h-59.,20,PAPER,BOLD,1,-1,true)
+ if not c.driving and g.melee!=null and (g.melee.hud_flash>.01 or g.melee.hud_hit_timer>.01):
+  var mf=g.melee.hud_flash
+  var mh=g.melee.hud_hit_timer
+  var col=Color(GOLD.r,GOLD.g,GOLD.b,clampf(mh*2.1,.0,.92)) if mh>.01 else Color(PAPER.r,PAPER.g,PAPER.b,clampf(mf*.62,.0,.62))
+  var r=10.+mf*8.+mh*6.
+  draw_arc(center,r,0.,TAU,24,col,2.1 if mh>.01 else 1.5,true)
+  cx(center.x,center.y,2.0,col)
+  if mh>.01 and g.melee.last_material!="":
+   var mat_cn=g.melee.MATERIAL_LABELS.get(g.melee.last_material,"")
+   if mat_cn!="":
+    txt(mat_cn,center.x,center.y+34.,16,Color(PAPER.r,PAPER.g,PAPER.b,clampf(mh*2.4,.0,.9)),BOLD,1,-1,true)
 
 func opt(n:int,dir:int):
+ var p=g.prefs
  match n:
   0:g.quality_pick(g.quality+dir)
-  1:g.toggle_fullscreen()
-  2:g.mouse_factor=clampf(g.mouse_factor+dir*.000266,.001064,.00532)
-  3:g.sound.muted=!g.sound.muted;g.sound.levels()
-  4:g.sound.radio()
-  5:g.air.set_weather(g.air.weather+dir)
-  6:g.light_pick(dir)
-  7:g.air.rayglass.request(not g.air.rayglass.enabled)
-  8:g.render_pick(g.air.scaler+dir)
+  1:g.render_pick(g.air.scaler+dir)
+  2:g.air.rayglass.request(not g.air.rayglass.enabled)
+  3:g.toggle_fullscreen()
+  4:
+   p.limit=posmod(p.limit+dir,p.LIMITS.size())
+   p.apply_display()
+  5:
+   p.vsync=not p.vsync
+   p.apply_display()
+  6:
+   g.air.set_weather(g.air.weather+dir)
+   if is_instance_valid(g.explore.interior):g.explore.interior.adapt()
+  7:g.light_pick(dir)
+  8:p.fps=not p.fps
+  9:g.mouse_factor=clampf(g.mouse_factor+dir*.000266,.001064,.00532)
+  10:g.pad.sensitivity=clampf(g.pad.sensitivity+dir*.1,.4,2.)
+  11:g.pad.deadzone=clampf(g.pad.deadzone+dir*.02,.06,.34)
+  12:g.pad.inverted=not g.pad.inverted
+  13:g.camera_zoom=clampf(g.camera_zoom+dir*.334,2.16,6.48)
+  14:g.veh_zoom=clampf(g.veh_zoom+dir*.72,4.3,13.8)
+  15:
+   g.sound.master=clampf(g.sound.master+dir*.05,.0,1.)
+   if dir>0:g.sound.muted=false
+   g.sound.levels()
+  16:
+   g.sound.muted=not g.sound.muted
+   g.sound.levels()
+  17:g.sound.radio()
  g.sound.cue("click")
+
 func action(tag:String,n:int):
+ if tag=="apm_map":
+  if n==4299:g.close_panel()
+  else:g.explore.interior.apm.choose(g.explore.interior,n-4200)
+  return
+ if tag=="hkg":
+  g.airport_menu.click(g,n)
+  return
+ if tag=="departures":
+  g.explore.interior.selector.click(g,n)
+  return
+ if tag=="walkbook":
+  g.walkbook.click(g,n)
+  return
  if tag=="reception":
   g.explore.hotel.apply(g.explore,n)
   return
@@ -859,12 +965,14 @@ func action(tag:String,n:int):
   "start":g.begin(false)
   "preview":g.view_harbour()
   "help":g.open_panel("help")
+  "help_swap":pad_help=not pad_help
   "settings":
    g.origin_panel=g.panel
    g.open_panel("settings")
   "map":
    g.open_panel("map")
   "opt":opt(n,1)
+  "opt_less":opt(n,-1)
   "quit":
    g.save_progress()
    g.shutdown()
@@ -909,10 +1017,24 @@ func back():
  if g.panel=="help":
   if g.help_back=="":g.close_panel()
   else:g.open_panel(g.help_back)
- elif g.panel=="settings":g.open_panel(g.origin_panel)
+ elif g.panel=="settings":
+  g.prefs.save(g)
+  g.open_panel(g.origin_panel)
  elif g.panel=="title":choice=title_list().size()-1
  else:g.close_panel()
 func keyboard(key):
+ if g.panel=="apm_map":
+  g.explore.interior.apm.map_key(g.explore.interior,key)
+  return
+ if g.panel=="hkg":
+  g.airport_menu.key(g,key)
+  return
+ if g.panel=="departures":
+  g.explore.interior.selector.key(g,key)
+  return
+ if g.panel=="walkbook":
+  g.walkbook.key(g,key)
+  return
  if g.panel=="reception":
   g.explore.hotel.key(g.explore,key)
   return
@@ -967,9 +1089,15 @@ func keyboard(key):
    if key in [KEY_LEFT,KEY_A,KEY_PAGEUP,KEY_RIGHT,KEY_D,KEY_PAGEDOWN]:
     local_section(floori(float(choice)/SECTION)+(-1 if key in [KEY_LEFT,KEY_A,KEY_PAGEUP] else 1))
     return
-  "settings":num=9
+  "settings":
+   num=ROWS*2
+   if key in [KEY_TAB,KEY_PAGEUP,KEY_PAGEDOWN]:
+    choice=(choice+ROWS)%num
+    g.sound.cue("click",-6.)
+    return
   "help":
-   if key in [KEY_ENTER,KEY_SPACE]:back()
+   if key==KEY_TAB:pad_help=not pad_help
+   elif key in [KEY_ENTER,KEY_SPACE]:back()
    return
   "ferry":num=4;pass_by=2;start=16
  if key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE]:
@@ -999,7 +1127,7 @@ func event_input(ev):
  elif ev is InputEventMouseMotion or ev is InputEventMouseButton:
   var xy=ev.position
   var click=ev is InputEventMouseButton and ev.pressed
-  if g.panel in ["promenade","rail","stations","ding"] and ev is InputEventMouseButton and ev.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+  if g.panel in ["promenade","rail","stations","ding","walkbook","departures"] and ev is InputEventMouseButton and ev.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
    if click:keyboard(KEY_UP if ev.button_index==MOUSE_BUTTON_WHEEL_UP else KEY_DOWN)
    return
   if g.panel=="map":
@@ -1161,8 +1289,8 @@ func floors():
  txt("G     首层大堂      /      L O B B Y",x+45.,y+126.,18,MUTED,BOLD)
  for i in a.options.size()+1:
   var roof=i==a.options.size()
-  var name_en="Observation Terrace" if roof else a.ENAME[a.options[i][0]]
-  var name_zh="天台观景" if roof else ["建筑设计室","编辑部","研究部"][a.options[i][0]]
+  var name_en="Observation Terrace" if roof else "Multi-tenant floor   /   01 – 04"
+  var name_zh="天台观景" if roof else ["建筑设计","传媒编辑","金融研究"][a.options[i][0]]+"  ·  另有三家租户"
   var floorname="R" if roof else str(a.options[i][1])+"F"
   var active=choice==i and on
   var top=y+162.+i*102.

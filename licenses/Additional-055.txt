@@ -1,0 +1,11 @@
+﻿暮港  /  HARBOURLIGHT 0.5.5
+本版为个人非官方游戏项目，地名和交通设施名用于标示场景。各项品牌归其权利人所有。
+场地布置参考香港迪士尼乐园公开导览图。站前街区、城堡和游乐设施由游戏自行建模，距离经过压缩。
+https://www.hongkongdisneyland.com/sales-materials/pdf/HongKongDisneylandParkFactsheet_01_ENG.pdf
+电车线路示意参考香港电车东行和西行路线图与 OSM 站点数据。游戏按现有路轨重排部分车站，西港城东行起点有约 60 米的偏移。
+https://hktramways.com/images/googleMap/HK-tram-route-map-EB.pdf
+https://hktramways.com/images/googleMap/HK-tram-route-map-WB.pdf
+天际走廊动线参考香港国际机场旅客指引，模型尺寸及内部陈设为游戏设计。
+https://www.hongkongairport.com/tc/passenger-guide/airport-facilities-services/special-needs-access
+© OpenStreetMap contributors. ODbL 1.0. https://www.openstreetmap.org/copyright
+地图衍生数据与读取方法见 MapData/README-055.txt。其余项目及素材的来源与许可见本目录既有说明。

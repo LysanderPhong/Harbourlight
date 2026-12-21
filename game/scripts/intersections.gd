@@ -102,6 +102,20 @@ func display(offset:float)->int:
 
 # Direction is in world space. The target is a speed limit at the vehicle
 # nose, rechecked at the same cadence as the driver's following distance.
+# Keep the crossing clear until the last walker reaches the opposite kerb.
+var occupied_crossings={}
+func occupancy(people:Array):
+ occupied_crossings.clear()
+ for w in people:
+  if w.has("cross_at") and w.i==2 and not w.arrived:
+   var p=w.body.position
+   var a=w.path[1]
+   var b=w.path[2]
+   var progress=(p-a).dot(a.direction_to(b))
+   # A walker blocked on the pavement must not hold every lane on red.
+   if progress>.94 and progress<a.distance_to(b)-.94 and w.pace>.17:
+    occupied_crossings[w.cross_center]=true
+
 func approach(pt:Vector3,direction:Vector3,half:float,speed:float)->float:
  var position=Vector2(pt.x,pt.z)
  var motion=Vector2(direction.x,direction.z)
@@ -126,12 +140,26 @@ func approach(pt:Vector3,direction:Vector3,half:float,speed:float)->float:
     var side=axis.cross(shift-motion*lead/absf(go))
     if absf(side)>row[2]+.14:continue
     var color=display(row[3])
+    if occupied_crossings.has(row[0]):color=2
     if color==0:continue
     if color==1 and speed>.4 and speed*speed/9.4>along:continue
     distance=along
  if distance>25.:return 40.
  return sqrt(maxf(.0,distance-.54)*6.31)
 
+
+func blocks_crossing(p:Vector3,angle:float,spec:Array)->bool:
+ var cell=district(p.x,p.z)
+ var dir=Vector2(sin(angle),cos(angle))
+ var at=Vector2(p.x,p.z)
+ for x in range(cell.x-1,cell.x+2):
+  for y in range(cell.y-1,cell.y+2):
+   for row in grid.get(Vector2i(x,y),[]):
+    var d=at-row[0]
+    var axis=row[1]
+    var half=absf(dir.dot(axis))*spec[0]*.5+absf(dir.cross(axis))*spec[1]*.5
+    if absf(d.dot(axis))<half+2.86 and absf(d.cross(axis))<row[2]+4.7:return true
+ return false
 
 func closest(where:Vector3):
  var pos=Vector2(where.x,where.z)
@@ -151,7 +179,7 @@ func closest(where:Vector3):
 func wait_for_green(who)->bool:
  if not who.has("cross_at"):return false
  if not ((who.s>0 and who.i==1) or (who.s<0 and who.i==2)):return false
- var eta:float=who.cross_span/who.speed+.68
+ var eta:float=who.cross_span/maxf(.1,who.speed)+.68
  var t=phase(who.cross_at)
  return t<16.82 or t>=minf(26.67,31.24-eta)
 
@@ -205,7 +233,11 @@ func people(host,here:Vector3,first:bool):
    var start=a-along*side*3.27
    var end=b+along*side*3.52
    if not tramway.refuge_clear(a,start) or not tramway.refuge_clear(b,end):continue
-   if not host.can_fit(host.d.grounded(start.x,start.y),.36) or not host.can_fit(host.d.grounded(end.x,end.y),.36):continue
+   # Check the full approach and exit, not just the ends of a 3 m leg.
+   # Avoid spawning a walker on the far side of a railing or a seated rider.
+   var entry=host.d.grounded(start.x,start.y)
+   var exit_point=host.d.grounded(end.x,end.y)
+   if not host.walker_clear(entry,p1-entry) or not host.walker_clear(p2,exit_point-p2):continue
    var route=[start.x,start.y,a.x,a.y,b.x,b.y,end.x,end.y]
    var person=host.add_person(here,first,route,0)
    if person==null:continue
@@ -221,5 +253,5 @@ func people(host,here:Vector3,first:bool):
    person.m.rotation.y=atan2(facing.x,facing.z)
    person.m.reset_physics_interpolation()
    appetite-=1
-   break
+   if not first or appetite==0:break
 

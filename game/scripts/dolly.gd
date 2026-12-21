@@ -1,6 +1,13 @@
 extends RefCounted
 # A steady unconstrained boom drives a separate, collision-safe boom. A pole
 # should never make the rig forget the natural velocity of the camera.
+#
+# The hard stop is a swept sphere (camera body radius) along the boom: a
+# single ray let corners, thin poles and protruding boxes pass beside the
+# camera until the near plane or body was already inside them. The sweep is
+# three-dimensional, so ceilings, floors and a camera starting inside a shape
+# are covered by the same test. Vehicle anticipation, roof clearance, the
+# sweep forecast and setback recovery remain in charge of feel.
 var neutral=Vector3.ZERO
 var previous=Vector3.ZERO
 var aim=Vector3.ZERO
@@ -9,9 +16,18 @@ var turn=Vector3.ZERO
 var setback=.0
 var anticipatory=.0
 var return_speed=.0
+var sweep_pull=.0
 var valid=false
-var ray=PhysicsRayQueryParameters3D.new()
 var probe_count=0
+# Camera body clearance, in metres. The near plane is 0.061 m and its widest
+# corner is ~0.11 m from the centre at 73 degrees FOV, so this also keeps the
+# near plane out of geometry the boom centre never touches.
+var clearance_radius=.22
+var ball=SphereShape3D.new()
+var cast=PhysicsShapeQueryParameters3D.new()
+var overlap=PhysicsShapeQueryParameters3D.new()
+var soft=preload("res://scripts/camera_clearance.gd").new()
+var start_overlaps=0
 # Identical empty predictions on successive frames are common during a
 # straight sprint. Reuse those only, for at most three ticks. The present
 # pose is always tested against the live physics space.
@@ -26,17 +42,47 @@ func _init():
  expire.resize(32)
  roots.resize(32)
  arms.resize(32)
+ ball.radius=clearance_radius
+ cast.shape=ball
+ cast.margin=.0
+ cast.collide_with_areas=false
+ cast.collide_with_bodies=true
+ overlap.shape=ball
+ overlap.margin=.0
+ overlap.collide_with_areas=false
+ overlap.collide_with_bodies=true
 
-func distance_to_wall(space:PhysicsDirectSpaceState3D,from:Vector3,dir:Vector3,length:float)->float:
- ray.from=from
- ray.to=from+dir
- var hit=space.intersect_ray(ray)
+# Clear boom length for a swept camera sphere. `dir` is the full boom vector
+# (its length is the unconstrained distance). Empty probes return `length`
+# exactly so the forecast cache can reuse them. Jolt's cast_motion ignores
+# shapes that already overlap at the origin, so that case is tested
+# explicitly and stops the boom instead of tunnelling through the obstacle.
+func distance_to_wall(space:PhysicsDirectSpaceState3D,from:Vector3,dir:Vector3,length:float,indoor:bool=false)->float:
  probe_count+=1
- if hit.is_empty():return length
- # Reserve space for the near clip plane when looking along a wall.
- var front=absf(hit.normal.dot(dir))/maxf(.001,length)
- var margin=clampf(.078/maxf(.07,front),.153,.336)
- return maxf(.173,from.distance_to(hit.position)-margin)
+ var total=dir.length()
+ if total<.0001:return length
+ var xf=Transform3D(Basis.IDENTITY,from)
+ overlap.transform=xf
+ cast.transform=xf
+ cast.motion=dir
+ if not space.intersect_shape(overlap,1).is_empty():
+  start_overlaps+=1
+  return .0
+ var result=space.cast_motion(cast)
+ if result.size()<2:return length
+ if result[0]>=.9995:return length
+ return maxf(.055,total*result[0]-.014)
+
+# Clear length taking both the collision layer and visual-only interior
+# boxes into account. Keep the single entry point so the forecast cache sees
+# the same combined answer as the hard stop.
+func clear_distance(space:PhysicsDirectSpaceState3D,from:Vector3,dir:Vector3,length:float,indoor:bool=false)->float:
+ var safe=distance_to_wall(space,from,dir,length,indoor)
+ if safe<=.0:return .0
+ if soft.active():
+  var visual=soft.clear(from,dir,length)
+  if visual<safe:safe=visual
+ return safe
 
 var omit:Array[RID]=[]
 var passing=[]
@@ -61,7 +107,9 @@ func gather(cars,eye:Vector3,range_m:float):
   # makes a bus edge graze the near plane gently as it starts moving.
   omit.append(node.get_rid())
   passing.append([inv,box.grow(.057),box.grow(.209),local_velocity,speed,acceleration])
- if not omit.is_empty():ray.exclude=omit
+ if not omit.is_empty():
+  cast.exclude=omit
+  overlap.exclude=omit
 
 func approaching(origin:Vector3,arm:Vector3,length:float,at:float)->float:
  var result=length
@@ -105,10 +153,14 @@ func clear_roof(cars,tgt:Vector3,goal:Vector3,dt:float,reset:bool):
  high_arm=want if reset else move_toward(high_arm,want,dt*(23. if want>high_arm else 4.8))
  return goal+Vector3.UP*high_arm
 
-func update(space:PhysicsDirectSpaceState3D,tgt:Vector3,goal:Vector3,dt:float,mask:int,reset:bool,driving:bool,cars=null)->Vector3:
+func update(space:PhysicsDirectSpaceState3D,tgt:Vector3,goal:Vector3,dt:float,mask:int,reset:bool,driving:bool,cars=null,indoor:bool=false)->Vector3:
  probe_count=0
- ray.collision_mask=mask
- ray.hit_from_inside=true
+ start_overlaps=0
+ cast.collision_mask=mask
+ overlap.collision_mask=mask
+ cast.exclude=[]
+ overlap.exclude=[]
+ omit.clear()
  stamp+=1
  var fresh=reset or not valid or previous.distance_squared_to(tgt)>25.
  if fresh or mask!=last_mask:clock.fill(0)
@@ -122,7 +174,9 @@ func update(space:PhysicsDirectSpaceState3D,tgt:Vector3,goal:Vector3,dt:float,ma
   setback=.0
   anticipatory=.0
   return_speed=.0
+  sweep_pull=.0
   valid=true
+  return neutral
  else:
   # Keep the orbit centred on the player during fast mouse movement. A
   # linear blend between opposite views used to cut through the vehicle.
@@ -153,8 +207,11 @@ func update(space:PhysicsDirectSpaceState3D,tgt:Vector3,goal:Vector3,dt:float,ma
  if total<.031:
   setback=.0
   return tgt
- var safe=distance_to_wall(space,tgt,relative,total)
- var required=total-safe
+ soft.track(tgt)
+ var min_boom=.225 if indoor else .17
+ var safe=clear_distance(space,tgt,relative,total,indoor)
+ var hard_required=total-safe
+ var sweep_required=.0
  var precaution=.0
  # Follow the lateral motion of both ends of the boom. Probe only while
  # sweeping across geometry or moving past an edge at shoulder height.
@@ -162,7 +219,7 @@ func update(space:PhysicsDirectSpaceState3D,tgt:Vector3,goal:Vector3,dt:float,ma
  var swing=turn.cross(relative)
  var a=velocity.slide(axis)
  var b=a+swing
- var side_sq=maxf(maxf(a.length_squared(),b.length_squared()),velocity.length_squared()*.023)
+ var side_sq=maxf(maxf(a.length_squared(),b.length_squared()),velocity.length()*.023)
  if not driving:gather(cars,tgt,total+minf(6.,velocity.length()*.31)+10.)
  if side_sq>.082 or not passing.is_empty():
   var samples=clampi(roundi(.29/maxf(.001,dt)),6,19)
@@ -170,7 +227,7 @@ func update(space:PhysicsDirectSpaceState3D,tgt:Vector3,goal:Vector3,dt:float,ma
   var along=velocity*forecast
   var limit=1.
   if along.length_squared()>.01:
-   var stop=distance_to_wall(space,tgt,along,along.length())
+   var stop=clear_distance(space,tgt,along,along.length(),indoor)
    limit=stop/along.length()
   var step=Basis.IDENTITY
   var rate=turn.length()
@@ -180,7 +237,7 @@ func update(space:PhysicsDirectSpaceState3D,tgt:Vector3,goal:Vector3,dt:float,ma
    var f=float(i)/float(samples+1)
    if f>limit:break
    var weight=1.-smoothstep(.0,1.,f)
-   if weight*(total-.173)<=required:break
+   if weight*(total-min_boom)<=maxf(hard_required,sweep_required):break
    looks=step*looks
    var origin=tgt+along*f
    if not passing.is_empty():
@@ -188,7 +245,7 @@ func update(space:PhysicsDirectSpaceState3D,tgt:Vector3,goal:Vector3,dt:float,ma
     precaution=maxf(precaution,(total-touch)*weight)
    var slot=(stamp+i)&31
    if clock[slot]==stamp+i and expire[slot]>=stamp and roots[slot].distance_squared_to(origin)<.000051 and arms[slot].distance_squared_to(looks)<.000051:continue
-   var free=distance_to_wall(space,origin,looks,total)
+   var free=clear_distance(space,origin,looks,total,indoor)
    if free==total:
     clock[slot]=stamp+i
     expire[slot]=stamp+3
@@ -196,24 +253,30 @@ func update(space:PhysicsDirectSpaceState3D,tgt:Vector3,goal:Vector3,dt:float,ma
     arms[slot]=looks
    else:
     clock[slot]=0
-    required=maxf(required,(total-free)*weight)
+    sweep_required=maxf(sweep_required,(total-free)*weight)
   if not omit.is_empty():
    omit.clear()
    passing.clear()
-   ray.exclude=omit
+   cast.exclude=omit
+   overlap.exclude=omit
  # Predicted motion is less certain when a bus is alternating between
  # braking and pulling away. Smooth the forecast, never today's hard stop.
  anticipatory=lerpf(anticipatory,precaution,1.-exp(-dt*11.71))
  if anticipatory<.001:anticipatory=.0
- required=maxf(required,anticipatory)
+ sweep_pull=lerpf(sweep_pull,sweep_required,1.-exp(-dt*(14.5 if indoor else 26.)))
+ if sweep_pull<.001:sweep_pull=.0
+ var required=maxf(hard_required,maxf(sweep_pull,anticipatory))
  # Keep the hard stop on contact and bound the speed of recovery. Resolving
  # a one-frame obstruction no longer produces a sharp rebound one tick later.
  if required>=setback:
-  setback=required
+  setback=required if hard_required>=setback else lerpf(setback,required,1.-exp(-dt*(18.5 if indoor else 34.)))
   return_speed=.0
  else:
-  var limit=minf(9.3,(setback-required)*9.4)
-  return_speed=move_toward(return_speed,limit,dt*89.)
+  var limit=minf(5.8 if indoor else 9.3,(setback-required)*(6.2 if indoor else 9.4))
+  return_speed=move_toward(return_speed,limit,dt*(52. if indoor else 89.))
   setback=move_toward(setback,required,return_speed*dt)
- var length=maxf(.17,total-setback)
- return tgt+axis*minf(length,safe)
+ var length=maxf(min_boom,total-setback)
+ # At hard contact the exact swept distance wins over the minimum boom: a
+ # camera squeezed against a wall may be nearer than min_boom, down to a
+ # near-plane-safe floor, instead of being left inside the wall.
+ return tgt+axis*minf(length,maxf(.095,safe))

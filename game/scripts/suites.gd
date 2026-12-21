@@ -53,6 +53,8 @@ func read():
  windows=preload("res://scripts/library.gd").json_file("res://world/vistas.hkd")
  promenade=JSON.parse_string(FileAccess.get_file_as_string("res://world/promenade.hkd"))
  for station in promenade:
+  if int(station[1])==1044263638:station[8]="中庭金球、楼上回廊与工艺展厅"
+  if int(station[1])==25589595:station[8]="穿过门厅，在电梯前按 F 叫梯"
   if int(station[1])!=623740603:continue
   station[4]=-400.959
   station[5]=-997.615
@@ -79,7 +81,7 @@ func transport_page(metro):
 func choose(e,idx:int):
  upper_floor=false
  tag=int(e.building_data[5]) if e.building_data.size()>=6 else -1
- tenant=int(e.city.shop_id(tag,idx)) if tag>=0 and idx>=0 and idx<7 else -1
+ tenant=int(e.city.shop_id(tag,idx)) if e.venue.is_empty() and tag>=0 and idx>=0 and idx<7 else -1
  entry_name=e.room_name
  original_tag=tenant
  var next=""
@@ -112,6 +114,9 @@ func vec(data:Array)->Vector3:
 func active()->bool:
  return not plan.is_empty()
 func fit(p:Vector3,y:float):
+ # The finance suite has a video wall in front of the rear collision slab.
+ # Keep the camera on the room side, including when leaving the lift.
+ if upper_floor and name_key=="highmark":p.z=minf(p.z,size.z-1.18)
  return Vector3(clampf(p.x,.16-size.x,size.x-.16),clampf(p.y,y+.227,y+size.y-.141),clampf(p.z,.167-size.z,size.z-.167))
 func position(e):
  var point=plan.start
@@ -327,14 +332,14 @@ func lift(e,destination=""):
  upper_floor=not upper_floor
  if upper_floor:
   assign(office_at() if destination=="" else destination)
-  e.room_name=entry_name+"  ·  "+(str(e.upper_number)+"F  " if e.upper_number>0 else "")+str(plan.title)
+  e.room_name=entry_name.get_slice(" · ",0)+"  ·  "+str(maxi(1,e.upper_number))+"F"
  else:
   assign("")
   e.lift_return=maxi(0,e.lift_number)
   e.room_name=entry_name
  e.make_room(1)
- if upper_floor:position(e)
- elif is_instance_valid(e.interior):e.interior.position_player()
+ if is_instance_valid(e.interior):e.interior.position_player()
+ elif upper_floor:position(e)
  else:
   e.g.player.position=e.ORIGIN+Vector3(.0,.047,1.735)
   e.g.yaw=.0
@@ -360,7 +365,7 @@ func hints(idx:int):
  if active() and plan.has("hint"):return "Q   "+str(plan.hint)
  if special_room():return "E   离开"
  if idx==1:
-  if upper_floor:return "F   回大堂    ·    Q   天台"
+  if upper_floor:return "F   查看工作简报    ·    Q   天台"
   var next_office=office_at()
   var destination="去研究部" if next_office=="highmark" else "去编辑部" if next_office=="gazette" else "去设计室"
   return "F   "+destination+"    ·    Q   天台"

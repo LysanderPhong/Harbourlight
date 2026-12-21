@@ -198,7 +198,10 @@ func update(h,dt:float,pace:float,flying:bool,turn:float,read_tracks:bool=true):
     gathering_from[i]=anchors[i]
     gathering_rot[i]=angles[i]
  else:stop_time=-1.
+ # Suppress acceleration spikes from grid precision and landing frames.
  var delta_v=(normalized-last_speed)/maxf(.0001,dt)
+ if flying or airborne or dt<=.0:delta_v=.0
+ elif h.is_local:delta_v=clampf(delta_v,-18.,13.)*smoothstep(.45,2.,absf(delta_v))
  reaching=lerpf(reaching,clampf(-delta_v*.047,.0,1.),1.-exp(-dt*23.))
  last_speed=normalized
  drive=lerpf(drive,clampf(delta_v*.006,-.091,.118),1.-exp(-dt*11.86))
@@ -206,7 +209,7 @@ func update(h,dt:float,pace:float,flying:bool,turn:float,read_tracks:bool=true):
  set_speed(lerpf(speed,normalized,.416 if normalized>speed else .211),dt)
  hz=clampf(normalized/stride,.0,1.986)
  if h.is_local and normalized>.692 and reaching>.0 and not flying:
-  hz=lerpf(hz,maxf(1.408,hz+.264),reaching*smoothstep(.8,2.6,normalized))
+  hz=lerpf(hz,minf(1.986,maxf(1.408,hz+.264)),reaching*smoothstep(.8,2.6,normalized))
  if flying:
   if not airborne:
    dominant=-1. if cos(phase*TAU-.617)>.0 else 1.

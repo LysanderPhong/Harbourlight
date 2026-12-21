@@ -12,6 +12,7 @@ var heights={}
 var station_evening=false
 var fronts={}
 var accessible={}
+var units=preload("res://scripts/nearby_units.gd").new()
 var main_gates={}
 var addresses_by_block={}
 var core_portals=[]
@@ -40,7 +41,7 @@ func gate(at:Vector3,move:Vector3):
     var v=p-d[1]
     var front=v.dot(n)
     var offset=absf(v.cross(n))
-    var reach=1.08 if d[4]==2 else (.973 if d[4]==3 else .875)
+    var reach=1.23 if d[4]==2 or d[4]==0 else (.973 if d[4]==3 else 1.08)
     if front<-.136 or front>reach or offset>d[3]:continue
     var cost=offset+.298*absf(front-.691)+.366*(1.-toward)
     if cost<score and accessible.has(d[0]):
@@ -80,10 +81,23 @@ var high_rises:Dictionary={}
 var closeups=[]
 var rooftops=[]
 var deferred_envelopes=[]
-func cladding(full:bool):
+var warm_queue:Array=[]
+var warm_envelope_cursor:int=0
+func apply_cladding_lod(shape:MeshInstance3D,tier:int,q:int):
+ # Retain broad landmark facades longer, within the 1240 m streaming radius.
+ var size=shape.mesh.get_aabb().size
+ var span=maxf(size.x,size.z)
+ var landmark=smoothstep(42.,112.,span)
+ var reach=[156.,384.,881.][q] if tier==1 else [41.,116.,229.][q]
+ shape.visibility_range_end=reach*(1.+landmark*[.0,.061,.156][q])
+ shape.visibility_range_end_margin=clampf(reach*.04,3.,30.)
+ shape.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if (tier==1 and q>0) or q==2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+func cladding(full:bool=false,origin:Vector3=Vector3.ZERO):
  var schedule=JSON.parse_string(FileAccess.get_file_as_string("res://world/ensemble.hkd"))
- deferred_envelopes=schedule
- if full:clad_cell(Vector3.ZERO,true)
+ deferred_envelopes=schedule if schedule is Array else []
+ warm_envelope_cursor=0
+ clad_cell(origin,full)
 
 func clad_cell(origin:Vector3,preload_all:bool=false):
  if deferred_envelopes.is_empty():return
@@ -99,17 +113,14 @@ func clad_cell(origin:Vector3,preload_all:bool=false):
   var tier=int(item[6])
   var shape=library.instance(item[1],high_rises[id],Vector3(item[2],item[3],item[4]),item[5],Vector3.ONE,10 if tier==1 else 2)
   shape.name="Envelope_"+item[1]
-  shape.visibility_range_end_margin=6.
+  apply_cladding_lod(shape,tier,world_lod)
   closeups.append([shape,tier])
  deferred_envelopes=remaining
- cladding_quality(world_lod)
+ if warm_envelope_cursor>deferred_envelopes.size():warm_envelope_cursor=0
 
 func cladding_quality(q:int):
  for link in closeups:
-  var tier=link[1]
-  var shape=link[0]
-  shape.visibility_range_end=([156.,384.,881.][q] if tier==1 else [41.,116.,229.][q])
-  shape.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if (tier==1 and q>0) or q==2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  apply_cladding_lod(link[0],link[1],q)
 
 var paving:Dictionary={}
 var ridges:Array=[]
@@ -278,6 +289,8 @@ func read_life():
      if not interactive_grid.has(k):interactive_grid[k]=[]
      interactive_grid[k].append(ref)
 
+ units.setup(self)
+
 func doors_at(at:Vector2):
  return interactive_grid.get(Vector2i((at/DOOR_CELL).floor()),[])
 
@@ -294,7 +307,11 @@ func static_mesh(path:String,parent:Node3D,layer:int=1,shadows=true) -> MeshInst
  var p=MeshInstance3D.new()
  if road_meshes.has(path):p.mesh=road_meshes[path]
  elif wire_meshes.has(path):p.mesh=wire_meshes[path]
- else:p.mesh=library.mesh_from(path)
+ else:
+  var m=library.mesh_from(path)
+  if path.begins_with("res://world/paving/") or path.begins_with("res://world/ridge/"):road_meshes[path]=m
+  elif path.begins_with("res://world/wires/"):wire_meshes[path]=m
+  p.mesh=m
  p.layers=layer
  if not shadows:p.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  parent.add_child(p)
@@ -337,22 +354,52 @@ func load_city(origin:Vector3,full=true,frame_pacing=false):
        rooftops.append(cap)
     else:
      paving[id]=file
-     if full or distance<2600.:road_meshes[file]=library.mesh_from(file)
+     if distance<1850.:road_meshes[file]=library.mesh_from(file)
+     elif full:warm_queue.append([distance,file,0,center])
    if frame_pacing and Time.get_ticks_msec()-timer>67:
     await get_tree().process_frame
     timer=Time.get_ticks_msec()
  for f in DirAccess.get_files_at("res://world/wires"):
   if f.ends_with(".hkm"):
    var path="res://world/wires/"+f
-   wire_meshes[path]=library.mesh_from(path)
+   var wxy=f.get_basename().split("_")
+   var wcenter=(Vector2(int(wxy[0]),int(wxy[1]))+Vector2(.5,.5))*180. if wxy.size()>=2 else po
+   var wdist=wcenter.distance_to(po)
+   if wdist<1850.:wire_meshes[path]=library.mesh_from(path)
+   elif full:warm_queue.append([wdist,path,1,wcenter])
    if frame_pacing and Time.get_ticks_msec()-timer>45:
     await get_tree().process_frame
     timer=Time.get_ticks_msec()
- cladding(full)
+ warm_queue.sort_custom(func(a,b0):return a[0]>b0[0])
+ cladding(false,origin)
  update_area(origin,true)
  cached_blocks=full
  built=true
  print("Harbourlight | built ",high_rises.size()," urban blocks and ",ridges.size()," ridges in ",Time.get_ticks_msec()-start," ms")
+
+func reprioritize_warm(origin:Vector3):
+ if warm_queue.size()<=1:return
+ var po=Vector2(origin.x,origin.z)
+ for entry in warm_queue:
+  entry[0]=entry[3].distance_to(po)
+ warm_queue.sort_custom(func(a,b0):return a[0]>b0[0])
+
+func background_warm(budget_usec:int=1400):
+ if not built or library==null:return
+ var t0=Time.get_ticks_usec()
+ if not library.district_lines_loaded:
+  if library.poll_district_lines() and Time.get_ticks_usec()-t0>=budget_usec:return
+ while not warm_queue.is_empty() and Time.get_ticks_usec()-t0<budget_usec:
+  var entry=warm_queue.pop_back()
+  var path:String=entry[1]
+  if entry[2]==0:
+   if not road_meshes.has(path):road_meshes[path]=library.mesh_from(path)
+  else:
+   if not wire_meshes.has(path):wire_meshes[path]=library.mesh_from(path)
+ while warm_envelope_cursor<deferred_envelopes.size() and Time.get_ticks_usec()-t0<budget_usec:
+  var mkey:String=deferred_envelopes[warm_envelope_cursor][1]
+  warm_envelope_cursor+=1
+  if not library.models.has(mkey):library.model(mkey)
 
 var airport
 var avenue
@@ -399,7 +446,10 @@ func air_traffic(pos:Vector3,seconds:float,force=false):
  airport.update(pos,seconds,force)
 
 func update_area(pos:Vector3,force=false):
- if force:air_traffic(pos,.0,true)
+ if force:
+  air_traffic(pos,.0,true)
+  reprioritize_warm(pos)
+ units.update(self,pos,force)
  region.refresh(self,pos,force)
  edgefield.follow(pos,force)
  var id=Vector2i(floori(pos.x/410.),floori(pos.z/410.))
@@ -444,7 +494,9 @@ func street_y(x:float,z:float,reference=-5000.)->float:
  var level=ground(x,z)+paths.rise(x,z)
  if x>=-12845.25 and x<=-12776.25 and z>=-2231. and z<=-2092.:return 2.142
  if (x>=minimum.x and x<=maximum.x and z>=minimum.y and z<=maximum.y) or region.bridge_map.is_empty():return level
- if reference< -4000. and region.land_at(x,z):return level
+ if reference< -4000. and region.land_at(x,z):
+  if region.walk_bins.has(Vector2i(floori(x/12.),floori(z/12.))):return region.local_walk(x,z,level,reference)
+  return level
  if reference> -4000.:return region.local_walk(x,z,level,reference)
  return region.upper(x,z,level,reference)
 

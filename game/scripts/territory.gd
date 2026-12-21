@@ -24,8 +24,16 @@ var walk_faces:PackedByteArray
 var walk_bins={}
 # Vertical surface queries use the triangles that actually appear in the road
 # mesh. Only the occupied cell is decoded and there is no ray from sky level.
+var ridge_tiles={}
+var ridge_thin={}
+var bank_plants={}
 func index_walks():
+ var trails=JSON.parse_string(inflate("ridge_index").get_string_from_utf8())
+ bank_plants=trails.plants
+ for tile in trails.tiles:ridge_tiles[Vector2i(int(tile[0]),int(tile[1]))]=true
+ for sector in trails["clear"]:ridge_thin[int(sector)]=trails["clear"][sector]
  walk_faces=inflate("walk_faces")
+ walk_faces.append_array(inflate("ridge_treads"))
  var pos=0
  while pos+8<=walk_faces.size():
   var key=Vector2i(walk_faces.decode_s16(pos),walk_faces.decode_s16(pos+2))
@@ -50,7 +58,8 @@ func local_walk(x:float,z:float,ground:float,ref:float)->float:
   var v=b.cross(delta)/area
   if u<-.001 or v<-.001 or u+v>1.001:continue
   var h=walk_faces.decode_float(ix+4)*(1.-u-v)+walk_faces.decode_float(ix+16)*u+walk_faces.decode_float(ix+28)*v
-  if h<=maxf(ground,ref)+.248:best=maxf(best,h)
+  # A newly spawned walker may be well above the underlying hillside.
+  if ref< -4000. or h<=maxf(ground,ref)+.248:best=maxf(best,h)
  return best
 
 var elevations:PackedByteArray
@@ -61,7 +70,7 @@ var started=false
 var last_rebuild=0
 var cache={}
 var order=[]
-var ranges={"t":1783.,"r":10836.,"b":4016.,"d":1642.,"f":2867.,"c":1280.,"u":1924.,"p":904.,"v":975.,"j":885.}
+var ranges={"t":2850.,"r":12800.,"b":5600.,"d":2600.,"f":4200.,"c":2200.,"u":3000.,"p":1600.,"v":1750.,"j":1600.}
 func inflate(file:String)->PackedByteArray:
  var path="res://world/"+file+".hkd"
  if not FileAccess.file_exists(path):return PackedByteArray()
@@ -73,9 +82,17 @@ var lighting_tiles={}
 var field_layers={}
 var shadegrid:FileAccess
 var atlas:Texture2DArray
+const LIT_SURFACES=["facade","terrain","road","roof","crown","walk","track","runway"]
+var shade_queue=[]
+var shade_mask=Vector4i.ZERO
+var shade_last_frame=-1
+var shade_uploads=0
+func publish_mask(city):
+ for name in LIT_SURFACES:
+  city.library.mats[name].set_shader_parameter("districts_ready",shade_mask)
+
 func occlusion_at(city,center:Vector2i):
  if shadegrid==null or center==near_grid:return
- var at=Vector2i(0,0)
  if atlas==null:
   atlas=Texture2DArray.new()
   var layers:Array[Image]=[]
@@ -85,30 +102,43 @@ func occlusion_at(city,center:Vector2i):
   if atlas.create_from_images(layers)!=OK:
    shadegrid=null
    return
+  for name in LIT_SURFACES:city.library.mats[name].set_shader_parameter("districts_light",atlas)
+ near_grid=center
+ # A teleport invalidates previous requests. Keep overlapping ring slots, but
+ # never sample a tile from the other edge until its replacement is ready.
+ shade_mask=Vector4i.ZERO
+ shade_queue.clear()
  for y in range(-4,5):
   for x in range(-4,5):
-   at=center+Vector2i(x,y)
-   var layer=posmod(at.x,9)+9*posmod(at.y,9)
+   var at=center+Vector2i(x,y)
+   if at.x<0 or at.x>=NX or at.y<0 or at.y>=NZ:continue
    var k=at.x+at.y*NX
-   if field_layers.get(layer,-2)==k:continue
-   if not lighting_tiles.has(k) or at.x<0 or at.x>=NX or at.y<0 or at.y>=NZ:
-    if field_layers.has(layer):
-     var neutral=Image.create(384,384,false,Image.FORMAT_RGBA8)
-     neutral.fill(Color(0.,0.,1.,0.))
-     atlas.update_layer(neutral,layer)
-     field_layers.erase(layer)
-    continue
-   var item=lighting_tiles[k]
-   shadegrid.seek(item.x)
-   var data=shadegrid.get_buffer(item.y).decompress(589824,FileAccess.COMPRESSION_DEFLATE)
-   if data.size()!=589824:continue
-   atlas.update_layer(Image.create_from_data(384,384,false,Image.FORMAT_RGBA8,data),layer)
-   field_layers[layer]=k
- for name in ["facade","terrain","road","roof","crown","walk","track","runway"]:
-  var m=city.library.mats[name]
-  if near_grid.x== -500:m.set_shader_parameter("districts_light",atlas)
-  m.set_shader_parameter("districts_centre",Vector2(center))
- near_grid=center
+   if not lighting_tiles.has(k):continue
+   var layer=posmod(at.x,9)+9*posmod(at.y,9)
+   if field_layers.get(layer,-1)==k:
+    shade_mask[layer/21]|=1<<(layer%21)
+   else:shade_queue.append(Vector3i(x*x+y*y,k,layer))
+ shade_queue.sort_custom(func(a,b):return a.x>b.x)
+ for name in LIT_SURFACES:city.library.mats[name].set_shader_parameter("districts_centre",Vector2(center))
+ publish_mask(city)
+
+func publish_shade(city):
+ if shade_queue.is_empty() or shade_last_frame==Engine.get_process_frames():return
+ shade_last_frame=Engine.get_process_frames()
+ var began=Time.get_ticks_usec()
+ for i in 2:
+  if shade_queue.is_empty() or (i>0 and Time.get_ticks_usec()-began>=1200):break
+  var task:Vector3i=shade_queue.pop_back()
+  var item=lighting_tiles[task.y]
+  shadegrid.seek(item.x)
+  var data=shadegrid.get_buffer(item.y).decompress(589824,FileAccess.COMPRESSION_DEFLATE)
+  if data.size()!=589824:continue
+  atlas.update_layer(Image.create_from_data(384,384,false,Image.FORMAT_RGBA8,data),task.z)
+  field_layers[task.z]=task.y
+  shade_mask[task.z/21]|=1<<(task.z%21)
+  shade_uploads+=1
+ publish_mask(city)
+
 func setup():
  if RenderingServer.get_rendering_device()!=null and FileAccess.file_exists("res://world/shadegrid.hkd"):
   shadegrid=FileAccess.open("res://world/shadegrid.hkd",FileAccess.READ)
@@ -187,19 +217,32 @@ func upper(x:float,z:float,baseline=-5000.,ref=-5000.)->float:
    best=deck
    delta=absf(ref-deck)
  return best
+var grove_horizon=4050.
 func tree_patch(city,k:int):
  var v=forest_table[k]
  var mm=MultiMesh.new()
  mm.transform_format=MultiMesh.TRANSFORM_3D
  mm.use_custom_data=true
  mm.mesh=city.library.model("treetop")
- mm.instance_count=v.y
- mm.buffer=forest_data.slice(v.x,v.x+64*v.y).to_float32_array()
+ var buf=forest_data.slice(v.x,v.x+64*v.y).to_float32_array()
+ var count:int=v.y
+ if ridge_thin.has(k):
+  # Indices are sorted in the source pack. Swap from the tail backwards.
+  var skip=ridge_thin[k]
+  for j in range(skip.size()-1,-1,-1):
+   var at=int(skip[j])
+   if at<0 or at>=count:continue
+   count-=1
+   for t in 16:buf[16*at+t]=buf[16*count+t]
+  buf.resize(count*16)
+ mm.instance_count=count
+ if count>0:mm.buffer=buf
  var node=MultiMeshInstance3D.new()
  node.multimesh=mm
  node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  node.layers=2
  city.surface_root.add_child(node)
+ node.set_instance_shader_parameter("grove_horizon",grove_horizon)
  return node
 func put(city,key:String,k:int):
  var kind=key.left(1)
@@ -218,7 +261,9 @@ func put(city,key:String,k:int):
   else:
    node=city.static_mesh(PATH+key+".hkm",city.surface_root,layer,shade)
  node.name="HK_"+key
- node.visibility_range_end=ranges[kind]+871.+(2535. if kind in ["f","b","c"] else .0)
+ node.visibility_range_end=ranges[kind]+1100.+(2900. if kind in ["f","b","c"] else .0)
+ node.visibility_range_end_margin=160.
+ if kind=="b" and flight_view:node.visibility_range_end=12500.
  active[key]=node
  installed+=1
  if kind=="t" or kind=="r":
@@ -231,27 +276,44 @@ func drop(key):
   obj.visible=false
   cache[key]=obj
   order.append(key)
-  if order.size()>64:
+  # Trim only inactive meshes, without polling the renderer per tile.
+  for surplus in mini(3,order.size()-[48,88,128][clampi(grain,0,2)]):
    var first=order.pop_front()
    cache[first].queue_free()
    cache.erase(first)
  else:obj.queue_free()
 var expansion=1.
+var flight_view=false
+func set_flight_view(enabled_now:bool):
+ if flight_view==enabled_now:return
+ flight_view=enabled_now
+ for key in active:
+  if key.begins_with("b"):active[key].visibility_range_end=12500. if flight_view else ranges.b+4000.
+ # Invalidate the cell on both transitions, even if the player has not moved.
+ centre=Vector2i(9999,9999)
+
 func refresh(city,p0:Vector3,force:bool):
  if not enabled:return
  var p=Vector2(p0.x,p0.z)
+ var center=Vector2i(((p-Vector2(ORIGIN_X,ORIGIN_Z))/PITCH).floor())
+ if center!=near_grid:occlusion_at(city,center)
  var new_cell=Vector2i((p/256.).floor())
  var full=grain!=city.world_lod
  if new_cell!=centre or force or full:
   requests+=1
   centre=new_cell
   grain=city.world_lod
-  var factor=[.62,.814,1.][grain]
+  var factor=[.72,.92,1.15][grain]
   # An uninterrupted sightline at Chek Lap Kok exposes entire ridges across
   # the water. Extend those parts of the skyline on the highest profile.
   var gulf=expansion*(1.-smoothstep(2617.,4986.,p.distance_to(Vector2(-25041.,-2408.)))) if grain==2 else .0
-  var center=Vector2i(((p-Vector2(ORIGIN_X,ORIGIN_Z))/PITCH).floor())
-  occlusion_at(city,center)
+  # Account for the diagonal of a 1152 m cell and the 256 m update grid.
+  # Distant crowns finish fading before their sector leaves the working set.
+  var horizon=minf(7400.,ranges.f*factor-780.+2420.*gulf)
+  if not is_equal_approx(grove_horizon,horizon):
+   grove_horizon=horizon
+   for key in active:
+    if key.begins_with("f"):active[key].set_instance_shader_parameter("grove_horizon",horizon)
   var count=ceili((ranges.r*factor+975.)/PITCH)
   var wanted={}
   queue.clear()
@@ -270,10 +332,18 @@ func refresh(city,p0:Vector3,force:bool):
       if kind=="f":keep+=2420.*gulf
       elif kind=="b":keep+=1707.*gulf
       elif kind=="c":keep+=625.*gulf
+     if flight_view and kind=="b":
+      keep=maxf(keep,[7750.,9600.,12050.][grain]+(360. if active.has(key) else .0))
      if d>keep and kind!="t":continue
      wanted[key]=true
      if not active.has(key):
-      queue.append([d+(.0 if kind=="t" else 4. if kind=="b" else 8.),key,k])
+      var priority=d+(.0 if kind=="t" else 4. if kind=="b" else 8.)
+      if flight_view:
+       # Draw the terrain and skyline before loading small props after a long skip.
+       if kind=="b":priority=d*.46
+       elif kind in ["t","r"]:priority=d*.55
+       elif kind not in ["d","c"]:priority+=1320.
+      queue.append([priority,key,k])
   for key in active.keys():
    if not wanted.has(key):
     if key.left(1) in ["t","r"]:
@@ -284,6 +354,7 @@ func refresh(city,p0:Vector3,force:bool):
   last_rebuild=Time.get_ticks_msec()
  var started_us=Time.get_ticks_usec()
  var room_time=2010 if grain>=1 else 1530
+ if flight_view and not queue.is_empty() and queue.back()[0]<2450.:room_time=3700
  while not queue.is_empty():
   var next=queue.back()
   if (not force or next[0]>4220.) and Time.get_ticks_usec()-started_us>room_time:break

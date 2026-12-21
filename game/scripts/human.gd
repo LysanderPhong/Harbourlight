@@ -71,6 +71,14 @@ var chest_q=Quaternion.IDENTITY
 var arm_pose=[]
 var idle_shift=.0
 var balance=preload("res://scripts/balance.gd").new()
+var punch_state:Dictionary={"active":false,"hand":-1.,"weight":.0,"extend":.0,"windup":.0,"power":1.}
+var flinch:float=.0
+var flinch_cd:float=.0
+var flinch_side:float=1.
+var flinch_look:float=.0
+var flinch_gesture:float=.0
+var stagger_vel:Vector3=Vector3.ZERO
+var stagger_time:float=.0
 
 func build(key:String, main_actor=false,wardrobe_dye:String=""):
  skin_id=key
@@ -297,13 +305,47 @@ func add_groom():
  attachment("Head").add_child(w)
  
 func costume(lib):
- if not is_local or pulse:return
+ if not is_local or watch:return
  sling.fit(self,lib)
  watch=lib.instance("watch",attachment("ElbowL"))
- pinned=lib.instance("clip",attachment("root"),Vector3(-.184,.006,.105))
- pulse=lib.instance("prism",self)
- pulse.visible=false
+ pinned=null
+ pulse=null
  animate(.0,.0,false,false,.0)
+
+func set_punch_state(st:Dictionary):
+ punch_state=st
+
+func react_melee(from_pos:Vector3,power:float=1.0)->bool:
+ if is_local or flinch_cd>.0 or balance.active:return false
+ var rel=global_position-from_pos
+ rel.y=.0
+ var local_rel=basis.orthonormalized().inverse()*rel
+ flinch_side=1. if local_rel.x>=.0 else -1.
+ var to_attacker=basis.orthonormalized().inverse()*(-rel)
+ flinch_look=clampf(atan2(to_attacker.x,maxf(.15,to_attacker.z)),-.72,.72)
+ flinch=clampf(.78+.22*power,.75,1.0)
+ flinch_cd=.55
+ flinch_gesture=1.0
+ brace(.42+.24*power,flinch_side)
+ return true
+
+func apply_safe_stagger(delta_vec:Vector3):
+ var flat=delta_vec
+ flat.y=.0
+ if flat.length_squared()<.0001:return
+ var safe_vec=flat
+ var world=get_world_3d()
+ if world!=null:
+  var start=global_position+Vector3.UP*.92
+  var dir=flat.normalized()
+  var q=PhysicsRayQueryParameters3D.create(start,start+dir*(flat.length()+.38),1)
+  var hit=world.direct_space_state.intersect_ray(q)
+  if not hit.is_empty():
+   var clear_dist=maxf(.0,hit.position.distance_to(start)-.38)
+   safe_vec=dir*minf(flat.length(),clear_dist)
+ if safe_vec.length_squared()>.0001:
+  stagger_time=.16
+  stagger_vel=safe_vec/stagger_time
 
 func brace(strength:float,side:float):
  stumble=maxf(stumble,clampf(strength,.0,1.))
@@ -371,6 +413,16 @@ func rot(k:String,x:float,y:float=0.,z:float=0.):
 
 func animate(delta:float,speed:float,air:bool,armed:bool,tilt:float)->bool:
  if contact:shoeprints(delta,speed>.128)
+ flinch_cd=maxf(.0,flinch_cd-delta)
+ flinch=move_toward(flinch,.0,delta*1.45)
+ flinch_gesture=move_toward(flinch_gesture,.0,delta*1.12)
+ if stagger_time>.0:
+  var step_dt=minf(delta,stagger_time)
+  stagger_time-=step_dt
+  position+=stagger_vel*step_dt
+  stagger_vel=stagger_vel.move_toward(Vector3.ZERO,delta*4.2)
+ var f_curve=sin(flinch*PI*.88)*flinch
+ var g_curve=smoothstep(.0,.25,flinch_gesture)*(1.-smoothstep(.55,1.,1.-flinch_gesture))
  attention.react(self,delta,speed)
  if not is_local or sitting:
   lid_clock+=delta
@@ -384,9 +436,11 @@ func animate(delta:float,speed:float,air:bool,armed:bool,tilt:float)->bool:
  if sitting:
   if onboard:
    onboard.play(self,delta)
+   if f_curve>.001:_apply_flinch_overlay(f_curve,g_curve)
    return false
   if not workplace.is_empty():
    work_cycle(delta)
+   if f_curve>.001:_apply_flinch_overlay(f_curve,g_curve)
    return false
   breath+=delta*1.56
   var drift=sin(breath+phase)
@@ -409,6 +463,7 @@ func animate(delta:float,speed:float,air:bool,armed:bool,tilt:float)->bool:
    rot("Hand"+k,.102,.108*s,.10*s)
   if reading and phone:
    phone.position=(palm("R")+palm("L"))*.5+Vector3(0,.016,.015)
+  if f_curve>.001:_apply_flinch_overlay(f_curve,g_curve)
   return false
  var pace=clampf(speed,0.,7.8)
  var yaw_delta=angle_difference(prior_yaw,rotation.y)
@@ -427,13 +482,19 @@ func animate(delta:float,speed:float,air:bool,armed:bool,tilt:float)->bool:
  stumble=move_toward(stumble,.0,delta*1.58)
  var jolt=sin(stumble*2.42)*stumble
  var sink=sin(PI*landing)
- var bank=clampf(yaw_delta/maxf(delta,.001)*.034,-.198,.198)*cycle
+ var turn_speed=yaw_delta/maxf(delta,.001)
+ var steering=clampf(turn_speed,-4.8,4.8)*(1.-airtime)
+ var bank=steering*lerpf(.012,.042,quick)*cycle
  lean=lerpf(lean,bank,1.-exp(-delta*8.33))
  var v=sin(breath)
  kick=move_toward(kick,.0,delta*5.89)
- var recoil=sin(kick*PI)*kick
- aim_amt=move_toward(aim_amt,1. if armed else 0.,delta*(3.91 if armed else 3.19))
- var aim=smoothstep(.139,.95,aim_amt)
+ var recoil=.0
+ aim_amt=.0
+ var aim=.0
+ var pw=float(punch_state.get("weight",.0)) if is_local else .0
+ var p_ext=float(punch_state.get("extend",.0)) if is_local else .0
+ var p_wind=float(punch_state.get("windup",.0)) if is_local else .0
+ var p_hand=float(punch_state.get("hand",-1.)) if is_local else -1.
  var support=cos(phase)*cycle
  var load=smoothstep(.0,1.,cycle)
  var pose_weight=load*(1.-.55*airtime)
@@ -472,23 +533,28 @@ func animate(delta:float,speed:float,air:bool,armed:bool,tilt:float)->bool:
  steps.solve(leg_data[1],rig,origin+hip_q*leg_data[1].hip,hip_q,right_foot,1)
  var fatigue=sin(breath*.48)*.009
  var stoop=.039*(1.-frame_weight)+.136*airtime+.174*sink+.271*jolt+steps.drive*1.16+.105*sprint
- var spine=Vector3(stoop*.64+.008*v+.035*recoil,-aim*.116,-lean*.42-.13*jolt*stumble_side)
- var chest=Vector3(stoop*.36+.009*v-.144*recoil,-aim*.148+fatigue,-lean*.33-.18*jolt*stumble_side)
+ var spine=Vector3(stoop*.64+.008*v+.09*p_ext-.19*f_curve,(p_wind*.18-p_ext*.26)*p_hand-.16*f_curve*flinch_side,-lean*.42-.13*jolt*stumble_side+.11*f_curve*flinch_side)
+ var chest=Vector3(stoop*.36+.009*v+.07*p_ext-.24*f_curve+fatigue,(p_wind*.24-p_ext*.34)*p_hand-.22*f_curve*flinch_side,-lean*.33-.18*jolt*stumble_side+.15*f_curve*flinch_side)
  spine.y+=sin(phase-.073)*.034*sprint
- chest.y+=sin(phase-.113)*.045*sprint
+ chest.y+=sin(phase-.113)*.045*sprint+lean*.32*guide
+ # Shift the shoulders over the supporting leg and absorb braking.
+ chest.z-=.018*support*(1.-quick)*pose_weight*guide
+ spine.x-=.036*steps.reaching*pose_weight*guide
  chest.x+=.017*sprint*cos(2.*phase-.56)
  var s_q=Quaternion.from_euler(spine)*Quaternion.IDENTITY.slerp(steps.q(2),frame_weight*guide)
  var c_q=Quaternion.from_euler(chest)*Quaternion.IDENTITY.slerp(steps.q(3),frame_weight*guide)
  rig.set_bone_pose_rotation(bones.Spine,s_q)
  rig.set_bone_pose_rotation(bones.Chest,c_q)
  chest_q=hip_q*s_q*c_q
- head_yaw=lerpf(head_yaw,clampf(-yaw_delta/maxf(delta,.001)*.022,-.221,.221),1.-exp(-delta*9.6))
+ # Local forward is +Z. Look into the turn before the torso catches up.
+ var look_in=steering*.046*(1.-aim)
+ head_yaw=lerpf(head_yaw,look_in,1.-exp(-delta*(15. if absf(look_in)>absf(head_yaw) else 7.)))
  var glance=sin(.74*breath+phase_offset*13.9)*smoothstep(1.,4.,still)*.176
  if not is_local:
   var glance_clock=.432*breath+phase_offset*19.3
   var look=smoothstep(.317,.987,cos(glance_clock*1.351))
   glance+=.329*look*sin(.81*glance_clock)-.061*sin(1.652*glance_clock+.81)
- var glance_q=Quaternion.from_euler(Vector3(-stoop*.87+.014*v-.344*tilt+.058*sink+.117*jolt,head_yaw+.241*aim+glance*(1.-aim),.119*lean+.21*jolt*stumble_side))
+ var glance_q=Quaternion.from_euler(Vector3(-stoop*.87+.014*v-.344*tilt+.058*sink+.117*jolt-.24*f_curve,head_yaw+glance+flinch_look*f_curve,.119*lean+.21*jolt*stumble_side+.18*f_curve*flinch_side))
  rig.set_bone_pose_rotation(bones.Head,glance_q*Quaternion.IDENTITY.slerp(steps.q(4),frame_weight*guide))
  for s in [-1.,1.]:
   var key="L" if s>0. else "R"
@@ -500,53 +566,85 @@ func animate(delta:float,speed:float,air:bool,armed:bool,tilt:float)->bool:
   var wrist=Vector3(-.081,-.081*s,.082*s)
   var clav=Vector3(reach,-.06*s,out)
   var bent=Vector3(elbow,-.097*s,.012*s)
-  if is_local:
-   var across=sin(PI*aim_amt)
-   if s<0.:
-    clav=clav.lerp(Vector3(.28,.044,-.052),smoothstep(0.,.181,aim_amt))
-    clav=clav.lerp(Vector3(-1.264-.769*tilt-.104*recoil,.203+.078*tilt,-.046),aim)
-    bent=bent.lerp(Vector3(-.81-.866*across,-.173,.156),smoothstep(.0,.287,aim_amt))
-    bent=bent.lerp(Vector3(-.644-.268*tilt-.261*recoil,.066,-.018),smoothstep(.49,.989,aim_amt))
-    wrist=wrist.lerp(Vector3(.088,-.078,-.052),aim)
+  if is_local and pw>.001:
+   var is_strike=(s*p_hand)>.0
+   if is_strike:
+    # Windup pulls shoulder/elbow back, strike drives fist straight forward
+    var pitch_bias=clampf(tilt,-.68,.68)
+    var wind_arm=Vector3(.38,-.22*s,.14*s)
+    var wind_elb=Vector3(-1.58,-.24*s,.08*s)
+    var ext_arm=Vector3((-1.54 if first_person else -1.36)-.58*pitch_bias,-.28*s if first_person else -.14*s,-.12*s if first_person else -.05*s)
+    var ext_elb=Vector3(-.22 if first_person else -.16,-.06*s,.02*s)
+    var punch_arm=wind_arm.lerp(ext_arm,p_ext)
+    var punch_elb=wind_elb.lerp(ext_elb,p_ext)
+    var punch_wrist=Vector3(.12,-.08*s,.18*s*p_ext)
+    clav=clav.lerp(punch_arm,pw)
+    bent=bent.lerp(punch_elb,pw)
+    wrist=wrist.lerp(punch_wrist,pw)
    else:
-    clav=clav.lerp(Vector3(-.44-.121*tilt,-.324-.109*across,.05),aim)
-    bent=bent.lerp(Vector3(-1.64-.108*tilt,-.38,-.084),aim)
-    wrist=wrist.lerp(Vector3(-.082,-.21,.15),aim)
+    # Off-hand natural guard balance
+    clav=clav.lerp(Vector3(-.52,-.18*s,.09*s),pw*.75)
+    bent=bent.lerp(Vector3(-1.28,-.22*s,-.06*s),pw*.75)
+    wrist=wrist.lerp(Vector3(.05,-.12*s,.08*s),pw*.75)
+  elif not is_local and g_curve>.001:
+   # Peaceful defensive / protest arm raise on NPC hit
+   var guard_side=(s*flinch_side)>.0
+   var lift=g_curve*(.95 if guard_side else .55)
+   clav=clav.lerp(Vector3(-.88 if guard_side else -.42,-.24*s,.16*s),lift)
+   bent=bent.lerp(Vector3(-1.32 if guard_side else -.92,-.32*s,.08*s),lift)
+   wrist=wrist.lerp(Vector3(-.18,-.12*s,.15*s),lift)
   var layer=load*(1.-.816*airtime)*(1.-.413*sink)*(1.-.971*jolt)
-  if is_local:layer*=1.-(smoothstep(.0,.219,aim_amt) if s<0. else aim)
+  if is_local:layer*=1.-pw
+  elif g_curve>.001:layer*=1.-g_curve*.85
   var a_q=Quaternion.from_euler(clav).slerp(steps.q(index),layer)
   var e_q=Quaternion.from_euler(bent).slerp(steps.q(index+1),layer)
   var w_q=Quaternion.from_euler(wrist).slerp(steps.q(index+2),layer)
   # Preserve the registered counter-swing while letting the elbow close
   # on the forward stroke. The wrist follows with a small phase lag.
   var forward_stroke=.5+.5*sin(phase-.264)*s
-  var drive_weight=sprint*(1.-smoothstep(.01,.593,aim_amt))
-  var elbow_flex=.252+.214*forward_stroke
+  var drive_weight=sprint*(1.-pw)
+  var elbow_flex=.216+.201*forward_stroke
+  if is_local:
+   var settle=steps.reaching*load*(1.-airtime)*(1.-pw)
+   a_q=Quaternion.from_euler(Vector3(-.084*settle,.0,s*(.092*settle+.28*absf(lean)*load)))*a_q
+   e_q=Quaternion.from_euler(Vector3(-.076*settle,.0,.0))*e_q
   var roll=.039*sin(phase-.477)*cycle*s
-  var follow=load*(1.-aim)*(1.-airtime)
+  var follow=load*(1.-pw)*(1.-airtime)
   a_q=Quaternion.from_euler(Vector3(.136*drive_weight+.061*follow,-.046*drive_weight*s,roll*.37+.061*s*drive_weight))*a_q
   e_q=Quaternion.from_euler(Vector3(-elbow_flex*drive_weight-.112*follow,-.076*s*drive_weight,.0))*e_q
   w_q=Quaternion.from_euler(Vector3(.056*sin(phase-.83)*follow*s,.0,roll*.81))*w_q
-  if s<0. and is_local and aim>.001:
-   var relaxed=chest_q*a_q*e_q
-   var held=Quaternion.from_euler(Vector3(-PI*.5-tilt-recoil*.218,.034+.029*sin(phase*2.)*cycle,-.035+.057*recoil))
-   w_q=w_q.slerp(relaxed.inverse()*held,aim)
   rig.set_bone_pose_rotation(bones["Arm"+key],a_q)
   rig.set_bone_pose_rotation(bones["Elbow"+key],e_q)
   rig.set_bone_pose_rotation(bones["Hand"+key],w_q)
  if cover and cover.visible:
-  rot("ArmR",-.259,-.04,-.017)
-  rot("ElbowR",-1.881,.101)
-  rot("HandR",-.128)
+  var breeze=sin(breath*.83+phase_offset*TAU)
+  var gust=sin(breath*1.71+phase_offset*11.3)*(.35+.65*clampf(rain_lens,.25,1.))
+  rot("ArmR",-.259+.018*support,-.04+.014*breeze,-.017+.012*gust)
+  rot("ElbowR",-1.881+.024*sin(phase-.4)*cycle,.101+.016*breeze)
+  rot("HandR",-.128+.022*gust,.018*breeze)
   cover.position=palm("R")
-  cover.rotation.z=-.125+.036*support
+  cover.rotation=Vector3(-.121+.031*gust+.022*sin(phase*2.-.35)*cycle-.038*quick,.07+.042*breeze+.028*support,-.125+.041*support+.024*breeze-.085*lean)
  if onboard:onboard.play(self,delta)
- elif not task.is_empty():business(delta)
+ elif not task.is_empty():
+  business(delta)
+  if f_curve>.001:_apply_flinch_overlay(f_curve,g_curve)
  if balance.active or balance.guard>.0:balance.tick(self,delta)
  if is_local:
   performance(delta,aim,recoil)
   palette_buffer.commit(self)
  return steps.pulse
+
+func _apply_flinch_overlay(f_curve:float,g_curve:float):
+ var sp_q=Quaternion.from_euler(Vector3(-.18*f_curve,-.14*f_curve*flinch_side,.09*f_curve*flinch_side))
+ var ch_q=Quaternion.from_euler(Vector3(-.22*f_curve,-.20*f_curve*flinch_side,.14*f_curve*flinch_side))
+ var hd_q=Quaternion.from_euler(Vector3(-.22*f_curve,flinch_look*f_curve,.15*f_curve*flinch_side))
+ rig.set_bone_pose_rotation(bones.Spine,(sp_q*rig.get_bone_pose_rotation(bones.Spine)).normalized())
+ rig.set_bone_pose_rotation(bones.Chest,(ch_q*rig.get_bone_pose_rotation(bones.Chest)).normalized())
+ rig.set_bone_pose_rotation(bones.Head,(hd_q*rig.get_bone_pose_rotation(bones.Head)).normalized())
+ if g_curve>.001:
+  var k="L" if flinch_side>0. else "R"
+  var arm_q=Quaternion.from_euler(Vector3(-.65*g_curve,-.18*g_curve*flinch_side,.12*g_curve*flinch_side))
+  rig.set_bone_pose_rotation(bones["Arm"+k],(arm_q*rig.get_bone_pose_rotation(bones["Arm"+k])).normalized())
 
 func performance(dt:float,aim:float,recoil:float):
  lid_clock+=dt
@@ -558,21 +656,15 @@ func performance(dt:float,aim:float,recoil:float):
   suit.set_blend_shape_value(0,blink)
   var loose=.034+.023*sin(breath*.8162)+cycle*.096+quick*.523
   var stress=cycle*sin(phase-.63)*.042
-  suit.set_blend_shape_value(1,lerpf(loose+stress,.911,smoothstep(.146,.434,aim_amt)))
-  suit.set_blend_shape_value(2,loose-stress+.158*aim)
- if not pulse:return
- var hand=rig.get_bone_global_pose(bones.HandR)
- var holster=rig.get_bone_global_pose(bones.root)*Transform3D(Basis.from_euler(Vector3(1.233,-.113,.055)),Vector3(-.192,.082,.096))
- var grip=hand*Transform3D(Basis.from_euler(Vector3(PI*.5,-.014,.025)),Vector3(.046,-.087,.035))
- var w=smoothstep(.147,.56,aim_amt)
- var path=holster.interpolate_with(grip,w)
- path.origin+=Vector3(-.062,.047,.018)*sin(w*PI)
- pulse.transform=path
- pulse.visible=true
+  var pw=float(punch_state.get("weight",.0))
+  var p_hand=float(punch_state.get("hand",-1.))
+  var clench_r=lerpf(loose+stress,.96,pw if p_hand<0. else pw*.55)
+  var clench_l=lerpf(loose-stress,.96,pw if p_hand>0. else pw*.55)
+  suit.set_blend_shape_value(1,clench_r)
+  suit.set_blend_shape_value(2,clench_l)
  sling.update(self,dt)
 
 func light_origin():
- if pulse and aim_amt>.81 and pulse.visible:return pulse.to_global(Vector3(0,.059,.151))
  return Vector3.INF
 
 var first_person=false

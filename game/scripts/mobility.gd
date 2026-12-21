@@ -86,6 +86,7 @@ var steering=0.
 var angular=0.
 var odometer=0.
 var motor_timer=0.
+var recycle_timer=.0
 var rail_timer=.0
 var released=null
 var people_timer=0.
@@ -103,6 +104,7 @@ var player_mark:MeshInstance3D
 var contact_sizes=[]
 var lane_street=""
 var lane_t=0.
+var tyre_delay=.0
 var audio_fx
 var impact=0.
 var cooldown=0.
@@ -205,11 +207,15 @@ func street_lights(pos:Vector3):
   fill.position=pos+Vector3(.9,3.02,-.5)
   fill.light_energy=.757*b.day_mix
  var candidates=[]
- if b.day_mix>.18:
+ var limit=mini(passing.size(),BEAM_COUNT[config])
+ if b.day_mix>.18 and limit>0:
   for v in moving:
    var ds=pos.distance_squared_to(v.node.position)
-   if ds<72.*72.:candidates.append([ds,v])
-  candidates.sort_custom(func(u,v):return u[0]<v[0])
+   if ds>=72.*72. or (candidates.size()==limit and ds>=candidates[-1][0]):continue
+   var rank=candidates.size()
+   while rank>0 and ds<candidates[rank-1][0]:rank-=1
+   candidates.insert(rank,[ds,v])
+   if candidates.size()>limit:candidates.pop_back()
  for i in passing.size():
   var lamp=passing[i]
   lamp.visible=i<candidates.size() and i<BEAM_COUNT[config]
@@ -218,7 +224,7 @@ func street_lights(pos:Vector3):
   var n=obj.node
   lamp.position=n.to_global(Vector3(.0,.796,-specs[obj.t][0]*.5-.191))
   lamp.rotation=n.rotation+Vector3(-.167,0.,0.)
-  lamp.light_energy=(2.+b.day_mix*5.9)*(1.-smoothstep(45.,72.,sqrt(candidates[i][0])))
+  lamp.light_energy=(2.+b.day_mix*5.9)*(1.+.16*b.rainfall*b.day_mix)*(1.-smoothstep(45.,72.,sqrt(candidates[i][0])))
 
 func walker_shape():
  var c=CapsuleShape3D.new()
@@ -360,7 +366,9 @@ func make_car(t:int,id:int,here:Vector3,ang:float,travelling:bool) ->Dictionary:
  var graphics=b.instance(("body" if travelling or t<7 else "auto")+str(t),m)
  graphics.layers=17
  var code=int(parked_cars.get(id,absi(id*19+t*37+11)))
+ if id<=-905200 and id>=-905219:code=absi(id)
  finish_coach(t,graphics,code,travelling)
+ if code>=905200 and code<=905219:service_kit(graphics,t)
  var grades=road_angle(here,ang,specs[t][0])
  graphics.rotation=Vector3(grades.x,.0,grades.z)
  var tires=[]
@@ -408,6 +416,31 @@ func remove_car(car,claiming=false):
  else:parked.erase(car.id)
 
 var test_spheres={}
+var pedestrian_query:PhysicsShapeQueryParameters3D
+
+# Use the full walking envelope, including the head and shins. A waist
+# sphere misses low awnings and kerb barriers that intersect the model.
+func walker_clear(p:Vector3,step:Vector3=Vector3.ZERO)->bool:
+ if not d.is_land(p.x,p.z):return false
+ if pedestrian_query==null:
+  pedestrian_query=PhysicsShapeQueryParameters3D.new()
+  pedestrian_query.shape=impacts.capsule
+  pedestrian_query.margin=.024
+  pedestrian_query.collision_mask=23
+ var space=get_world_3d().direct_space_state
+ pedestrian_query.transform=Transform3D(Basis.IDENTITY,p+Vector3.UP*.856)
+ pedestrian_query.motion=Vector3.ZERO
+ if not space.intersect_shape(pedestrian_query,1).is_empty():return false
+ if step==Vector3.ZERO:return true
+ pedestrian_query.motion=step
+ return space.cast_motion(pedestrian_query)[0]>=.999
+
+func parking_target()->int:
+ # At speed, keep the existing kerbside cars until they leave view.
+ # Spend less work filling distant bays the driver has already passed.
+ if driving and absf(speed)>4.:return [5,8,11][config]
+ return PARKED_LIMIT[config]
+
 func can_fit(p:Vector3,r:float,except=null):
  if not d.is_land(p.x,p.z):return false
  var near=PhysicsShapeQueryParameters3D.new()
@@ -422,18 +455,28 @@ func can_fit(p:Vector3,r:float,except=null):
  return get_world_3d().direct_space_state.intersect_shape(near,1).is_empty()
 
 func fill_parked(pos:Vector3,force=false):
- if not force and pos.distance_squared_to(parked_eye)<155:return
+ if not pos.is_finite():return
+ if not force and pos.distance_squared_to(parked_eye)<(529. if driving else 155.):return
  parked_eye=pos
  parked_budget.clear()
  parked_next=0
  parked_quota=0
- var max_dist=PARKED_RANGE[config]
+ var max_dist=maxf(PARKED_RANGE[config],traffic_outer_max()-8.) if driving else PARKED_RANGE[config]
+ var cull_dist=maxf(max_dist+29.,275. if driving else .0)
+ var fwd=primary_forward()
  for id in parked.keys():
   var obj=parked[id]
-  if obj.node.position.distance_to(pos)>max_dist+29.:remove_car(obj)
- if parked.size()>=PARKED_LIMIT[config]:return
+  if not is_instance_valid(obj.node):
+   parked.erase(id)
+   continue
+  var rel=obj.node.position-pos
+  var d=rel.length()
+  if d>cull_dist or (driving and parked.size()>=maxi(4,PARKED_LIMIT[config]-4) and rel.dot(fwd)<-95. and not protected_view(obj.node.position)):
+   remove_car(obj)
+ if parked.size()>=parking_target():return
  var picks=[]
- for k in d.neighbors(pos):
+ var initial_foot=force and not driving
+ for k in d.neighbors(pos,2 if driving else 1):
   for c in d.zones.get(k,{}).get("car",[]):
    var id=int(c[4])
    if parked.has(id) or gone.has(id) or empty_bays.has(id):continue
@@ -441,12 +484,16 @@ func fill_parked(pos:Vector3,force=false):
     c[0]=moved_bays[id][0]
     c[1]=moved_bays[id][1]
    var dist=(pos.x-c[0])**2+(pos.z-c[1])**2
-   if dist<max_dist*max_dist and dist>3.89:picks.append([dist,c])
+   if dist>=max_dist*max_dist or dist<=3.89:continue
+   if not initial_foot and not spawn_clear(Vector3(c[0],pos.y,c[1]),Vector3.ZERO,false,true):continue
+   picks.append([dist,c])
  for row in changed:
   var id=int(row[4])
   if parked.has(id):continue
   var dist=(pos.x-row[0])**2+(pos.z-row[1])**2
-  if dist<max_dist*max_dist:picks.append([dist,row])
+  if dist>=max_dist*max_dist:continue
+  if not initial_foot and not spawn_clear(Vector3(row[0],pos.y,row[1]),Vector3.ZERO,false,true):continue
+  picks.append([dist,row])
  picks.sort_custom(func(a,b):return a[0]<b[0])
  parked_budget=picks
  parked_quota=100 if force else 3
@@ -454,8 +501,11 @@ func fill_parked(pos:Vector3,force=false):
 
 func spawn_parked(pos:Vector3,force:bool=false):
  var work=0
- while parked_next<parked_budget.size() and parked_quota>0 and parked.size()<PARKED_LIMIT[config]:
-  if work>=5 and not force:return
+ var live_pos=actor.position if is_instance_valid(actor) else pos
+ var initial_foot=force and not driving
+ var work_limit=2 if driving and not force else 5
+ while parked_next<parked_budget.size() and parked_quota>0 and parked.size()<parking_target():
+  if work>=work_limit and not force:return
   var choice=parked_budget[parked_next]
   parked_next+=1
   work+=1
@@ -463,9 +513,16 @@ func spawn_parked(pos:Vector3,force:bool=false):
   var id=int(v[4])
   if parked.has(id):continue
   var here=d.grounded(v[0],v[1])
-  if driving and pos.distance_squared_to(here)<17.:continue
-  if not driving and pos.distance_squared_to(here)<32.:
-   var local=Basis(Vector3.UP,-v[2])*(pos-here)
+  # Keep player-moved cars, but do not saturate one row of neighbouring bays.
+  if id>=0 and not gone.has(id) and not moved_bays.has(id):
+   if d.crossings.blocks_crossing(here,v[2],specs[int(v[3])]):continue
+   var occupied=0
+   for other in parked.values():
+    if other.node.position.distance_squared_to(here)<14.*14.:occupied+=1
+   if occupied>=2:continue
+  if not initial_foot and not spawn_clear(here,Vector3.ZERO,false,true):continue
+  if not driving and live_pos.distance_squared_to(here)<32.:
+   var local=Basis(Vector3.UP,-v[2])*(live_pos-here)
    var spec=specs[int(v[3])]
    if absf(local.x)<spec[1]*.5+.49 and absf(local.z)<spec[0]*.5+.49:continue
   if d.crossings.tramway.reserved(guide,here,v[2],specs[int(v[3])]):continue
@@ -490,8 +547,36 @@ func points_on(points:Array):
  for i in range(0,points.size(),2):coords.append(d.grounded(points[i],points[i+1]))
  return coords
 
+# The storefront collision ends at the doorstep. Hand the shopper off there.
+func shop_trip(pos:Vector3,initial:bool)->bool:
+ var center=Vector2(pos.x,pos.z)
+ var q=Vector2i((center/d.DOOR_CELL).floor())
+ var gates=d.main_gates.get(q+Vector2i(randi_range(-1,1),randi_range(-1,1)),[])
+ if gates.is_empty():return false
+ for attempt in mini(5,gates.size()):
+  var gate=gates.pick_random()
+  var normal:Vector2=gate[2]
+  var door:Vector2=gate[1]+normal*.92
+  if door.distance_squared_to(center)>4900. or d.public_front.has(gate[0]):continue
+  var id=walks.nearest(door+normal*3.,5.)
+  if id<0:continue
+  var pavement=walks.point[id]
+  if (pavement-door).dot(normal)<1.21:continue
+  var a=d.grounded(door.x,door.y)
+  var b0=d.grounded(pavement.x,pavement.y)
+  if absf(a.y-b0.y)>.57 or not walker_clear(a,b0-a):continue
+  var into=randf()<.5
+  var path=[pavement.x,pavement.y,door.x,door.y] if into else [door.x,door.y,pavement.x,pavement.y]
+  var w=add_person(pos,initial,path,-4)
+  if w==null:continue
+  if into:w.into_shop=true
+  else:w.destination=id
+  return true
+ return false
+
 func shoppers(pos:Vector3,initial:bool):
  var limit=[3,6,9][config] if initial else 1
+ if people.size()<[7,16,25][config] and shop_trip(pos,initial):limit-=1
  for i in (32 if initial else 3):
   if limit<=0 or people.size()>=[7,16,25][config]:break
   if add_person(pos,initial,null,-2)!=null:limit-=1
@@ -516,10 +601,15 @@ func add_person(pos:Vector3,initial=false,arr=null,nearby=-1):
   if arr.size()<4:return
   path=points_on(arr)
   st=maxi(0,nearby)
-  here=path[st].lerp(path[st+1],randf_range(.07,.61))
+  here=path[st] if nearby==-4 else path[st].lerp(path[st+1],randf_range(.07,.61))
 
  var dist=here.distance_to(pos)
- if dist< (2.8 if nearby==-3 else 5. if initial else 19.) or dist>85. or not can_fit(here,.32):return
+ var min_ped=2.8 if nearby==-3 else 5. if initial else 19.
+ if driving and not initial and nearby!=-3 and absf(speed)>6.:
+  var to_ped=Vector3(here.x-pos.x,.0,here.z-pos.z)
+  if to_ped.length_squared()>.01 and to_ped.normalized().dot(primary_forward())>.42:
+   min_ped=maxf(min_ped,minf(54.,24.+absf(speed)*1.1))
+ if dist<min_ped or dist>85. or not walker_clear(here):return
  for who in people:
   if who.m.position.distance_squared_to(here)<(1.986 if nearby==-3 else 6.25):return
  var n
@@ -556,12 +646,38 @@ func add_person(pos:Vector3,initial=false,arr=null,nearby=-1):
  return who
 
 func release_person(who):
+ if who.m.onboard:who.m.stop_reading()
  impacts.remove_person(who)
  people.erase(who)
  if street_cast.size()<29:
   who.m.visible=false
   street_cast.append(who.m)
  else:who.m.queue_free()
+
+func shoulder_room(who):
+ # The pavement controller already steers around oncoming walkers. A
+ # crossing trajectory also needs time for the other person's stride.
+ # Recheck only when walknet has reset this walker's pace and steering.
+ if who.arrived or who.hold>.0 or who.cool>.0 or who.has("cross_at"):return
+ var p:Vector3=who.body.position
+ var dir:Vector3=(who.path[who.i]-p).slide(Vector3.UP).normalized()
+ for other in people:
+  if other.lane==who.lane:continue
+  var shift:Vector3=other.body.position-p
+  if shift.length_squared()>4.84 or dir.dot(shift)<.0:continue
+  var vel:Vector3=other.m.basis.z*other.pace-dir*who.pace
+  var eta=clampf(-shift.dot(vel)/maxf(.01,vel.length_squared()),.0,.67)
+  var clearance=(shift+vel*eta).length_squared()
+  if clearance>.82*.82:continue
+  var same=dir.dot(other.m.basis.z)
+  if same<-.52:
+   # Pass on the left without forcing a pair to stop nose to nose.
+   var side=Vector3(dir.z,.0,-dir.x)
+   if absf(shift.dot(side))<.24:
+    who.crowd=(who.crowd+side*.46).limit_length(.92)
+   continue
+  if same>.52 or other.hold>.0 or other.has("cross_at") or who.lane>other.lane:
+   who.room=minf(who.room,lerpf(.23,.91,smoothstep(.68,1.62,shift.length())))
 
 func add_traffic(pos:Vector3,initial=false,tram=false):
  if tram:
@@ -582,24 +698,159 @@ func population(pos:Vector3,first=false):
   stream_eye=pos
   deck.scan(self,pos)
 
-func clear_beyond(here:Vector3):
+func forward_dirs()->Array:
+ var out=[]
+ if driving:
+  var h=impacts.heading(yaw)
+  out.append(-h if speed<-.75 else h)
+  if speed<-.75:out.append(h)
+  var v=impacts.velocity(null)
+  v.y=.0
+  if v.length_squared()>.25:out.append(v.normalized())
+ else:
+  var mv=impacts.oncoming
+  mv.y=.0
+  if mv.length_squared()>.25:out.append(mv.normalized())
+  if is_instance_valid(human):
+   var av=Vector3(sin(human.rotation.y),.0,cos(human.rotation.y))
+   if av.length_squared()>.01:out.append(av.normalized())
+ var vp=get_viewport() if is_inside_tree() else null
+ var viewer=vp.get_camera_3d() if vp else null
+ if is_instance_valid(viewer):
+  var cf=Vector3(-viewer.global_basis.z.x,.0,-viewer.global_basis.z.z)
+  if cf.length_squared()>.001:out.append(cf.normalized())
+ elif impacts.observing:
+  var sf=Vector3(impacts.sight.x,.0,impacts.sight.z)
+  if sf.length_squared()>.001:out.append(sf.normalized())
+ if out.is_empty():out.append(Vector3.FORWARD)
+ return out
+
+func primary_forward()->Vector3:
+ if driving:
+  var h=impacts.heading(yaw)
+  return -h if speed<-1. else h
+ var dirs=forward_dirs()
+ return dirs[0]
+
+func traffic_forward_min()->float:
+ var spd=absf(speed) if driving else Vector2(impacts.oncoming.x,impacts.oncoming.z).length()
+ if driving or spd>2.:return 148.+spd*2.8
+ return 68.
+
+func traffic_outer_max()->float:
+ var spd=absf(speed) if driving else Vector2(impacts.oncoming.x,impacts.oncoming.z).length()
+ if driving or spd>2.:return maxf(245.,148.+spd*2.8+65.)
+ return 176.
+
+func spawn_clear(candidate_pos:Vector3,candidate_vel:Vector3=Vector3.ZERO,initial:bool=false,is_parked:bool=false)->bool:
+ if not candidate_pos.is_finite():return false
+ var p0=actor.position if is_instance_valid(actor) else candidate_pos
+ var to=Vector3(candidate_pos.x-p0.x,.0,candidate_pos.z-p0.z)
+ var d2=to.length_squared()
+ if not is_finite(d2):return false
+ if initial and not driving:
+  return d2>(3.89 if is_parked else 12.*12.)
+ if d2<1.:return false
+ var dist=sqrt(d2)
+ var dir_to=to/dist
+ var max_dot=-1.
+ for f in forward_dirs():max_dot=maxf(max_dot,dir_to.dot(f))
+ var spd=absf(speed) if driving else Vector2(impacts.oncoming.x,impacts.oncoming.z).length()
+ var fast_mode=driving or spd>2.
+ if fast_mode:
+  var req_fwd=148.+spd*2.8
+  var cv_flat=Vector3(candidate_vel.x,.0,candidate_vel.z)
+  if not is_parked and cv_flat.length_squared()>.01:
+   var c_len=cv_flat.length()
+   if (cv_flat/c_len).dot(primary_forward())<-.25:
+    req_fwd=maxf(req_fwd,(spd+maxf(c_len,11.5))*4.5)
+  # Forward 138-degree safety & sight cone (cos 69 deg = 0.3584, wider than 130 deg).
+  if max_dot>.0 and dist<145.:return false
+  if max_dot>.358 and dist<req_fwd:return false
+  if dist<78.+spd*.5:return false
+ else:
+  if max_dot>.358 and dist<68.:return false
+  if dist<(36. if is_parked else 44.):return false
+ var p_vel=impacts.velocity(null) if driving else impacts.oncoming
+ p_vel.y=.0
+ var c_vel=Vector3(candidate_vel.x,.0,candidate_vel.z)
+ var vel_samples=[p_vel]
+ if driving:vel_samples.append(primary_forward()*maxf(spd,9.5))
+ var rp=Vector2(to.x,to.z)
+ var safe_r=(34.+spd*.65) if fast_mode else 16.
+ var safe_r2=safe_r*safe_r
+ for pv in vel_samples:
+  var rv=Vector2(c_vel.x-pv.x,c_vel.z-pv.z)
+  var rv2=rv.length_squared()
+  var t_star=clampf(-rp.dot(rv)/rv2,.0,4.5) if rv2>.01 else .0
+  if (rp+rv*t_star).length_squared()<safe_r2:return false
+ return true
+
+func protected_view(here:Vector3)->bool:
+ var rel=here-actor.position
+ rel.y=.0
+ if rel.length_squared()<44.*44.:return true
+ var limit=maxf(275.,traffic_outer_max()+26.) if driving else 144.
+ if rel.length_squared()>limit*limit:return false
+ for f in forward_dirs():
+  if f.dot(rel)>.0:return true
+ return false
+
+func recycle_traffic(here:Vector3):
+ # Unlike map streaming, traffic keeps leaving the area while the player
+ # stands still. Recycle outgoing cars, keeping inbound traffic and trams.
+ var rear_limit=132. if driving else 112.
+ var outer=maxf(275.,traffic_outer_max()+26.)
+ var visible_range=maxf(167.,traffic_outer_max()+8.) if traffic_outer_max()>196. else 167.
+ var dirs=forward_dirs()
  for car in moving.duplicate():
-  if car.node.position.distance_to(here)>198.:remove_car(car)
+  if not car.has("range_m") or car.get("held",false) or not is_instance_valid(car.node):continue
+  if impacts.awake.has(car.position_id):continue
+  var rel:Vector3=car.node.position-here
+  rel.y=.0
+  var distance=rel.length_squared()
+  if distance<rear_limit*rear_limit:continue
+  if distance>outer*outer:
+   remove_car(car)
+   continue
+  if rel.dot(-car.node.basis.z)<.0 and car.speed>1.:continue
+  var behind=true
+  for axis in dirs:
+   if axis.dot(rel)>0.:
+    behind=false
+    break
+  if behind or (not driving and distance>visible_range*visible_range):remove_car(car)
+
+func clear_beyond(here:Vector3):
+ var cull_car=maxf(275.,traffic_outer_max()+26.) if driving else 275.
+ for car in moving.duplicate():
+  if car.get("held",false):continue
+  if not is_instance_valid(car.node):
+   moving.erase(car)
+   continue
+  var rel=car.node.position-here
+  if Vector2(rel.x,rel.z).length_squared()>cull_car*cull_car:remove_car(car)
  for who in people.duplicate():
-  if who.m.position.distance_to(here)>105.:
+  if not is_instance_valid(who.m) or who.m.position.distance_to(here)>105.:
    release_person(who)
 
 var lod_eye=Vector3.INF
 func tick(delta:float,pos:Vector3):
+ if delta<=.00001 or not is_finite(delta) or not pos.is_finite():return
  d.crossings.advance(delta)
  waiting.advance(self,pos,delta)
  if pos.distance_squared_to(lod_eye)>6.25:
   lod_eye=pos
-  for car in parked.values():car_detail(car,pos)
+  for car in parked.values():
+   if is_instance_valid(car.node):car_detail(car,pos)
  impact=move_toward(impact,0.,delta*4.3)
  cooldown=maxf(0.,cooldown-delta)
  people_timer-=delta
  motor_timer-=delta
+ recycle_timer-=delta
+ if recycle_timer<=.0:
+  recycle_timer=.53
+  recycle_traffic(pos)
  if pos.distance_squared_to(stream_eye)>95.:
   clear_beyond(pos)
   stream_eye=pos
@@ -610,8 +861,8 @@ func tick(delta:float,pos:Vector3):
   people_timer=.096
   if people.size()<[7,16,25][config]:
    var action=randf()
-   if action<.157:d.crossings.people(self,pos,false)
-   elif action<.43:shoppers(pos,false)
+   if action<.235:d.crossings.people(self,pos,false)
+   elif action<.54:shoppers(pos,false)
    else:add_person(pos)
  rail_timer-=delta
  if rail_timer<=0.:
@@ -620,20 +871,33 @@ func tick(delta:float,pos:Vector3):
    add_traffic(pos,false,true)
  if motor_timer<0.:
   motor_timer=.083
-  if moving.size()<[12,21,30][config]:add_traffic(pos,false,randf()<.17)
+  var delayed=0
+  for vehicle in moving:
+   if vehicle.wait>4. and vehicle.get("reason","")!="signal":delayed+=1
+  motor_timer=.17+.08*mini(delayed,6)
+  if moving.size()<[11,18,25][config]-mini(9,delayed*2):add_traffic(pos,false,randf()<.14)
  impacts.advance(delta)
  walks.prepare(self)
- for who in people:impacts.people_step(who,pos,delta)
+ for who in people:
+  if not is_instance_valid(who.body):continue
+  if (who.lane+impacts.pose_no)%6==0 and who.body.position.distance_squared_to(pos)<32.*32.:
+   shoulder_room(who)
+  impacts.people_step(who,pos,delta)
  var phy=get_world_3d().direct_space_state
+ d.crossings.occupancy(people)
  motors.traffic(delta)
  for o in moving.duplicate():
-  if o.get("held",false):continue
+  if not is_instance_valid(o.node) or o.get("held",false):continue
   car_detail(o,pos)
   impacts.traffic_step(o,pos,delta,phy)
-  if o.driver and o.bogie!=null and o.column!=null:
+  if is_instance_valid(o.node) and o.driver and o.bogie!=null and o.column!=null:
    var feed=clampf(o.bogie.turn*2.21,-1.,1.)
    var grip=o.driver.wheel_pose
-   grip.animate(delta,feed,.0,.0)
+   var stride=1 if o.node.position.distance_squared_to(pos)<324. else 3
+   o.hand_dt=o.get("hand_dt",.0)+delta
+   if posmod(o.id+impacts.pose_no,stride)!=0:continue
+   grip.animate(minf(.09,o.hand_dt),feed,.0,.0)
+   o.hand_dt=.0
    o.column.basis=grip.outer.basis*Basis(Vector3.BACK,grip.angle)
  deck.advance(self,pos,delta)
  street_lights(pos)
@@ -699,6 +963,7 @@ func enter(t:int,p:Vector3,angle:float,paint_id=0):
  body=b.instance("body"+str(t),player_vehicle)
  body.layers=17
  finish_coach(t,body,chassis_code,true)
+ if chassis_code>=905200 and chassis_code<=905219:service_kit(body,t)
  if t<7:wear.apply(body,wear.CURRENT)
  seat_actor=driver(t,body,0,true)
  outer_ring=b.instance("drive_rim",body)
@@ -884,6 +1149,9 @@ func leave(teleport=false):
 func drive(delta:float,throttle:float,turn:float,handbrake:bool):
  var t=type_id
  var large=t>=7
+ var wet=.0 if guide else clampf(b.rainfall,.0,1.)
+ var traction=1.-wet*.23
+ tyre_delay=maxf(.0,tyre_delay-delta)
  var cap=[35.,52.,37.,47.,43.,30.,38.,22.,17.][t]
  var pull=[7.2,11.5,8.4,11.,8.5,6.5,7.98,4.23,3.85][t]
  if guide:cap=10.53;pull=2.269
@@ -891,19 +1159,28 @@ func drive(delta:float,throttle:float,turn:float,handbrake:bool):
  brake=handbrake or (dir*throttle<-.1)
  reverse=speed<-.15
  if handbrake:
-  speed=move_toward(speed,0.,delta*17.3)
+  speed=move_toward(speed,0.,delta*17.3*traction)
  elif throttle!=0.:
-  var force=15.7 if brake else (pull if throttle>0. else pull*.87)
+  var force=(15.7 if brake else (pull if throttle>0. else pull*.87))*absf(throttle)
   var target=cap if throttle>0. else -8.5
-  speed=move_toward(speed,target,delta*force*clampf(1.15-absf(speed)/cap*.83,.3,1.) if not brake else delta*force)
+  speed=move_toward(speed,target,delta*force*clampf(1.15-absf(speed)/cap*.83,.3,1.) if not brake else delta*force*traction)
  else:speed=move_toward(speed,0.,delta*(1.27+speed*speed*.00183))
  steering=move_toward(steering,turn,delta*(4.7 if turn==0. else 3.51))
  var rot=(1.35 if not large else .89)*tanh(speed/6.2)*steering
  rot*=lerpf(1.,.56,clampf(absf(speed)*.026,0.,1.))
  if handbrake:rot*=1.49
- angular=lerpf(angular,rot,1.-exp(-delta*9.))
+ if not guide:
+  var ceiling=(8.3 if large else 12.6)*traction*(.84 if brake else 1.)/maxf(1.,absf(speed))
+  rot=clampf(rot,-ceiling,ceiling)
+  if audio_fx and tyre_delay<=.0 and brake and absf(speed)>8.:
+   audio_fx.cue("airbrake" if large else "wetbrake" if wet>.3 else "scrub",-2.,clampf(absf(speed)*.053,.84,1.19))
+   tyre_delay=1.24
+ angular=lerpf(angular,rot,1.-exp(-delta*9.*traction))
  var before=actor.position
+ var prior_speed=speed
  var collision=d.crossings.tramway.driver(self,delta) if guide else impacts.player_drive(delta,turn,handbrake)
+ if not guide and audio_fx and absf(prior_speed)-absf(speed)>3.2:
+  audio_fx.cue("bump",minf(3.,absf(prior_speed)*.34-4.))
  dampers.player(self,delta)
  if guide:d.crossings.tramway.driver_wheels(self)
  var grip=seat_actor.wheel_pose
@@ -955,3 +1232,44 @@ func station_crowd(pos:Vector3):
    who.m.position=q
    who.m.reset_physics_interpolation()
    if i==3 or i==6:who.into_station=true
+
+func service_kit(root,t):
+ for j in 3:
+  var bar=MeshInstance3D.new()
+  bar.mesh=BoxMesh.new()
+  bar.mesh.size=Vector3(1.13,.106,.28) if j==0 else Vector3(.46,.118,.23)
+  bar.position=Vector3(0 if j==0 else (j*2-3)*.288,specs[t][2]+(-.01 if j==0 else .096),.0)
+  bar.layers=17
+  var m=StandardMaterial3D.new()
+  m.albedo_color=Color("202428") if j==0 else Color("ff9d12")
+  if j!=0:
+   m.emission_enabled=true
+   m.emission=Color("ff9506")
+   m.emission_energy_multiplier=2.
+  bar.material_override=m
+  root.add_child(bar)
+ for side in [-1.,1.]:
+  var board=Label3D.new()
+  board.text="AIRFIELD   /   "+("01" if t==5 else "02")
+  board.font_size=64
+  board.pixel_size=.00245
+  board.outline_size=16
+  board.modulate=Color("ffe745")
+  board.position=Vector3(side*(specs[t][1]*.5+.012),.84,.0)
+  board.rotation.y=side*PI*.5
+  board.layers=17
+  root.add_child(board)
+
+func apron_pool(point,heading,index):
+ var basis0=Basis(Vector3.UP,heading)
+ for i in 2:
+  var id=-(905000+index*10+i)
+  if parked.has(id):continue
+  for dist in [7.,10.,13.,16.,19.]:
+   var at=point+basis0*Vector3((2*i-1)*3.45,0,-dist)
+   var pos=d.grounded(at.x,at.z)
+   var t=5 if i==0 else 2
+   if not d.is_land(at.x,at.z) or d.in_shell(pos) or not impacts.can_park(pos,t,heading):continue
+   if near_car(pos,2.5)!=null:continue
+   make_car(t,id,pos,heading,false)
+   break

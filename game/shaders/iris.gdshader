@@ -47,10 +47,11 @@ void fragment(){
  float shade=smoothstep(-.041,.037,local.y+aim.y);
  float occ=mix(.378,.854,shade)*mix(.79,1.,cradle);
  ALBEDO=cornea*occ;
- SPECULAR=.145;
- ROUGHNESS=.263;
- CLEARCOAT=.37;
- CLEARCOAT_ROUGHNESS=.216;
+ SPECULAR=.26;
+ ROUGHNESS=.16;
+ CLEARCOAT=.92;
+ CLEARCOAT_ROUGHNESS=.06;
  NORMAL=normal;
- EMISSION=(vec3(.486,.542,.599)*lobe+vec3(.289,.316,.362)*pin+vec3(.015,.026,.032)*pool)*visible+cornea*(.013+.031*hazel);
+ // Let the cornea clearcoat reflect real scene lights/IBL; keep a subtle catchlight fallback.
+ EMISSION=(vec3(.486,.542,.599)*lobe+vec3(.289,.316,.362)*pin+vec3(.015,.026,.032)*pool)*visible*.22+cornea*(.013+.031*hazel);
 }

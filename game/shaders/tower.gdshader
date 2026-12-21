@@ -131,11 +131,11 @@ void fragment(){
  // A 400 m office viewed through the telescope can span more pixels
  // than a 50 m facade at street level. Use the projected sample footprint.
  float pixel_width=length(fwidth(UV));
- float resolved=1.-smoothstep(.103,.587,pixel_width);
+ float resolved=1.-smoothstep(.177,1.13,pixel_width);
  float high=level>=2?1.:level==1?.63:.0;
  float near_detail=max(1.-smoothstep(41.,172.,dist),
-   high*resolved*(1.-smoothstep(224.,574.,dist)));
- float distance_mix=1.-smoothstep(301.,1380.,dist);
+   high*resolved*(1.-smoothstep(590.,1880.,dist)));
+ float distance_mix=1.-smoothstep(580.,2680.,dist);
  vec2 seed=cell+floor(rn*2077.);
  float w=hash12(seed);
  float w2=hash12(seed+31.32);
@@ -250,12 +250,29 @@ void fragment(){
   vec3 relative=wpos-rt_at;
   vec2 proj=vec2(dot(relative,rt_x),-dot(relative,rt_y))*(.5/max(.001,dot(relative,rt_z)))+.5;
   vec2 query=proj+vec2(-warp.x,warp.y)*.796;
-  vec4 cast=textureLod(rt_light,query,0.);
-  vec4 geom=textureLod(rt_mask,query,0.);
-  float match_dir=abs(dot(geom.rg,n.xz));
-  float gap=abs(cast.w-length(relative));
+  vec2 texel=1./vec2(textureSize(rt_light,0));
+  float target_dist=length(relative);
   float tolerance=.38+.023*dist;
-  confidence=smoothstep(.916,.992,match_dir)*(1.-smoothstep(tolerance*.29,tolerance,gap));
+  vec4 cast_acc=vec4(.0);
+  vec4 geom_acc=vec4(.0);
+  float w_acc=.0;
+  vec2 offs[5]=vec2[](vec2(0.,0.),vec2(texel.x,0.),vec2(-texel.x,0.),vec2(0.,texel.y),vec2(0.,-texel.y));
+  for(int k=0;k<5;k++){
+   vec2 qk=query+offs[k];
+   vec4 ck=textureLod(rt_light,qk,0.);
+   vec4 gk=textureLod(rt_mask,qk,0.);
+   float md=abs(dot(gk.rg,n.xz));
+   float gp=abs(ck.w-target_dist);
+   float wk=(k==0?1.8:1.)*smoothstep(.90,.992,md)*(1.-smoothstep(tolerance*.28,tolerance,gp));
+   cast_acc+=ck*wk;
+   geom_acc+=gk*wk;
+   w_acc+=wk;
+  }
+  vec4 cast=w_acc>.001?cast_acc/w_acc:textureLod(rt_light,query,0.);
+  vec4 geom=w_acc>.001?geom_acc/w_acc:textureLod(rt_mask,query,0.);
+  float match_dir=abs(dot(geom.rg,n.xz));
+  float gap=abs(cast.w-target_dist);
+  confidence=clamp(w_acc/2.8,.0,1.)*smoothstep(.916,.992,match_dir)*(1.-smoothstep(tolerance*.29,tolerance,gap));
   float border=min(min(query.x,1.-query.x),min(query.y,1.-query.y));
   confidence*=smoothstep(.0,.014,border);
   sky_amount=clamp(geom.a,.0,1.);
@@ -264,7 +281,7 @@ void fragment(){
   vec3 upper=mirror_sky(incoming,clamp(log2(1.+dist*.021),.51,4.93));
   if(amber>.01)upper=golden_sky(normalize(vec3(incoming.x,max(.001,incoming.y),incoming.z)),showers);
   received=cast.rgb+upper*sky_amount;
-  float street=local_share(wpos,n);
+  float street=local_share(wpos,n)*plate_fade(vec2(1.-SCREEN_UV.x,SCREEN_UV.y)+warp,dist);
   // Preserve the near, live image of moving cars and pedestrians.
   float share=mix(.941,.013+.347*smoothstep(8.,53.,wpos.y),street);
   light=mix(light,received,share*confidence);
@@ -288,9 +305,10 @@ void fragment(){
  float ceiling=band(pixel.y-.787,.033,df.y/headroom);
  vec3 indoor=light_color*(.257+.31*pixel.y+.211*ceiling);
  if(near_detail>.001&&cosine>.071&&v>.0){
-  vec2 slope=-vec2(dot(dir,across),dir.y)/max(.081,cosine);
+  float graze_fade=smoothstep(.08,.32,cosine);
+  vec2 slope=-vec2(dot(dir,across),dir.y)/max(.14,cosine);
   vec3 actual=suite(plane,measure,slope,lobby?5.:suite_width,headroom,lobby?9.78:5.71,zone,row,light_color,lobby,office);
-  indoor=mix(indoor,actual,near_detail);
+  indoor=mix(indoor,actual,near_detail*graze_fade);
  }
  float blind_slat=.416+.064*cos(plane.y*133.)*(1.-smoothstep(.002,.037,df.y));
  indoor=mix(indoor,light_color*blind_slat,blind*.786);
@@ -326,7 +344,7 @@ void fragment(){
  ALBEDO=clamp(surface,vec3(.0),vec3(.91));
  METALLIC=mix(curtain?.42:.034,.102,pane);
  ROUGHNESS=mix(curtain?.387:.796,.297+.069*dirt+.028*showers,pane);
- SPECULAR=mix(.367,.123,pane);
+ SPECULAR=mix(.367,.26,pane);
  EMISSION=clamp(gleam*pane,vec3(.0),vec3(3.8));
  if(night>.58){
   // Select occupancy and lamp colour independently. Bright apartments
@@ -352,7 +370,10 @@ void fragment(){
   threshold+=.156*(building-.5);
   float on=smoothstep(threshold-.043,threshold+.064,inside_day);
   float tenant_scale=.126+.74*room+.32*zone;
-  float occupied=on*tenant_scale;
+  // Neighbouring floors share a lease, with occasional after-hours desks.
+  float lease_light=hash12(vec2(floor(993.*rn),floor(cell.y/3.)));
+  float evening_desk=office?mix(.44,1.03,smoothstep(.19,.68,lease_light)):.94;
+  float occupied=on*tenant_scale*evening_desk;
   float open_blinds=1.-.761*blind;
   float angular=smoothstep(.022,.48,cosine);
   float transom=rolled_width((v-plinth)/pitch_y-.826,.081,max(.028,df.y*1.88/pitch_y));
@@ -385,7 +406,7 @@ void fragment(){
   EMISSION=clamp(reflected+lamps+accent*landmark*axis_light*after*.565,vec3(.0),vec3(4.2));
  }
  if(amber>.01){
-  float remote=smoothstep(106.,395.,dist)*(1.-.68*near_detail*high);
+  float remote=smoothstep(178.,661.,dist)*(1.-.68*near_detail*high);
   // Distinct, broad faces of glazing at a distance. Window frequencies are
   // filtered in metres so that their contrast survives in a narrow skyline.
   if(remote>.001){
@@ -400,13 +421,13 @@ void fragment(){
    float diffuse=wall_sun*(.124+.876*sunlit);
    float near_sun=pow(clamp(dot(r,solar),.0,1.),26.);
    vec3 scene=golden_sky(beyond,showers);
-   float nearby_return=1.-smoothstep(846.,2384.,dist);
+   float nearby_return=1.-smoothstep(1900.,3950.,dist);
    float strong_neighbour=1.-smoothstep(91.,327.,bounce_info.y);
    float neighbour=bounce_info.x*(.39+.421*nearby_return+.14*strong_neighbour);
    scene=mix(scene,light,min(.98,neighbour));
    if(rt_on){
     // Long slant paths soften the returned contrast through the marine air.
-    float weight=.742-.297*smoothstep(480.,2670.,dist);
+    float weight=.928-.175*smoothstep(980.,3400.,dist);
     float strength=clamp(photopic(received)/max(.07,photopic(scene)),.19,1.86);
     scene=mix(scene,received*.781+scene*.219*strength,confidence*weight*(1.-sky_amount));
    }
@@ -517,7 +538,7 @@ void fragment(){
      // the same family of coatings at either side of a geometry transition.
      vec3 coat=type_id==32.?vec3(.907,.977,.988):type_id==33.?vec3(.731,.931,1.112):type_id==34.?vec3(1.11,.874,.707):type_id==35.?vec3(.585,.672,.71):vec3(.711,.981,1.114);
      float drop=.931-.128*spandrel+.038*panels+.049*reveal;
-     vec3 light_return=mix(gleam,reflection_color*1.229,smoothstep(137.,646.,dist));
+     vec3 light_return=mix(gleam,reflection_color*1.229,smoothstep(355.,1570.,dist));
      float group_lite=.63+.372*shade+.19*open_sky;
      outer=light_return*coat*drop*group_lite;
      outer+=pow(wall,vec3(.652))*.049*floor_grad;
@@ -693,7 +714,7 @@ void fragment(){
      far_mirror=mix(far_mirror,return_light,.788*resolve);
     }
    }
-   EMISSION=mix(EMISSION,clamp(far_mirror,vec3(.001),vec3(2.843)),remote);
+   EMISSION=mix(EMISSION,clamp(far_mirror,vec3(.001),vec3(3.8)),remote);
    METALLIC=mix(METALLIC,.116,remote);
    ROUGHNESS=mix(ROUGHNESS,.49,remote);
    SPECULAR=mix(SPECULAR,.059,remote);
@@ -716,6 +737,27 @@ void fragment(){
   ALBEDO*=1.-recessed;
   EMISSION=(EMISSION+(horizon*(.054+.22*grazing)+glint)*pane*(1.-.784*night))*(1.-recessed);
  }
+ // Thin camera-dependent specular glazing coat from the Take04 trailer look.
+ if(amber>.01 && office && !lobby){
+  vec3 hl_panel_n=normalize(n+across*(.013*(w-.5)+.003*(row-.5)+.006*sin(.41*v+.8*rn))+vec3(0.,.012*(zone-.5)+.002*(pixel.y-.5),.0));
+  vec3 hl_rr=reflect(-dir,hl_panel_n);
+  float hl_anis=clamp(1.-cosine,0.,1.);
+  float hl_sheen=.059+.52*pow(hl_anis,3.26);
+  vec3 hl_cgl=golden_sky(normalize(vec3(hl_rr.x,max(.002,hl_rr.y),hl_rr.z)),showers);
+  float hl_occlusion=smoothstep(-.14,.095,hl_rr.y)*(.39+.61*smoothstep(12.,156.,wpos.y));
+  hl_cgl*=.08+.92*hl_occlusion;
+  vec3 hl_tr=mix(hl_cgl,received,confidence*(1.-sky_amount)*.97);
+  float hl_litband=pow(clamp(dot(normalize(hl_rr),solar),0.,1.),490.);
+  float hl_seal_aa=rolled_width(u/pitch_x,.053,fwidth(u/pitch_x));
+  float hl_header=rolled_width((v-plinth)/pitch_y,.198,fwidth(v/pitch_y));
+  float hl_clearcoat=(1.-hl_seal_aa*.86)*(1.-.48*hl_header);
+  vec3 hl_film_light=hl_tr*(.71+.29*row)*vec3(.782,.925,.977)*(.174+hl_sheen)+vec3(.31,.24,.148)*hl_litband;
+  float hl_area=clamp(.68*pane+.32*hl_clearcoat,.0,1.);
+  float hl_importance=(.47+.31*confidence)*hl_area;
+  EMISSION=mix(EMISSION,hl_film_light*hl_clearcoat+inside*.86,hl_importance);
+  ALBEDO*=1.-.24*hl_area;
+  ROUGHNESS=mix(ROUGHNESS,.181+.032*w,hl_area);
+ }
  vec4 sky=skyfield(wpos+n*3.43,amber);
  if(sky.w>.0){
   float remote0=smoothstep(65.,185.,dist)*(1.-.89*night);
@@ -724,5 +766,17 @@ void fragment(){
   ALBEDO*=1.-.42*(1.-sky.y)*(1.-smoothstep(1.,32.,v));
   EMISSION*=1.-blocked*.362;
   EMISSION+=vec3(.023,.039,.057)*blocked;
+ }
+ // On sloping suburban lots the survey skirt extends below UV zero.
+ // Give the exposed foundation stone courses instead of continuing the lobby.
+ if(lobby && (wpos.x< -4750. || wpos.x>6750. || wpos.z< -4580. || wpos.z>2220.)){
+  float course=floor(v/.54);
+  float joint=max(rolled_width(v/.54,.027,df.y*3.7),rolled_width((u+course*.815)/1.63,.009,df.x*1.23));
+  float trim=1.-smoothstep(.04,.068+df.y,abs(v-.155));
+  vec3 granite=mix(vec3(.209,.192,.164),vec3(.339,.343,.319),rn)*(.98+.045*sin(course*7.3+rn))*(1.-joint*.43);
+  float foundation=1.-smoothstep(.17,.2+df.y,v);
+  ALBEDO=mix(ALBEDO,mix(granite,vec3(.112,.117,.12),trim),foundation);
+  ROUGHNESS=mix(ROUGHNESS,.72-.38*trim,foundation);
+  EMISSION=mix(EMISSION+vec3(.027,.035,.044)*(.35+.65*pane),granite*vec3(.167,.19,.222),foundation)*(1.-night*.15);
  }
 }

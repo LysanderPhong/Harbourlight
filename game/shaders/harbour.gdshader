@@ -219,16 +219,16 @@ void fragment(){
    vec2 v=world.xz-impact.xy;
    float rr=dot(v,v);
    if(rr>244.)continue;
-   float dist=sqrt(rr+.0001);
+   float splash_d=sqrt(rr+.0001);
    float age=impact.z;
-   float u=dist-(age*3.36+.17);
+   float u=splash_d-(age*3.36+.17);
    float energy=impact.w*exp(-age*.883);
    float w=.187+.089*age;
    float pulse=exp(-abs(u)/w);
    float peak=pulse-.48*exp(-abs(u+.418)/(.93*w));
    float wakelet=sin(14.8*u)*exp(-u*u/1.2)*.296;
-   grad+=v/dist*energy*(peak+wakelet)*.45;
-   wash+=energy*(.966*pulse+.712*exp(-dist*dist/(.42+age)));
+   grad+=v/splash_d*energy*(peak+wakelet)*.45;
+   wash+=energy*(.966*pulse+.712*exp(-splash_d*splash_d/(.42+age)));
   }
  }
  float foam=0.;
@@ -262,8 +262,9 @@ void fragment(){
   vec2 slope_uv=.5*vec2(PROJECTION_MATRIX[0][0],-PROJECTION_MATRIX[1][1]);
   vec2 projected=.5+slope_uv*proj.xy/max(-proj.z,.111);
   vec2 delta=projected-vec2(SCREEN_UV.x,1.-SCREEN_UV.y);
-  vec2 gentle=delta/(1.+vec2(1.512,1.94)*abs(delta));
-  coord=vec2(SCREEN_UV.x,1.-SCREEN_UV.y)+gentle*(.817+.146*fine);
+  float shore_damp=smoothstep(4.,38.,shore)*smoothstep(-.02,.18,ray.y);
+  vec2 gentle=delta/(1.+vec2(1.512,1.94)*abs(delta))*mix(.55,1.,shore_damp);
+  coord=vec2(SCREEN_UV.x,1.-SCREEN_UV.y)+gentle*(.78+.14*fine);
   coord.y+=rise*min(.059,.89/max(dist,1.));
  }
  vec2 cu=clamp(coord,vec2(.003),vec2(.997));
@@ -271,10 +272,8 @@ void fragment(){
  vec2 blur=vec2(.00039,.0016+.0033*abs(bend.y)+.0018*showers);
  vec3 light=texture(planar,cu+blur).rgb+texture(planar,cu-blur).rgb;
  refl=mix(refl,.5*light,.31+far_view*.37);
- // The reflection camera returns a display-referred, tone-mapped view.
- refl=max(refl,vec3(0.));
- refl=pow(refl,vec3(1.956))*vec3(.927,.927,.936);
- refl+=smoothstep(vec3(.36),vec3(.94),refl)*refl*.489;
+ // The reflection camera returns a display-referred, ACES tone-mapped view.
+ refl=pow(max(refl,vec3(0.)),vec3(2.2));
  vec3 upper=texture(sky_tex,sphere_uv(normalize(vec3(ray.x,abs(ray.y)*.71,ray.z)))).rgb*gain;
  upper*=mix(vec3(.8,.91,1.),vec3(.43,.721,1.14),night);
  float valid=smoothstep(.0,.064,coord.y)*smoothstep(.0,.048,1.-coord.y)*smoothstep(.0,.034,min(coord.x,1.-coord.x));
@@ -313,7 +312,7 @@ void fragment(){
   float filter_mist=1.-.877*showers;
   vec3 deep_harbour=mix(vec3(.008,.015,.023),vec3(.023,.042,.046),.479+.234*large.g+.262*a.z);
   deep_harbour*=.586+.82*scatter;
-  vec3 broken=clamp(refl,vec3(.013,.026,.036),vec3(.87,.852,.771));
+  vec3 broken=clamp(refl,vec3(.008,.018,.028),vec3(2.8,2.5,2.1));
   float mask=smoothstep(.031,.237,abs(crest)+.207*abs(a.z)+.067*large.g);
   vec3 blue=mix(vec3(.117,.164,.207),broken*.83,valid*reflect_scene*.756);
   float burn=.27+.64*min(1.,face_light+.198*mask);
@@ -396,6 +395,13 @@ void fragment(){
   vec3 coast_glow=quiver*valid*reflect_scene*(.648+.583*sweeps.b);
   ocean+=coast_glow*nocturne*vec3(.994,.873,.697);
   water=mix(water,ocean,high);
+ }
+ // The ocean uses its own fog pass. Rejoin the low sky beyond the shipping lanes.
+ float offshore=smoothstep(1560.,11300.,dist);
+ if(offshore>.0 && amber>.01){
+  float west=pow(max(.0,dot(normalize(-V.xz+vec2(.00001)),normalize(solar.xz))),6.);
+  vec3 marine=mix(vec3(.121,.187,.226),vec3(.678,.468,.269),west);
+  water=mix(water,marine,offshore*.74*(1.-.58*showers));
  }
  ALBEDO=clamp(water,vec3(.0001),vec3(5.));
 }

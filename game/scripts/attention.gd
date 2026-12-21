@@ -44,7 +44,6 @@ func react(p,dt:float,speed:float):
   decrease=smoothstep(.738,.92,sin(p.onboard.clock*.611+1.368))
  elif p.task!="":focus_at=p.task
  elif p.reading:focus_at="book"
- elif p.is_local and p.aim_amt>.14:focus_at="target"
  if expressions:face(p,focus_at,dt,speed)
  if focus_at=="sleep":return
  var near=focus_at in ["book","study","article","news","chat","dine"]
@@ -71,9 +70,6 @@ func react(p,dt:float,speed:float):
   elif following:
    target=Vector4(.031+x*.03,-.023+y*.022,.001,.0021)
    timer=.524+random_step()*.97
-  elif p.is_local and p.aim_amt>.14:
-   target=Vector4(.002*x,.002*y,.001,.001)
-   timer=.184+random_step()*.71
   else:
    var change=.027 if speed>1.45 else .076
    target=Vector4(x*change,y*.029-.001,.0011,.001*random_step())
@@ -124,8 +120,8 @@ func face(p,activity:String,dt:float,speed:float):
   var syllable=sin(phrase+.937*sin(phrase*.364)+.196*cos(phrase*.823))
   var vowel=.491+.329*sin(phrase*.751+.739)+.139*cos(phrase*.213)
   open+=voice*smoothstep(-.837,.849,syllable)*(.371+.599*vowel)
- bright*=1.-clampf(p.stumble,.0,1.)
- open+=.23*clampf(p.stumble,.0,1.)
+ bright*=1.-clampf(maxf(p.stumble,p.flinch),.0,1.)
+ open+=.23*clampf(p.stumble,.0,1.)+.38*clampf(p.flinch,.0,1.)
  lips.x=lerpf(lips.x,clampf(bright,.0,.956),1.-exp(-dt*7.37))
  lips.y=lerpf(lips.y,clampf(open,.0,.968),1.-exp(-dt*38.711))
  if absf(lips.x-last.x)>.003:

@@ -1,0 +1,8 @@
+暮港 Harbourlight 0.9.9.1  ·  机场与客舱试玩版
+此版本是民间创作的离线游戏，游戏中出现的公司、商标、航司和交通机构未参与发行。场景、路线、机型与航班仅供游戏体验。
+客流环境音和部分登机提示取自 polymorpheva 的香港机场录音，经剪辑、混音和降噪。
+https://freesound.org/people/polymorpheva/sounds/104538/
+游戏包含普通话、粤语和英语合成广播。粤语相关项目及模型说明
+https://github.com/typangaa/canto-tts
+https://huggingface.co/followcat/canto-tts-nano-fp16
+本包另附 LocalPA 广播片段，出处见 Broadcast-Sources.txt。地图原始数据见同一发布页的 MapData 压缩包。旧版归属说明保留供查阅。

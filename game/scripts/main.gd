@@ -1,5 +1,6 @@
 extends Node3D
 
+const RegionGrid=preload("res://scripts/territory.gd")
 const Library=preload("res://scripts/library.gd")
 const District=preload("res://scripts/district.gd")
 const Air=preload("res://scripts/atmosphere.gd")
@@ -8,6 +9,7 @@ const Human=preload("res://scripts/human.gd")
 const Mobility=preload("res://scripts/mobility.gd")
 const Explore=preload("res://scripts/explore.gd")
 const Arcade=preload("res://scripts/arcade.gd")
+const Melee=preload("res://scripts/melee.gd")
 const Sound=preload("res://scripts/sound.gd")
 const Interface=preload("res://scripts/interface.gd")
 # Keep the original 0.2 save and its recovery files readable by the older game.
@@ -24,6 +26,7 @@ var avatar
 var cars
 var explore
 var arcade
+var melee
 var sound
 var hud
 var shadow:MeshInstance3D
@@ -40,6 +43,8 @@ var pitch=-.106
 var first=false
 var quality=2
 var timing=preload("res://scripts/cadence.gd").new()
+var pad=preload("res://scripts/gamepad.gd").new()
+var prefs=preload("res://scripts/preferences.gd").new()
 var mouse_factor=.00266
 var motion=Vector3.ZERO
 var fall=0.
@@ -59,6 +64,7 @@ var camera_zoom=4.25
 var veh_zoom=7.11
 var zoom=1.
 var map_cursor=Vector2.ZERO
+var taxi=preload("res://scripts/taxi_shift.gd").new()
 var point_way=Vector2.INF
 var atlas=preload("res://scripts/atlas.gd").new()
 var hint=""
@@ -74,6 +80,8 @@ var free_cam=false
 var hide_hud=false
 var recording=false
 var photo_out=""
+var districts=preload("res://scripts/suburb_partner.gd").new()
+var walkbook=preload("res://scripts/walkbook.gd").new()
 var title_preview={}
 const Shotfile=preload("res://scripts/shotfile.gd")
 var last_shot=""
@@ -93,7 +101,7 @@ var opener=preload("res://scripts/sunwalk.gd").new()
 var build_timer=0
 var load_progress=.0
 var load_text="准备启动"
-var version="0.5.5"
+var version=ProjectSettings.get_setting("application/config/version")
 var boarding=preload("res://scripts/boarding.gd").new()
 var ding=preload("res://scripts/ding.gd").new()
 var busy=false
@@ -117,6 +125,10 @@ var sun_before=2
 var player_save_label=""
 var vignette:ColorRect
 
+var airport_menu=preload("res://scripts/airport_places.gd").new()
+var limits=preload("res://scripts/urban_limits.gd").new()
+var diagnostic=preload("res://scripts/frame_history.gd").new()
+
 func _ready():
  Engine.max_fps=120
  get_tree().auto_accept_quit=false
@@ -130,6 +142,9 @@ func _ready():
   last_save=resume_file(SAVE_FILE,EARLIER_SAVE)
   quality=clampi(int(last_save.get("quality",quality)),0,2)
   mouse_factor=clampf(float(last_save.get("mouse",mouse_factor)),.0011,.0053)
+ prefs.restore(self)
+ if not test_run:diagnostic.begin(get_viewport())
+ Input.joy_connection_changed.connect(pad.connection)
  var canvas=CanvasLayer.new()
  add_child(canvas)
  vignette=ColorRect.new()
@@ -171,7 +186,8 @@ func boot():
  sound=Sound.new()
  add_child(sound)
  sound.build()
- sound.muted=bool(last_save.get("muted",false))
+ sound.master=prefs.gain
+ sound.muted=prefs.muted
  sound.levels()
  city=District.new()
  add_child(city)
@@ -223,6 +239,9 @@ func boot():
  arcade=Arcade.new()
  add_child(arcade)
  arcade.setup(self)
+ melee=Melee.new()
+ add_child(melee)
+ melee.setup(self)
  await stage(.81,"开启车站与码头")
  if busy:return
  scenery=Scenery.new()
@@ -238,6 +257,7 @@ func boot():
  add_child(air)
  air.vapour.mist=clampi(int(last_save.get("mist",1)),0,2)
  air.build(bank,cam,quality,1)
+ if prefs.scaler!=0:air.scaling(prefs.scaler)
  air.build_glazing(city)
  lens_controls.golden=last_save.get("golden",false)
  lens_controls.follow_time(self)
@@ -249,6 +269,10 @@ func boot():
  scenery.visible=true
  avatar.visible=true
  shadow.visible=false
+ add_child(districts)
+ districts.setup(self)
+ districts.entries.YUL=preload("res://scripts/market_precinct.gd")
+ districts.entries.common=preload("res://scripts/harbour_precinct.gd")
  loaded=true
  panel="title"
  last_land=start
@@ -271,7 +295,11 @@ func smoke():
 
 func shutdown():
  if busy:return
+ walkbook.finish_writes()
+ if is_instance_valid(districts):districts.shutdown()
+ prefs.save(self)
  busy=true
+ diagnostic.finish()
  if vignette:vignette.visible=false
  Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
  if hud:
@@ -279,6 +307,7 @@ func shutdown():
   hud.queue_redraw()
  set_process(false)
  set_physics_process(false)
+ if bank:bank.finish_async()
  if sound:sound.quiet()
  # Stop all capture viewports before unbinding external textures. Otherwise
  # the mirror passes can request new material pipelines while we are closing.
@@ -322,6 +351,20 @@ func shutdown():
    await get_tree().process_frame
   if test_run:print("GRAPHICS DRAINED ",Time.get_ticks_msec()-t," ms")
  get_tree().quit()
+
+# A SceneTree stop (including an editor stop) can bypass the normal asynchronous
+# shutdown. Finish queued resource work before the renderer drops its caches.
+func _exit_tree():
+ if Input.joy_connection_changed.is_connected(pad.connection):
+  Input.joy_connection_changed.disconnect(pad.connection)
+ if bank:bank.finish_async()
+ if busy:return
+ if is_instance_valid(sound):sound.quiet()
+ if DisplayServer.get_name()=="headless":return
+ RenderingServer.force_sync()
+ var marker=WorkerThreadPool.add_task(_drain_pipeline,false,"Harbourlight: scene exit")
+ if marker>=0:WorkerThreadPool.wait_for_task_completion(marker)
+ if OS.is_debug_build():print("SCENE EXIT   ",Engine.get_process_frames()," frames")
 
 static func _drain_pipeline():
  pass
@@ -392,6 +435,8 @@ func begin(resume:bool):
  if resume and not last_save.is_empty():
   load_progression()
  else:
+  explore.souvenirs.clear()
+  districts.restore({})
   change_time(1,false)
   warp(arrival[0][2],arrival[0][3],arrival[0][4],false)
   visited["0"]=true
@@ -404,7 +449,8 @@ func begin(resume:bool):
  update_camera(.016)
  air.update_mirror(true)
 
-func change_time(id:int,notify=true):
+func change_time(_id:int=1,notify=true,manual=false):
+ var id=clampi(_id,0,3) if manual else 1
  city.show_time(id)
  if explore.current<0:air.set_time(id)
  else:
@@ -413,7 +459,7 @@ func change_time(id:int,notify=true):
    air.mode_inside(true)
    if is_instance_valid(explore.interior):explore.interior.adapt()
  lens_controls.follow_time(self)
- if notify:notice(Air.LABELS[id])
+ if notify:notice(Air.LABELS[id]+"   ·   Shift+T 切换时段")
  scenery.light_tick=0.
  sound.cue("click",-4.)
 
@@ -449,14 +495,21 @@ func quality_pick(q:int):
  camera_reset=true
 
 func release_controls():
+ pad.reset()
  fired=false
  press_pending=false
  armed=false
  weapon_time=.0
+ if melee:melee.clear()
  rearview=false
  jump_buffer=.0
 
+var pause_after_boarding=false
 func open_panel(p:String):
+ if boarding.busy:
+  if p=="pause":pause_after_boarding=true
+  return
+ hud.boxes.clear()
  if explore and explore.crossing>0.:explore.cancel_entry()
  if p=="map":hud.switch_map(hud.in_region())
  if p=="help":help_back=panel
@@ -469,6 +522,7 @@ func open_panel(p:String):
  sound.cue("click")
 
 func close_panel():
+ pad.reset()
  panel=""
  if not test_run:Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
  hud.hover=-1
@@ -486,6 +540,7 @@ func fade_in(seconds:float):
 
 func clear_targets():
  if arcade:arcade.clear()
+ if melee:melee.clear()
  armed=false
  fired=false
  press_pending=false
@@ -494,16 +549,28 @@ func clear_targets():
   avatar.aim_amt=0.
   avatar.pov(false)
   avatar.kick=0.
+  avatar.set_punch_state({"active":false,"hand":-1.,"weight":.0,"extend":.0,"windup":.0,"power":1.})
 
 func state_data():
  if locations.active():
   var entry=locations.record()
   entry.mist=air.vapour.mist
   entry.golden=lens_controls.golden
+  entry.suburbs=districts.progress()
   return entry
  var place=explore.back_position if explore.current>=0 else player.position
  var face=explore.back_yaw if explore.current>=0 else yaw
- var record={"v":1,"x":place.x,"z":place.z,"face":face,"time":air.clock_id,"quality":quality,"weather":air.weather,"mist":air.vapour.mist,"golden":lens_controls.golden,"radio":sound.radio_on,"muted":sound.muted,"mouse":mouse_factor,"places":visited,"rooms":explore.last_visited,"meters":sum_distance,"best":arcade.record,"district":last_district,"car":cars.type_id,"angle":cars.yaw,"paint_id":cars.chassis_code}
+ var record={"v":1,"x":place.x,"z":place.z,"face":face,"time":air.clock_id,"quality":quality,"weather":air.weather,"mist":air.vapour.mist,"golden":lens_controls.golden,"radio":sound.radio_on,"muted":sound.muted,"mouse":mouse_factor,"places":visited,"rooms":explore.last_visited,"stamps":explore.souvenirs,"meters":sum_distance,"best":arcade.record,"district":last_district,"car":cars.type_id,"angle":cars.yaw,"paint_id":cars.chassis_code}
+ record.suburbs=districts.progress()
+ if explore.current<0 and not cars.driving and districts.active=="SHT":
+  # A mid-jump save belongs to the last supported foot, never the air below it.
+  var foot=place if grounded else last_land
+  var bridge=city.street_y(foot.x,foot.z,foot.y-.082)
+  var deck=districts.street_y(foot.x,foot.z,foot.y-.082,bridge)
+  if deck>bridge+.06 and absf(foot.y-.082-deck)<.21:
+   record.deck_y=deck
+   record.x=foot.x
+   record.z=foot.z
  return record
 
 func read_slot(path:String) -> Dictionary:
@@ -514,14 +581,18 @@ func read_slot(path:String) -> Dictionary:
  if json.parse(f.get_as_text())!=OK:return {}
  var result=json.data
  if not result is Dictionary or result.get("v",0)!=1 or not (result.has("x") and result.has("z")):return {}
- for k in ["x","z","face","time","weather","mist","quality","mouse","meters","best","car","angle","paint_id"]:
+ for k in ["x","z","deck_y","face","time","weather","mist","quality","mouse","meters","best","car","angle","paint_id"]:
   if result.has(k) and (typeof(result[k]) not in [TYPE_INT,TYPE_FLOAT] or not is_finite(float(result[k]))):return {}
- if absf(result.x)>17000 or absf(result.z)>17000:return {}
- for k in ["rooms","places"]:
+ # Match the surveyed 12 m terrain grid, including Tung Chung and HKIA.
+ if result.x<RegionGrid.ORIGIN_X or result.x>RegionGrid.ORIGIN_X+12.*(RegionGrid.X_COUNT-1):return {}
+ if result.z<RegionGrid.ORIGIN_Z or result.z>RegionGrid.ORIGIN_Z+12.*(RegionGrid.Z_COUNT-1):return {}
+ for k in ["rooms","places","stamps"]:
   if result.has(k) and not result[k] is Dictionary:return {}
  for k in ["muted","radio","golden"]:
   if result.has(k) and not result[k] is bool:return {}
  if result.has("district") and not result.district is String:return {}
+ for item in result.get("stamps",{}).values():
+  if not item is String or item.length()>160:return {}
  return result
 
 func read_progress(path:String) -> Dictionary:
@@ -542,7 +613,7 @@ func write_progress(path:String,data:Dictionary) -> bool:
  var previous=dst+".bak"
  var out=FileAccess.open(tmp,FileAccess.WRITE)
  if not out:return false
- out.store_string(JSON.stringify(data))
+ out.store_string(JSON.stringify(data,"",false)) # Keep the stamp album in visit order.
  out.flush()
  var ok=out.get_error()==OK
  out.close()
@@ -564,11 +635,20 @@ func save_progress(manual=false):
  if not test_run and not write_progress(SAVE_FILE,record):
   notice("本地存档写入失败，请检查剩余空间",4.5)
   return false
- last_save=record
+ last_save=record.duplicate(true)
  if manual:
   sound.cue("chime")
   notice("漫游进度已保存")
  return true
+
+func restore_deck(p:Dictionary):
+ if districts.active=="SHT" and p.has("deck_y") and p.get("car",-1)<0:
+  var pos=player.position
+  var bridge=districts.street_y(pos.x,pos.z,float(p.deck_y),pos.y-.082)
+  if absf(bridge-p.deck_y)<.18 and bridge>pos.y-.07:
+   player.position.y=bridge+.082
+   last_land=player.position
+   player.reset_physics_interpolation()
 
 func load_progression():
  if last_save.is_empty():
@@ -577,21 +657,30 @@ func load_progression():
  if explore.current>=0:explore.leave(false)
  if cars.driving:cars.leave(true)
  var p=last_save
+ districts.restore(p.suburbs if p.get("suburbs") is Dictionary else {})
  var x=float(p.get("x",arrival[0][2]))
  var z=float(p.get("z",arrival[0][3]))
  if not city.is_land(x,z):x=arrival[0][2];z=arrival[0][3]
+ limits.build(self)
+ var relocate=limits.gap(Vector2(x,z))>.0
+ if relocate:
+  var station_exit=limits.nearest_exit(self,Vector2(x,z))
+  x=station_exit.x
+  z=station_exit.y
  warp(x,z,float(p.get("face",0.)),false)
+ if not relocate:restore_deck(p)
  air.vapour.mist=clampi(int(p.get("mist",1)),0,2)
  lens_controls.golden=p.get("golden",false)
  change_time(1,false) # The playable world starts in the same late light on resume.
  air.set_weather(clampi(int(p.get("weather",0)),0,2))
  visited=p.get("places",{}).duplicate()
  explore.last_visited=p.get("rooms",{}).duplicate()
+ explore.souvenirs=p.stamps.duplicate() if p.get("stamps") is Dictionary else {}
  arcade.record=int(p.get("best",0))
  sound.radio_on=p.get("radio",false)
  sum_distance=float(p.get("meters",0.))
  var ct=clampi(int(p.get("car",-1)),-1,8)
- if ct>=0:
+ if ct>=0 and not relocate:
   var nearby=cars.near_car(player.position,.82)
   if nearby!=null:
    if nearby.id>0:cars.gone[nearby.id]=true
@@ -599,9 +688,10 @@ func load_progression():
   cars.enter(ct,player.position,p.get("angle",yaw),int(p.get("paint_id",0)))
   yaw=cars.yaw
   pitch=-.182
- notice("已回到上次的位置")
+ notice("旧位置在开放范围外，已返回附近港铁站" if relocate else "已回到上次的位置")
 
-func warp(x:float,z:float,angle:float,keep_car=false):
+func warp(x:float,z:float,angle:float,keep_car=false,stream_neighbours=false):
+ taxi.stop(self)
  ding.reset()
  if not keep_car:
   ding.remaining=[]
@@ -619,7 +709,7 @@ func warp(x:float,z:float,angle:float,keep_car=false):
  var p=city.grounded(x,z)
  player.position=p
  city.update_area(p,true)
- scenery.spread(p,true)
+ scenery.spread(p,not stream_neighbours)
  cars.clear_beyond(p)
  if not cars.driving and city.in_shell(p):
   p=street_recovery(p)
@@ -646,6 +736,7 @@ func warp(x:float,z:float,angle:float,keep_car=false):
   avatar.rotation.y=yaw+PI
   avatar.reset_stride()
  last_land=p
+ districts.update_area(self,p,true)
  atlas.set_point(Vector2(p.x,p.z),point_way,true)
  explore.probe(p,true)
  nearest=null
@@ -696,7 +787,8 @@ func street_recovery(p:Vector3,force=false)->Vector3:
 func respawn_car():
  if not cars.driving:
   if explore.current>=0:
-   explore.leave()
+   if explore.current==7:explore.metro.surface(explore)
+   else:explore.leave()
    return
   var clear=street_recovery(player.position,true)
   warp(clear.x,clear.z,yaw)
@@ -857,31 +949,30 @@ func end_photo():
  notice("已退出摄影模式",1.2)
 
 func photo():
- if recording or DisplayServer.get_name()=="headless":return
+ if recording or busy or DisplayServer.get_name()=="headless":return
  recording=true
  hud.visible=false
  await RenderingServer.frame_post_draw
+ if busy:return
  var image=get_viewport().get_texture().get_image()
- var recipe=Shotfile.stage(self)
- DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://Photos"))
- var stem="user://Photos/HK-"+Time.get_datetime_string_from_system().replace(":","-")
- var path=stem+".png"
- var version_id=1
- while FileAccess.file_exists(path) or FileAccess.file_exists(path.get_basename()+".hkshot"):
-  version_id+=1
-  path=stem+"-"+str(version_id)+".png"
- var status=image.save_png(path)
  hud.visible=true
- if status==OK:
-  photo_out=path
-  var paired=path.get_basename()+".hkshot"
-  var saved=Shotfile.store(recipe,paired)
-  last_shot=paired if saved else ""
-  if saved:notice("照片和机位已保存到  HarborlightStudioS2 / Photos")
-  else:notice("已保存照片，机位文件写入失败")
-  sound.cue("ticket")
- else:notice("照片保存失败")
+ var slot=walkbook.here(self)
+ var recipe=Shotfile.stage(self)
+ var result=await walkbook.save_image(self,image,slot,recipe)
  recording=false
+ if busy:return
+ if result.is_empty():
+  notice("照片保存失败，请检查磁盘空间和目录写入权限")
+  return
+ photo_out=result[0]
+ last_shot=result[1]
+ if last_shot=="":notice("已保存照片，机位文件写入失败")
+ elif not started or not title_preview.is_empty():notice("预览照片与机位已保存，开始游戏后按 O 和 D 查看文件")
+ elif slot>=0:
+  walkbook.selected=slot
+  notice("已收录   ·   "+walkbook.TITLES[slot]+"      O   查看城市影集")
+ else:notice("照片和机位已保存   ·   O 打开影集，按 D 查看文件")
+ sound.cue("ticket")
 
 func _notification(what):
  if busy:return
@@ -899,17 +990,21 @@ func toggle_fullscreen():
 
 func _input(event):
  if busy or not loaded:return
+ if event is InputEventJoypadButton or event is InputEventJoypadMotion:
+  pad.handle(self,event)
+  return
  # A button may be released during a door transition, a ride or an overlay.
  # Never let the next gameplay tick inherit a press that has already ended.
  if event is InputEventMouseButton and not event.pressed:
-  if event.button_index==MOUSE_BUTTON_RIGHT:armed=false
   if event.button_index==MOUSE_BUTTON_LEFT:fired=false
  if event is InputEventKey and event.pressed and not event.echo and event.keycode==KEY_F11:
   toggle_fullscreen()
   return
- if boarding.busy:return
  if panel!="":
   hud.event_input(event)
+  return
+ if boarding.busy:
+  if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:pause_after_boarding=true
   return
  if explore.crossing>0.:
   if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:explore.cancel_entry()
@@ -920,6 +1015,10 @@ func _input(event):
   if mouse_delta==Vector2.ZERO:mouse_delta=event.relative
   var dx=mouse_delta.x*mouse_factor
   var dy=mouse_delta.y*mouse_factor
+  if flying_hkg():
+   var tr=explore.interior.trip
+   if dx!=0. or dy!=0.:tr.seats.move(tr,dx,dy)
+   return
   if free_cam:
    if dx!=.0 or dy!=.0:lens_controls.tracking=false
    photo_yaw-=dx*.66
@@ -937,12 +1036,17 @@ func _input(event):
    cab_look.y=clampf(cab_look.y-dy*.77,-.79,.56)
    last_drive_cam=4.25
   elif ride==-1:
-   yaw=wrapf(yaw-dx*(.56 if armed else 1.),-PI,PI)
-   pitch=clampf(pitch-dy*(.6 if armed else 1.),-1.269 if not cars.driving else -.93,1.291 if not cars.driving else .51)
+   yaw=wrapf(yaw-dx,-PI,PI)
+   pitch=clampf(pitch-dy,-1.269 if not cars.driving else -.93,1.291 if not cars.driving else .51)
    if cars.driving:last_drive_cam=3.5
   return
  if event is InputEventMouseButton:
   var scroll=1. if event.button_index==MOUSE_BUTTON_WHEEL_DOWN else -1. if event.button_index==MOUSE_BUTTON_WHEEL_UP else 0.
+  if flying_hkg():
+   var tr=explore.interior.trip
+   if event.pressed and scroll!=0.:tr.seats.move(tr,0.,0.,scroll)
+   if event.pressed and event.button_index==MOUSE_BUTTON_MIDDLE:tr.key(KEY_R)
+   return
   if event.pressed and scroll!=0.:
    if ride==1:explore.close_boat=clampf(explore.close_boat+scroll*3.,23.,73.)
    elif ride==4:
@@ -957,8 +1061,6 @@ func _input(event):
     fired=event.pressed
     if fired:
      press_pending=true
-     weapon_time=1.31
-   if event.button_index==MOUSE_BUTTON_RIGHT:armed=event.pressed
   return
  if not event is InputEventKey:return
  var key=event.physical_keycode if event.physical_keycode!=0 else event.keycode
@@ -966,17 +1068,41 @@ func _input(event):
  if event.echo:return
  if key==KEY_C and cars.driving:rearview=event.pressed
  if not event.pressed:return
+ if flying_hkg() and key not in [KEY_ESCAPE,KEY_H]:
+  explore.interior.trip.key(key)
+  return
+ if key==KEY_SPACE and explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station") and explore.interior.public_hall.riding:
+  explore.interior.public_hall.skip()
+  return
  if key==KEY_F6:
   air.rayglass.request(not air.rayglass.enabled)
   return
  if key==KEY_F7:
   render_pick(air.scaler+(-1 if event.shift_pressed else 1))
   return
+ if key==KEY_M and explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station") and explore.interior.apm.active and not explore.interior.apm.on_board:
+  explore.interior.apm.planner(explore.interior)
+  return
+ if key==KEY_F3 and airport_menu.available(self):
+  airport_menu.open(self)
+  return
  if key==KEY_F8:
   timing.toggle(event.shift_pressed)
   return
+ if key==KEY_O and started and title_preview.is_empty():
+  if recording:notice("正在保存照片，请稍候")
+  else:walkbook.open(self)
+  return
  if key==KEY_F12:photo();return
  if key==KEY_H:hide_hud=!hide_hud;return
+ if explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station") and explore.interior.apm.active and not explore.interior.apm.on_board and key in [KEY_1,KEY_2,KEY_3,KEY_4,KEY_5]:
+  explore.interior.apm.select_stop(explore.interior,[2,1,3,4,0][key-KEY_1])
+  return
+ if explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station") and explore.interior.apm.on_board:
+  if key==KEY_ESCAPE:open_panel("pause")
+  elif key==KEY_SPACE:explore.interior.apm.skip=true
+  elif key in [KEY_F,KEY_E,KEY_Q]:explore.interior.apm.use(explore.interior)
+  return
  if key==KEY_F4:
   if ride in [0,3]:notice("到室外后按 F4 看维港暖阳")
   else:lens_controls.warm_key(self)
@@ -1017,7 +1143,7 @@ func _input(event):
   if key==KEY_V and ride==0:explore.rail.set_seat(explore)
   if key==KEY_V and ride==1:explore.deck()
   if key==KEY_V and ride==4:explore.switch_viewer()
-  if key==KEY_T and ride in [1,2,4]:change_time(posmod(air.clock_id+1,4),false)
+  if key==KEY_T and ride in [1,2,4]:notice(Air.LABELS[air.clock_id]+"   ·   Y 天气 / K 光雾",1.8)
   if key in [KEY_SPACE,KEY_E,KEY_ENTER] or (key==KEY_Q and ride in [4,5]):explore.finish_ride()
   return
  if key==KEY_P:
@@ -1025,11 +1151,17 @@ func _input(event):
   else:start_photo()
   return
  if key==KEY_T:
-  change_time(posmod(air.clock_id+1,4))
+  if event.shift_pressed and explore.current<0:change_time((air.clock_id+1)%4,true,true)
+  else:notice(Air.LABELS[air.clock_id]+"   ·   Shift+T 时段 / Y 天气 / K 光雾",1.8)
   return
  if free_cam:return
  if is_instance_valid(explore.interior) and explore.interior.moving_lift():return
  match key:
+  KEY_X:
+   if cars.driving and cars.type_id==0:taxi.toggle(self)
+  KEY_Z:
+   if explore.current<0 and not cars.driving and districts.interact(self):
+    sound.cue("ticket")
   KEY_U:ding.open(self)
   KEY_I:
    if explore.current==7:explore.metro.show(explore)
@@ -1055,8 +1187,8 @@ func _input(event):
    notice("上层前排" if cars.upper_view else "驾驶座视角" if cars.driving and first else "第一人称" if first else "跟随视角",1.15)
   KEY_G:
    if not cars.driving:
-    if arcade.practice:clear_targets();notice("已收起光靶")
-    else:arcade.begin()
+    clear_targets()
+    notice("全港和平漫步  ·  鼠标左键可徒手挥拳",1.8)
   KEY_M:
    if explore.current>=0:
     if explore.current==7:explore.metro.show(explore)
@@ -1083,15 +1215,32 @@ func _input(event):
   KEY_HOME:visit(0)
 
 func down(key:Key)->float:
- return 1. if Input.is_physical_key_pressed(key) else 0.
+ return 1. if Input.is_physical_key_pressed(key) else pad.amount(self,key)
 
+func walk_level(x:float,z:float,ref:float)->float:
+ var road=city.street_y(x,z,ref)
+ if districts.active=="SHT":road=districts.street_y(x,z,ref,road)
+ return road+.082+city.metro.outdoor_tread(x,z)
+
+func flying_hkg():
+ return explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station") and explore.interior.trip.active
+func indoor_cart():
+ if explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station"):
+  return explore.interior.carts.active!=""
+ return false
 func walking(dt:float,axis:Vector2,run:bool):
+ if flying_hkg():return
+ if explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station") and explore.interior.public_hall and explore.interior.public_hall.riding:
+  explore.interior.public_hall.aisle(dt,axis)
+  return
+ if indoor_cart():
+  explore.interior.carts.drive(dt,axis)
+  return
  var p=player.position
  var inside=explore.current>=0
  var target=Basis(Vector3.UP,yaw)*Vector3(axis.x,0,axis.y)
  var cap=1.76 if not run else 6.18
  if inside:cap=1.93 if not run else 3.75
- if armed:cap=2.04
  if avatar.balance.active:
   cap=.0
   motion=Vector3.ZERO
@@ -1121,7 +1270,7 @@ func walking(dt:float,axis:Vector2,run:bool):
  var foot=before.y-.082
  if grounded or inside:launch_floor=-INF
  elif is_finite(launch_floor):foot=minf(foot,launch_floor)
- var ground=explore.indoor_y(q) if inside else city.street_y(q.x,q.z,foot)+.082+city.metro.outdoor_tread(q.x,q.z)
+ var ground=explore.indoor_y(q) if inside else walk_level(q.x,q.z,foot)
  # A switch between overlapping floors, e.g. at a stair stringer,
  # must never pull an airborne character onto a different storey.
  if inside and (not is_finite(ground) or ground>before.y+.239):
@@ -1130,7 +1279,7 @@ func walking(dt:float,axis:Vector2,run:bool):
   motion=Vector3.ZERO
   if not is_finite(ground) or ground>before.y+.239:
    ground=before.y if grounded else before.y-.25
- var old_ground=ground if inside else city.street_y(before.x,before.z,foot)+.082+city.metro.outdoor_tread(before.x,before.z)
+ var old_ground=ground if inside else walk_level(before.x,before.z,foot)
  if not inside:
   if city.in_shell(q):
    player.position=street_recovery(before)
@@ -1179,9 +1328,9 @@ func walking(dt:float,axis:Vector2,run:bool):
   var floorhit=player.move_and_collide(Vector3.DOWN*.032,true)
   if floorhit==null:grounded=false
  var moving_now=Vector2(player.position.x-before.x,player.position.z-before.z).length()/maxf(dt,.0001)
- var view_aim=armed or weapon_time>0.
- if view_aim or first:
-  avatar.rotation.y=rotate_toward(avatar.rotation.y,yaw+PI,dt*13.1)
+ var punching=melee!=null and melee.active
+ if punching or first:
+  avatar.rotation.y=rotate_toward(avatar.rotation.y,yaw+PI,dt*(18.5 if punching else 13.1))
  elif motion.length_squared()>.09:
   var direction=atan2(motion.x,motion.z)
   var turn_rate=lerpf(10.28,6.48,clampf(moving_now/6.18,.0,1.))
@@ -1195,7 +1344,8 @@ func walking(dt:float,axis:Vector2,run:bool):
  avatar.position.y=-.0092 if not inside else -.003
  shadow.position.y=ground-player.position.y+.0021
  shadow.rotation.y=avatar.rotation.y
- if avatar.animate(dt,moving_now,not grounded,view_aim,pitch) and footsteps_cd<0:
+ if melee:avatar.set_punch_state(melee.pose_state())
+ if avatar.animate(dt,moving_now,not grounded,false,pitch) and footsteps_cd<0:
   footsteps_cd=.172
   sound.step(minf(moving_now*.174,1.))
  sum_distance+=player.position.distance_to(before)
@@ -1224,6 +1374,9 @@ func room_limit(w:Vector3)->Vector3:
   clampf(w.z,-3.48 if station else -7.52,5.91 if station else 7.52))
 
 func update_camera(dt):
+ if flying_hkg():
+  explore.interior.trip.camera()
+  return
  if free_cam:
   dolly.valid=false
   var offset=Vector3(down(KEY_D)-down(KEY_A),down(KEY_E)-down(KEY_Q),down(KEY_S)-down(KEY_W)).limit_length(1.)
@@ -1238,11 +1391,23 @@ func update_camera(dt):
   else:cam.position.y=maxf(cam.position.y,city.ground(cam.position.x,cam.position.z)+.41)
   cam.fov=photo_fov
   return
+ if indoor_cart():
+  # Seated over-the-shoulder view under the canopy: the road is visible
+  # through the open front while the roof and rear fleet plate stay clear.
+  var buggy=explore.interior.carts.fleet[explore.interior.carts.active]
+  dolly.valid=false
+  cam.global_position=buggy.to_global(Vector3(.45,1.82,.72))
+  cam.look_at(buggy.to_global(Vector3(.04,1.12,-3.4)),Vector3.UP)
+  cam.fov=73.
+  avatar.visible=false
+  shadow.visible=false
+  camera_reset=false
+  return
  if explore.wek_zone=="cabin" and is_instance_valid(explore.interior) and explore.interior.focus_camera():return
  var driving=cars.driving
  var inside=explore.current>=0
  avatar.pov(first and not driving)
- avatar.visible=not driving and (not first or armed or weapon_time>0. or avatar.aim_amt>.026)
+ avatar.visible=not driving and not indoor_cart() and (not first or (melee!=null and melee.first_person_visible()))
  shadow.visible=avatar.visible and not first
  var here=player.position
  last_drive_cam-=dt
@@ -1278,8 +1443,8 @@ func update_camera(dt):
   angle=yaw
  if driving and rearview:angle+=PI
  var basis_cam=Basis(Vector3.UP,angle)*Basis(Vector3.RIGHT,pitch)
- var arm=armed or weapon_time>0.
- var tgt=here+Vector3.UP*(1.49 if arm else 1.421)
+ var m_imp=melee.camera_impulse() if melee!=null and not driving else {"pitch":.0,"roll":.0,"shake":.0,"fov_kick":.0}
+ var tgt=here+Vector3.UP*1.421
  var dist=camera_zoom
  if not driving:tgt.y-=.786*avatar.balance.low
  var fov=63.
@@ -1291,17 +1456,13 @@ func update_camera(dt):
   side=0.
   tgt=here+Vector3.UP*(2.58 if big else 1.426)
   fov=62.+minf(10.,absf(cars.speed)*.296)
- elif arm:
-  side=.612
-  dist=2.21 if armed else 2.873
-  fov=46.5 if armed else 57.
  var desired=tgt+basis_cam.z*dist+basis_cam.x*side
  if first:
   desired=here+Vector3.UP*(1.693-.063*avatar.quick+.015*sin(avatar.phase*2.)*avatar.cycle)
   desired.y-=avatar.balance.low*1.16
   desired-=Basis(Vector3.UP,angle).z*(.139+.049*avatar.quick)
   desired+=basis_cam.x*(.011*sin(avatar.phase)*avatar.cycle)
-  fov=49. if armed else 73.
+  fov=73.-float(m_imp.fov_kick)*.22
  else:
   if inside:
    desired=room_limit(desired)
@@ -1317,13 +1478,17 @@ func update_camera(dt):
  if not driving and not first and cam.position.distance_to(tgt)<.846:
   avatar.visible=false
   shadow.visible=false
- cam.rotation=Vector3(pitch+arcade.pulse*.179,angle,0.)
+ var shake_amt=float(m_imp.shake)
+ if shake_amt>.001:
+  cam.position+=cam.basis*Vector3(sin(time*97.)*.012*shake_amt,cos(time*113.)*.011*shake_amt,.0)
+ cam.rotation=Vector3(pitch+float(m_imp.pitch),angle,float(m_imp.roll))
  cam.fov=lerpf(cam.fov,fov,minf(dt*13.1,1.) if not camera_reset else 1.)
  if not first:
-  var focus=tgt-basis_cam.z*(55. if arm else 22.)
+  var focus=tgt-basis_cam.z*22.
   if driving:focus=tgt-basis_cam.z*18.
   if cam.position.distance_squared_to(focus)>.001:cam.look_at(focus,Vector3.UP)
-  if arcade.pulse>0.:cam.rotate_object_local(Vector3.RIGHT,arcade.pulse*.147)
+  if absf(float(m_imp.pitch))>.0005:cam.rotate_object_local(Vector3.RIGHT,float(m_imp.pitch)*.85)
+  if absf(float(m_imp.roll))>.0005:cam.rotate_object_local(Vector3.BACK,float(m_imp.roll)*.65)
  if driving and cars.impact>.0:
   cam.position.y+=sin(time*77.)*.108*cars.impact
  if hard_cut:
@@ -1333,13 +1498,15 @@ func update_camera(dt):
 
 func clocked(dt:float):
  if not loaded or panel!="":return
+ pad.camera(self,dt)
  time+=dt
  if explore.current<0:city.air_traffic(cam.position,time)
  elif free_cam and is_instance_valid(explore.interior) and explore.interior.has_method("apron_view"):explore.interior.apron_view()
  msg_time-=dt
  tutorial-=dt
  notify_timer-=dt
- weapon_time-=dt
+ armed=false
+ weapon_time=.0
  footsteps_cd-=dt
  autosave+=dt
  if boarding.busy:
@@ -1347,6 +1514,9 @@ func clocked(dt:float):
    scenery.tick(dt,cam.position)
    cars.tick(dt,player.position)
   boarding.tick(self,dt)
+  if not boarding.busy and pause_after_boarding:
+   pause_after_boarding=false
+   open_panel("pause")
   return
  if autosave>45.:save_progress()
  if explore.crossing>.0:
@@ -1366,6 +1536,7 @@ func clocked(dt:float):
   scenery.tick(dt,cam.position)
   return
  var movement=Vector2(down(KEY_D)-down(KEY_A),down(KEY_S)-down(KEY_W)).limit_length(1.)
+ var walking_from=player.position
  if cars.driving:
   var prev=player.position
   if ding.active and absf(movement.y)<.1 and down(KEY_SPACE)==.0:ding.manual_ready=true
@@ -1379,6 +1550,10 @@ func clocked(dt:float):
   sum_distance+=prev.distance_to(player.position)
   shadow.visible=false
  else:walking(dt,movement,down(KEY_SHIFT)>0. or run_toggle)
+ if explore.current<0 and explore.ride_id<0 and not ding.active and taxi.stage==0 and not cars.guide:
+  limits.constrain(self,walking_from)
+ taxi.tick(self,dt)
+ if explore.current<0:districts.tick(self,dt)
  var p=player.position
  if explore.current<0:
   atlas.update(dt,Vector2(p.x,p.z),point_way)
@@ -1391,11 +1566,11 @@ func clocked(dt:float):
   if p.y< -4.5 or not p.is_finite():
    visit(0)
    return
- update_camera(dt)
  if (fired or press_pending) and not cars.driving and not avatar.balance.active:
   press_pending=false
-  arcade.shoot()
-  weapon_time=1.16
+  if melee:melee.trigger(1.0)
+ if melee:melee.tick(dt)
+ update_camera(dt)
  arcade.tick(dt)
  approach-=dt
  street_left-=dt
@@ -1406,7 +1581,7 @@ func clocked(dt:float):
   if explore.current<0:
    last_district=explore.name_at(p)
    var coordinate=Vector2(p.x,p.z)
-   if point_way!=Vector2.INF and coordinate.distance_to(point_way)<11.:
+   if taxi.stage==0 and point_way!=Vector2.INF and coordinate.distance_to(point_way)<11.:
     point_way=Vector2.INF
     notice("已到达标记点")
    for i in arrival.size():
@@ -1440,6 +1615,8 @@ func _process(delta):
  if not hud:return
  hud.queue_redraw()
  if not loaded:return
+ diagnostic.tick(self)
+ if started and flying_hkg():explore.interior.trip.seats.render_pose()
  if started and panel=="" and avatar and not cars.driving:
   avatar.palette_buffer.display(avatar)
   footprint()
@@ -1450,6 +1627,11 @@ func _process(delta):
  var dt=minf(.066,delta)
  lens_controls.follow_time(self)
  if air.rayglass:air.rayglass.cooling(dt)
+ # Schedule once per displayed frame, including the title. Physics may catch up
+ # several ticks at a time when a new part of the city comes into view.
+ city.region.publish_shade(city)
+ if panel=="title" or not bank.district_lines_loaded or delta<.038:
+  city.background_warm(1200 if panel=="title" else 480)
  if air.clock_id==1 and not air.indoors and (panel=="title" or (panel=="" and (not locations.active() or locations.live))):
   air.vapour.wind(dt)
  if panel=="title":

@@ -15,7 +15,13 @@ const STOPS=[
  [21,"西洋菜南街  ·  骑楼下",6.32,-10.48,1.321,.18,2.811,44.2],
  [21,"南风冰室  ·  收市前",6.89,1.521,1.656,.0,2.057,43.],
  [22,"荷李活道  ·  转角",6.32,-8.23,1.544,.0,2.61,46.],
- [0,"维多利亚港  ·  海风",0.,0.,0.,0.,0.,41.36]
+ [0,"维多利亚港  ·  海风",0.,0.,0.,0.,0.,41.36],
+ [7,"太平山顶  ·  落日全景",0.,0.,0.,0.,0.,42.],
+ [8,"坚尼地城  ·  西环海滨",0.,0.,0.,0.,0.,44.],
+ [12,"观塘海滨  ·  东九龙暮色",0.,0.,0.,0.,0.,44.],
+ [13,"启德  ·  旧机场跑道畔",0.,0.,0.,0.,0.,45.],
+ [14,"鲤鱼门  ·  海峡灯火",0.,0.,0.,0.,0.,43.],
+ [15,"筲箕湾  ·  东区渔港",0.,0.,0.,0.,0.,44.]
 ]
 var start={}
 var seafront=preload("res://scripts/sunwalk.gd").new()
@@ -35,9 +41,6 @@ func change(g,step:int=1):
   g.notice("请先回到街上步行，再按 F2 切换取景点")
   return
  if not active():
-  if g.arcade.practice:
-   g.notice("请先按 G 结束光靶练习")
-   return
   if not g.grounded:
    g.notice("双脚落地后可切换取景点")
    return
@@ -46,8 +49,7 @@ func change(g,step:int=1):
   if step<0:index=0
  reset_lens(g)
  index=posmod(index+step,STOPS.size())
- var golden=index<=1
- var preset=1 if golden else 2
+ var preset=1
  if g.air.weather!=0:g.air.set_weather(0)
  if g.air.clock_id!=preset:g.change_time(preset,false)
  var take=STOPS[index]
@@ -65,10 +67,17 @@ func change(g,step:int=1):
   var mid=Vector3(site[0],g.city.ground(site[0],site[1]),site[1])
   eye=mid+delta.z*take[2]+delta.x*take[3]+Vector3.UP*take[4]
   target=mid+delta.x*take[5]+Vector3.UP*take[6]
+ elif take[0] in [7,8,12,13,14,15]:
+  var px=float(place[2])
+  var pz=float(place[3])
+  var py=g.city.ground(px,pz)
+  var fwd=Basis(Vector3.UP,float(place[4]))
+  eye=Vector3(px,py+(2.6 if take[0]!=7 else 3.4),pz)-fwd.z*6.5
+  target=Vector3(px,py+(1.8 if take[0]!=7 else -18.),pz)+fwd.z*140.
  g.cam.position=eye
  g.cam.look_at(target,Vector3.UP)
  g.cam.fov=take[7]
- if golden:
+ if index<=1:
   # Do not lean on a section that has been broken during the current walk.
   var centre=seafront.RAIL+Basis(Vector3.UP,seafront.EAST).x*1.42925
   var intact=true
@@ -88,7 +97,7 @@ func change(g,step:int=1):
  g.cars.street_lights(eye)
  g.scenery.arrange_lamps(eye)
  g.cam.reset_physics_interpolation()
- g.air.conditions(.2,g.city,take[0]==0 or golden)
+ g.air.conditions(.2,g.city,take[0]==0 or index<=1)
  g.air.update_mirror(true)
  g.notice("")
  g.fade_in(.266)
@@ -109,6 +118,7 @@ func leave(g,stay=false):
   if g.air.weather!=old.sky:g.air.set_weather(old.sky)
   if g.air.clock_id!=old.day:g.change_time(old.day,false)
   g.warp(old.pos.x,old.pos.z,old.face)
+  g.restore_deck(old.snapshot)
   g.pitch=old.pitch
   g.first=old.first
   g.tutorial=old.tips

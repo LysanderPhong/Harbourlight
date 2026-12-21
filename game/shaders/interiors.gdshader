@@ -61,6 +61,15 @@ float grout(vec2 st,float w){
  vec2 band=max(vec2(.00001),fwidth(st)*.7);
  return max(1.-smoothstep(w-band.x,w+band.x,s.x),1.-smoothstep(w-band.y,w+band.y,s.y))*clamp(.022/max(band.x,band.y),.0,1.);
 }
+// Brushing follows the long face of each fitting. Filter to pixel size
+// before perturbing the highlights so distant rails do not sparkle.
+vec3 steel_finish(vec2 footprint,vec2 grain){
+ vec2 g=grain*2.-1.;
+ float fade=1.-smoothstep(.00055,.0045,footprint.y);
+ float brush_fade=1.-smoothstep(.005,.022,footprint.y);
+ return vec3(.005*g.y*brush_fade,(.041*g.x+.013*g.y)*fade+.008*g.x*brush_fade,
+             .045*abs(g.x)*fade+.023*g.y*brush_fade);
+}
 void fragment(){
  if(CAMERA_VISIBLE_LAYERS==131103u && p.y<reflect_y-.025){discard;}
  if(station_side.x>.01){
@@ -85,8 +94,19 @@ void fragment(){
  vec2 grad=vec2(0.);
  vec2 seed=floor(uv*vec2(.874));
  float cut_pattern=fract(sin(dot(seed,vec2(3.986,7.958)))*837.7451);
- vec2 bump=(texture(grain_n,uv*.417).xy-.5);
+ vec2 bump=(texture(grain_n,uv*.462).xy-.5);
  float rough=texture(grain_a,uv*.462).g;
+ vec2 footprint=max(fwidth(uv),vec2(.000001));
+ // Face-aligned mapping. Fixed to the mesh, including rotated planks and metal extrusions.
+ vec3 at=(vertex_pos+.5)*size;
+ vec2 face_uv=face<2?at.zy:(face<4?at.xz:at.xy);
+ vec2 dims=face<2?size.zy:(face<4?size.xz:size.xy);
+ if(face==6){
+  dims.x=1.57079633*(size.x+size.z);
+  face_uv.x=(atan(vertex_pos.z,vertex_pos.x)*.159154943+.5)*dims.x;
+ }
+ vec2 along=dims.x>=dims.y?face_uv:face_uv.yx;
+ vec2 fsize=max(fwidth(along),vec2(.000001));
  vec2 tc=uv*vec2(.874);
  vec2 rim=abs(fract(tc)-.5);
  vec2 roll=sign(fract(tc)-.5)*smoothstep(vec2(.485),vec2(.499),rim)*(1.-smoothstep(vec2(.003),vec2(.034),fwidth(tc)));
@@ -101,7 +121,9 @@ void fragment(){
   base*=.848+v0*.238;
   vec3 surface_marks=texture(satin,uv*.232).rgb;
   r+=.025*(surface_marks.g-.5)+.017*surface_marks.b;
-  grad=bump*.044+roll*.026;
+  vec2 lip0=sign(fract(tile)-.5)*smoothstep(vec2(.493),vec2(.4995),abs(fract(tile)-.5));
+  r+=.076*grout(tile,.004);
+  grad=bump*.026+lip0*.032*(1.-smoothstep(.004,.022,max(footprint.x,footprint.y)));
  }else if(id>1.5 && id<2.5){
   vec3 aggregate=texture(terrazzo,scaled).rgb;
   base*=clamp(aggregate*1.9+.42,vec3(.38),vec3(1.17))*(1.-.47*grout(uv*.874,.002));
@@ -113,12 +135,25 @@ void fragment(){
   grad=bump*.043+roll*.076;
   base*=1.018-.074*patina0.b+.075*(patina0.g-.5);
  }else if(id>2.5 && id<3.5){
-  vec2 cut=axis.y>.51?uv.yx:uv.yx;
-  base*=clamp(texture(oak,cut*vec2(.286,.587)).rgb*3.1+.253,vec3(.26),vec3(1.26));
-  base*=1.-.36*grout(cut*vec2(.331,2.74),.003);
-  base*=texture(board,cut*vec2(.243,.489)).rgb*.716+vec3(.631,.704,.751);
-  grad=bump*vec2(.158,.036);
-  r+=grit*.179-.034;
+  // Different flitches of the same species. The relief comes from
+  // the actual wood fibres, without borrowing a stone normal.
+  float plank=float(form.z)*.75487767;
+  vec2 cut=along+fract(vec2(plank,plank*.557))*vec2(3.3,1.9);
+  vec2 scale0=vec2(.303,.692);
+  vec2 tex=cut*scale0;
+  vec3 timber=texture(oak,tex).rgb;
+  vec3 tint=texture(board,cut*vec2(.216,.507)).rgb;
+  float pore=timber.g;
+  float height_delta=texture(oak,tex+vec2(.0,.001953125)).g-pore;
+  float close=1.-smoothstep(.002,.014,fsize.y);
+  base*=clamp(timber*2.97+vec3(.286,.267,.252),vec3(.26),vec3(1.27));
+  base*=tint*.657+vec3(.68,.72,.767);
+  if(axis.y>.94 && min(dims.x,dims.y)>1.5){
+   base*=1.-.28*grout(along*vec2(.331,2.74),.003);
+  }
+  float fibre=clamp(height_delta*1.22,-.11,.11)*close;
+  grad=(dims.x>=dims.y?vec2(.0,fibre):vec2(fibre,.0));
+  r+=.05+.108*(.24-pore)+.044*abs(fibre);
  }else if(id>3.5 && id<4.5){
   vec2 tile=uv*vec2(38.,38.);
   float t=fract(sin(dot(floor(tile),vec2(2.53,13.24)))*4317.);
@@ -136,14 +171,15 @@ void fragment(){
   light+=vec3(1.,.989,.922)*.201*ceiling_strip*smoothstep(.1,.416,ray.y)*(1.-cut);
   grad=sign(fract(tile)-.5)*smoothstep(vec2(.386),vec2(.476),abs(fract(tile)-.5))*.166*(1.-smoothstep(.06,.436,length(fwidth(tile))));
  }else if(id>4.5 && id<5.5){
-  vec3 grain0=texture(satin,uv*vec2(.733,1.052)).rgb;
-  float cut=texture(plaster,uv*vec2(.41,5.)).r;
-  base*=.863+.192*cut+.117*grain0.r+.092*grain0.g-.056*grain0.b;
-  r+=.117*(cut-.34)+.123*(grain0.r-.5)+.063*grain0.b;
-  grad=bump*vec2(.011,.143)+vec2(.0,.031*(grain0.r-.5));
+  vec3 steel=texture(satin,along*vec2(.19,3.14)).rgb;
+  vec3 brush=steel_finish(fsize,steel.rg);
+  vec3 wear=texture(satin,along*vec2(.64,.407)).rgb;
+  base*=.946+.094*steel.r+.025*wear.g;
+  r+=.027+brush.z+.055*(wear.g-.49)+.016*wear.b;
+  grad=dims.x>=dims.y?brush.xy:brush.yx;
  }else if(id>5.5 && id<6.5){
   base*=.67+.54*grit;
-  grad=bump*.136;
+  grad=(texture(plaster,uv*vec2(.827,1.12)).gr-.5)*.035;
   base*=1.-.37*grout(uv/vec2(1.32,.663),.0023);
  }else if(id>6.5 && id<7.5){
   if(room.w>.5 && room.w<1.5 && abs(p.y-deck)<.044 && n.y>.87 && p.x>152.){
@@ -168,7 +204,7 @@ void fragment(){
   float weave=sin(6.283*hz.x)*sin(6.283*hz.y)*(1.-smoothstep(.23,1.03,length(fwidth(hz))));
   base*=(.598+fibre*1.363+weave*.133);
   light+=base*vec3(.15,.17,.21)*pow(1.-abs(dot(eye,n)),2.);
-  grad=bump*.314;
+  grad=(thread.gr-.5)*.093+vec2(.016,-.016)*weave;
  }else if(id>7.5 && id<8.5){
   // Directional warning paths and studs.
   vec2 c=fract(uv*19.)-.5;
@@ -209,9 +245,13 @@ void fragment(){
   vec2 uv1=vec2(SCREEN_UV.x,1.-SCREEN_UV.y);
   float distance_factor=clamp(.9-eye.y*1.45,.0,1.);
   vec2 jitter=texture(plaster,p.xz*.19).rg-vec2(.334);
-  vec2 rad=vec2(.0011,.0032)*(.97+distance_factor)*(.21+r*2.33+rough*.381);
+  vec2 radius=vec2(.00112,.00263)*(.85+distance_factor)*(.24+r*2.44+rough*.37);
+  vec2 rad=max(radius,vec2(.47)/vec2(textureSize(reflection_buffer,0)));
   uv1+=grad*vec2(.027,.046);
-  uv1+=(jitter*1.7-.12)*rad;
+  uv1+=clamp(jitter*1.22-.07,vec2(-.72),vec2(.72))*rad;
+  vec2 border=min(uv1,1.-uv1);
+  float inside=smoothstep(.0,.014,min(border.x,border.y));
+  uv1=clamp(uv1,rad*2.1,1.-rad*2.1);
   vec3 mirror=texture(reflection_buffer,uv1).rgb*.251;
   for(int i=0;i<10;i++){
    float t=float(i)*2.39996;
@@ -219,9 +259,13 @@ void fragment(){
    mirror+=texture(reflection_buffer,uv1+shift).rgb*.0749;
   }
   float w=shine*(.29+fres*1.17+.26*distance_factor)*clamp(1.19-.45*grit,.51,1.);
-  w*=1.-.521*grout(p.xz*.874,.003);
+  float polish=1.-smoothstep(.28,.63,r);
+  w*=mix(.65,1.,polish)*(1.-.521*grout(p.xz*.874,.003));
+  w=min(.68,w);
+  vec3 horizon=textureLod(hall,polar,3.1).rgb;
+  mirror=mix(horizon*.52,mirror,inside);
   light+=mirror*w*(.911+.17*base);
-  base*=1.-.85*w;
+  base*=1.-.71*w;
   r+=.13;
  }
  // Object-space irradiance charts, integrated using the static interior.
@@ -264,7 +308,14 @@ void fragment(){
    energy=fill+g.b*fixture*.984+g.g*vec3(.707,.498,.252)*day;
    visibility=clamp(pow(visibility,1.181),.077,1.);
   }
-  light*=mix(.256,1.,visibility);
+  // Soft sky fill on occupied upper floors and a warm secondary bounce
+  // from the joinery. Keep luminaires and printed screens out of this pass.
+  if(room.w>3.5 || room.w<.5){
+   vec3 wall_sky=vec3(.051,.073,.104)*(.5+.5*n.y)*day;
+   vec3 spill=vec3(.112,.069,.031)*(1.-smoothstep(.0,2.4,abs(p.y-deck)));
+   energy+=wall_sky*(.3+g.r)+spill*(.17+g.b)*late;
+  }
+  light*=mix(.303,1.,visibility);
   light+=base*min(vec3(.926),energy)*mix(.18,1.,visibility)*(1.-m*.763);
   occl*=mix(.228,.988,visibility);
   AO=mix(.14,1.,visibility);
@@ -272,6 +323,13 @@ void fragment(){
  }
  vec3 tangent=axis.y>.51?vec3(1.,0.,0.):(axis.x>.65?vec3(0.,0.,1.):vec3(1.,0.,0.));
  vec3 bitan=axis.y>.51?vec3(0.,0.,1.):vec3(0.,1.,0.);
+ if((id>2.5 && id<3.5)||(id>4.5 && id<5.5)){
+  vec3 tx=face<2?vec3(.0,.0,1.):vec3(1.,.0,.0);
+  vec3 ty=(face>=2 && face<4)?vec3(.0,.0,1.):vec3(.0,1.,.0);
+  if(face==6)tx=vec3(-vertex_pos.z,.0,vertex_pos.x);
+  tangent=normalize(mat3(MODEL_MATRIX)*tx);
+  bitan=normalize(mat3(MODEL_MATRIX)*ty);
+ }
  vec3 relief=normalize(n+grad.x*tangent+grad.y*bitan);
  NORMAL=normalize((VIEW_MATRIX*vec4(relief,0.)).xyz);
  // Keep luminaires bright. Give printed sign panels and the illuminated

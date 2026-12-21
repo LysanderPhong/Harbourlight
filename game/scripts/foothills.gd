@@ -31,6 +31,7 @@ static func populate(root:Node3D,bank):
   grove.multimesh=set_of_trees
   grove.layers=2
   grove.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-  grove.visibility_range_end=6370.
-  grove.visibility_range_end_margin=80.
+  grove.visibility_range_end=8200.
+  grove.visibility_range_end_margin=180.
   root.add_child(grove)
+  grove.set_instance_shader_parameter("closed_canopy",1.)

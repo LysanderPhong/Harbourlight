@@ -57,6 +57,7 @@ var west=false
 var forecast=[]
 var check_east=false
 func build():
+ rail_lettering=true
  net=e.metro
  stop=e.stop
  plan=net.stops[stop]
@@ -132,6 +133,7 @@ func build():
   tilt=-.061
  detail="车站入口    /    "+plan.en
  gate_state=1 if net.arrival else 0
+ rail_lettering=false
 var platform_sun
 func adapt():
  g.cam.far=radius
@@ -783,7 +785,11 @@ func change_label():
 func take_lift():
  if travel_time>=0.:return
  if not at_change():
-  g.notice("换乘 "+lift_title(lift_target())+"    直行至月台中央的升降机",3.7)
+  if lift_target()<0:return
+  var d=LIFT_Z-local().z
+  var dir=Vector3(-local().x,.0,d).dot(-g.cam.global_basis.z)
+  var hint="向前" if dir>=.0 else "转身"
+  g.notice("换乘 "+lift_title(lift_target())+"    "+hint+"至月台中央升降机  ·  "+str(ceili(Vector2(local().x,d).length()))+" m  ·  按 E",4.7)
   return
  var target=lift_target()
  destination_deck=target if different_island() else posmod(deck_index+1,levels_available())

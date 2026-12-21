@@ -7,6 +7,13 @@ varying vec3 wp;
 varying float height;
 #include "res://shaders/branchfold.gdshaderinc"
 void vertex(){
+ // Tuck the lowest ring under the grade, retaining the original hinge
+ // and deck clearance of a fallen trunk.
+ if(fallen.y<.5){
+  float socket=1.-smoothstep(.015,.33,VERTEX.y);
+  VERTEX.y-=.165*socket;
+  VERTEX.xz*=1.+.095*socket;
+ }
  VERTEX=branch_fold(VERTEX,MODEL_MATRIX);
  wp=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  height=VERTEX.y;
@@ -14,7 +21,9 @@ void vertex(){
 void fragment(){
  vec3 variation=texture(grain,UV).rgb;
  vec3 color=pow(COLOR.rgb,vec3(1.82))*mix(vec3(.726),vec3(1.486),clamp(variation*3.7,vec3(0.),vec3(1.)));
- float ground=smoothstep(.0,.68,height);
+ float ground=smoothstep(.0,.71,height+.12*(variation.g-.35));
+ float damp=(1.-ground)*smoothstep(.022,.15,variation.g);
+ color*=mix(vec3(1.),vec3(.72,.94,.64),damp*.63);
  ALBEDO=variation*color*vec3(.937,.989,.956)*(.529+.471*ground)*(1.-showers*.248);
  ROUGHNESS=.882-.219*showers;
  SPECULAR=.224;

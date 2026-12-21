@@ -3,6 +3,32 @@ extends Node3D
 # per primitive, a separate glass pass and independent collision silhouettes.
 const FONT=preload("res://ui/strong.otf")
 const REGULAR=preload("res://ui/regular.otf")
+const MTR_SUNG_BASE=preload("res://ui/mtr_sung.ttf")
+const MTR_SANS_BASE=preload("res://ui/mtr_sans.ttf")
+static var mtr_sung:FontVariation
+static var mtr_sans:FontVariation
+static var mtr_sung_med:FontVariation
+
+static func _mtr_font(use_sung:bool,bold:bool=true)->Font:
+ if mtr_sung==null:
+  mtr_sung=FontVariation.new()
+  mtr_sung.base_font=MTR_SUNG_BASE
+  mtr_sung.variation_opentype={2003265652:700}
+  mtr_sung_med=FontVariation.new()
+  mtr_sung_med.base_font=MTR_SUNG_BASE
+  mtr_sung_med.variation_opentype={2003265652:600}
+  mtr_sans=FontVariation.new()
+  mtr_sans.base_font=MTR_SANS_BASE
+  mtr_sans.variation_opentype={2003265652:600}
+ if use_sung:return mtr_sung if bold else mtr_sung_med
+ return mtr_sans
+
+static func _has_cjk(text:String)->bool:
+ for i in text.length():
+  var code=text.unicode_at(i)
+  if code>=0x4E00 and code<=0x9FFF:return true
+  if code>=0x3400 and code<=0x4DBF:return true
+ return false
 const FINISH=preload("res://shaders/interiors.gdshader")
 const WHITE="f7f4e9"
 const CHARCOAL="283338"
@@ -107,12 +133,11 @@ func _process(_dt:float):
  var o=t.origin
  if polished_storeys.size()>1:
   var altitude=local().y
-  plane_y=polished_storeys[0]
+  # A jump over a staircase must not select another storey's mirror.
   var best=-INF
   for y in polished_storeys:
-   if y<altitude+.14 and y>best:
-    plane_y=y
-    best=y
+   if y<altitude+.14 and y>best:best=y
+  if is_finite(best) and (g.grounded or absf(altitude-plane_y)>2.55 or mirror_changed>1.e4):plane_y=best
  var plane=global_position.y+plane_y
  if absf(mirror_changed-plane)>.001:
   mirror_changed=plane
@@ -123,7 +148,10 @@ func _process(_dt:float):
  var v=t.basis
  observer.keep_aspect=c.keep_aspect
  observer.fov=c.fov
- observer.near=maxf(c.near,(plane-o.y)*.54)
+ # Closest valid floor hit is a function of pitch and vertical aperture.
+ # Retain the near edge while keeping the underside of the storey clipped.
+ var depth=absf(v.z.y)+tan(deg_to_rad(c.fov)*.5)*(absf(v.y.y)+absf(v.x.y)*vp.x/vp.y)
+ observer.near=maxf(c.near,(plane-o.y)*minf(.93,.946/maxf(depth,.1)))
  observer.far=minf(c.far,148.) if trace_layout=="metro_air" else maxf(c.far,radius)
  observer.global_transform=Transform3D(Basis(v.x.bounce(Vector3.UP),-v.y.bounce(Vector3.UP),v.z.bounce(Vector3.UP)),o)
  mirror_pass.render_target_update_mode=SubViewport.UPDATE_ONCE
@@ -284,7 +312,7 @@ func bake():
   if key%4==1:
    mesh=CylinderMesh.new()
    mesh.height=1.
-   mesh.radial_segments=22
+   mesh.radial_segments=72 if name=="ClockHall" else 22
    mesh.rings=1
   if key==8:mesh=comfort_mesh().duplicate()
   if key==2:
@@ -340,9 +368,16 @@ func lamp(p:Vector3,color,energy:float,reach:float,shadow=false,gloss=.084):
  lights.append(node)
  return node
 
+# Scope the typeface to the construction pass. Terminal builds the airport
+# station first and then draws the check-in hall on the same node.
+var rail_lettering=false
+func sign_font(value:String,light:bool=true)->Font:
+ if rail_lettering:return _mtr_font(_has_cjk(value),light)
+ return FONT if light else REGULAR
+
 func text3(value:String,p:Vector3,height:float,code=PAPER,yaw=.0,width=999.,light=true):
  var label=Label3D.new()
- var font=FONT if light else REGULAR
+ var font=sign_font(value,light)
  var size=76
  label.font=font
  label.font_size=size
@@ -379,7 +414,8 @@ func person(style:String,at:Vector3,yaw:float,sit=false,hobby=""):
  var human=e.add_passenger(style,pos,yaw,sit,false,self)
  e.occupants.append(human)
  human.set_deck(at.y,pos.y if sit else .0)
- var c=e.person_body(Vector3(pos.x,.0,pos.z),yaw,sit)
+ var person_frame=e.room.global_transform.affine_inverse()*global_transform
+ var c=e.person_body(person_frame*Vector3(pos.x,.0,pos.z),yaw+person_frame.basis.get_euler().y,sit)
  c.position.y+=at.y
  if hobby!="":human.journey_read(b,hobby,at.y,human.phase_offset)
  return human
@@ -428,19 +464,19 @@ func daylight(large=false):
 func mood(global_exposure:float,large=false,beam=0.):
  var env=g.air.env
  var q=g.quality
- env.ssao_power=1.636
- env.ssao_intensity=3.727 if not large else 4.128
- env.ssao_light_affect=.94
- env.ssao_radius=1.367 if not large else 2.81
+ env.ssao_power=1.43
+ env.ssao_intensity=2.79 if not large else 3.03
+ env.ssao_light_affect=.61
+ env.ssao_radius=.81 if not large else 1.41
  env.ssao_detail=2.888
  env.ssil_enabled=q>=2 and not OS.get_cmdline_user_args().has("--no-ssil")
  env.ssil_radius=3.58 if not large else 6.467
- env.ssil_intensity=1.532
+ env.ssil_intensity=1.28
  env.ssil_sharpness=.845
  env.ssil_normal_rejection=.921
  env.ssr_enabled=false
- env.glow_hdr_threshold=1.22
- env.glow_intensity=.33
+ env.glow_hdr_threshold=1.51
+ env.glow_intensity=.244
  g.air.local_exposure=global_exposure
  env.tonemap_exposure=global_exposure*pow(2.,g.air.compensation)
  env.volumetric_fog_enabled=q>=2 and beam>.0 and not OS.get_cmdline_user_args().has("--no-rays")
@@ -454,7 +490,7 @@ func mood(global_exposure:float,large=false,beam=0.):
   env.volumetric_fog_length=96. if large else 38.
   env.volumetric_fog_detail_spread=1.78
   env.volumetric_fog_temporal_reprojection_enabled=true
-  env.volumetric_fog_temporal_reprojection_amount=.888
+  env.volumetric_fog_temporal_reprojection_amount=.805
  if observer:
   observer.environment.ambient_light_color=env.ambient_light_color
   observer.environment.ambient_light_energy=env.ambient_light_energy

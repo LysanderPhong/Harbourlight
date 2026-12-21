@@ -16,6 +16,7 @@ const KERBSIDE={
 const SHORE=[Vector2(-897,805),Vector2(-165,268),Vector2(505,1170),Vector2(3056,10)]
 var city
 var bank
+var fittings=preload("res://scripts/shop_fittings.gd").new()
 var lod:int
 var rotor:Node3D
 var wheel_angle=0.
@@ -43,7 +44,10 @@ var visited=false
 var props=preload("res://scripts/props.gd").new()
 signal build_slice(immediate:bool)
 var pending=false
+var pending_cell=Vector2i(99999,99999)
+var deferred_models:Array=[]
 var shell_data={}
+var catch_data={}
 var shell_cache={}
 var unit_shapes={}
 var slice_budget=812
@@ -76,31 +80,29 @@ static func boat_route(start:int,finish:int):
   c.add_point(Vector3(here.x,-1.91,here.y),Vector3(-tan.x,0,-tan.y),Vector3(tan.x,0,tan.y))
  return c
 
+# Index one decompressed pack at a time. Multiple packs can extend a cell.
+func index_shell_pack(buf:PackedByteArray,store:Dictionary):
+ var cursor=0
+ while cursor+8<=buf.size():
+  var cell0=Vector2i(buf.decode_s16(cursor),buf.decode_s16(cursor+2))
+  var count=buf.decode_u32(cursor+4)
+  cursor+=8
+  if count>buf.size()-cursor or count%12!=0:
+   push_error("Invalid shell geometry at "+str(cell0))
+   return
+  var tris=buf.slice(cursor,cursor+count).to_vector3_array()
+  if store.has(cell0):store[cell0].append_array(tris)
+  else:store[cell0]=tris
+  cursor+=count
+
 func build(d,b,q:int):
  city=d
  bank=b
  lod=q
- var raw=FileAccess.get_file_as_bytes("res://world/walls.hkd")
- var buf=raw.slice(4).decompress(raw.decode_u32(0),FileAccess.COMPRESSION_DEFLATE)
- var cursor=0
- while cursor<buf.size():
-  var key=Vector2i(buf.decode_s16(cursor),buf.decode_s16(cursor+2))
-  var size=buf.decode_u32(cursor+4)
-  cursor+=8
-  shell_data[key]=buf.slice(cursor,cursor+size).to_vector3_array()
-  cursor+=size
- var outer=city.region.inflate("ranges_walls")
- for pack in ["walk_edges","district_shell","garden_shell","parks_shell"]:
-  outer.append_array(city.region.inflate(pack))
- cursor=0
- while cursor+8<=outer.size():
-  var cell0=Vector2i(outer.decode_s16(cursor),outer.decode_s16(cursor+2))
-  var count=outer.decode_u32(cursor+4)
-  cursor+=8
-  var tris=outer.slice(cursor,cursor+count).to_vector3_array()
-  if shell_data.has(cell0):shell_data[cell0].append_array(tris)
-  else:shell_data[cell0]=tris
-  cursor+=count
+ bank.mats.terrain.set_shader_parameter("bank_detail",bank.tex("rocky_terrain_02_diff.jpg"))
+ for pack in ["walls","ranges_walls","walk_edges","district_shell","garden_shell","parks_shell","ridge_shell"]:
+  index_shell_pack(city.region.inflate(pack),shell_data)
+ index_shell_pack(city.region.inflate("ridge_catch"),catch_data)
  architecture=preload("res://scripts/architecture.gd").new()
  add_child(architecture)
  architecture.build(city,bank,q)
@@ -160,12 +162,16 @@ func build(d,b,q:int):
  tick(0.,Vector3.ZERO)
 
 func preload_street():
- # First appearance on a sprint must never decode a mesh.
+ # Core immediate street models decode at boot; secondary props warm gradually in tick().
+ deferred_models.clear()
+ var immediate={"bollard":true,"granitepost":true,"hydrant":true,"litter":true,"bench":true,"lamp":true,"lantern":true,"hkhead":true,"hkheadd":true,"hkshelter":true,"hkshelterd":true,"tactile":true,"drainiron":true,"umbrella0":true}
  for f in DirAccess.get_files_at("res://models"):
   var key=f.get_basename()
   if not f.ends_with(".hkm"):continue
-  if key.begins_with("blade") or KERBSIDE.has(key) or key.begins_with("way") or key.begins_with("hkshelter") or key.begins_with("hkhead") or key.begins_with("aircon") or key.begins_with("station") or key.begins_with("ferry") or key.begins_with("umbrella") or key in ["hydrant","litter","bench","cross","lamp","lantern","paperlamp"]:
+  if immediate.has(key):
    bank.model(key)
+  elif key.begins_with("blade") or KERBSIDE.has(key) or key.begins_with("way") or key.begins_with("hkshelter") or key.begins_with("hkhead") or key.begins_with("aircon") or key.begins_with("station") or key.begins_with("ferry") or key.begins_with("umbrella") or key in ["cross","paperlamp"]:
+   deferred_models.append(key)
 
 func tick(delta:float,eye:Vector3):
  architecture.portico.advance(eye,delta,city.station_evening)
@@ -192,6 +198,13 @@ func tick(delta:float,eye:Vector3):
   wakes[vi]=Vector4(p.x,p.z,sin(n.rotation.y),cos(n.rotation.y))
  bank.mats.sea.set_shader_parameter("boats",wakes)
  shipping.tick(delta,vessels)
+ if not deferred_models.is_empty() and delta>.0:
+  var warm_begin=Time.get_ticks_usec()
+  var warmed=0
+  while not deferred_models.is_empty() and warmed<(1 if pending or delta>.021 else 3) and Time.get_ticks_usec()-warm_begin<650:
+   var mkey:String=deferred_models.pop_back()
+   if not bank.models.has(mkey):bank.model(mkey)
+   warmed+=1
  if visited and active:
   architecture.advance(eye)
   if pending:build_slice.emit(false)
@@ -290,8 +303,10 @@ func arrange_lamps(eye:Vector3):
 func spread(pos:Vector3,force=false):
  if force:architecture.advance(pos,true)
  var cell=city.cell(pos.x,pos.z)
+ # Completing these shapes has priority over any new stream request,
+ # even on a second call made in the same cell or on a forced warp.
+ if pending and pending_cell==cell:build_slice.emit(true)
  if cell==position_cell and not force:return
- if force and pending:build_slice.emit(true)
  position_cell=cell
  visited=true
  var keys=[]
@@ -306,6 +321,8 @@ func spread(pos:Vector3,force=false):
    groups[k].queue_free()
    groups.erase(k)
    places.erase(k)
+ if pending and (force or not groups.has(pending_cell)):
+  build_slice.emit(true)
  keys.sort_custom(func(a,b):return (a-cell).length_squared()<(b-cell).length_squared())
  next_cells.clear()
  for k in keys:
@@ -316,12 +333,12 @@ func spread(pos:Vector3,force=false):
 
 func refresh_lod(q):
  architecture.reset(q)
- if pending:build_slice.emit(true)
  lod=q
  for k in groups:groups[k].queue_free()
  groups.clear()
  places.clear()
  next_cells.clear()
+ if pending:build_slice.emit(true)
  position_cell=Vector2i(999,999)
 
 func add_batch(batches:Dictionary,key:String,pos:Vector3,yaw:float,sc:Vector3):
@@ -335,14 +352,55 @@ func add_batch(batches:Dictionary,key:String,pos:Vector3,yaw:float,sc:Vector3):
 func fracture(shape:CollisionShape3D,velocity:Vector3,impulse:float,point:Vector3):
  return props.fracture(shape,velocity,impulse,point)
 
+func load_trail(k:Vector2i,area:Node3D):
+ var tag="%d_%d"%[k.x,k.y]
+ if not bank.mats.has("trail_oak"):
+  bank.solid("bank_rock",1,.91,.0,"rocky_terrain_02_diff.jpg")
+  bank.create("trail_oak",preload("res://shaders/ridge_deck.gdshader"),{"oak":bank.tex("wood_table_diff.jpg")})
+ city.static_mesh("res://world/ridge/"+tag+".hkm",area,2,true)
+ if catch_data.has(k):
+  # Walker mask 21 sees the catch surface. Camera mask 5 passes above the real railing.
+  var guard=StaticBody3D.new()
+  guard.collision_layer=16
+  guard.collision_mask=0
+  var polygon=ConcavePolygonShape3D.new()
+  polygon.backface_collision=true
+  polygon.set_faces(catch_data[k])
+  var shape=CollisionShape3D.new()
+  shape.shape=polygon
+  guard.add_child(shape)
+  area.add_child(guard)
+ var plants=city.region.bank_plants.get(tag,[])
+ if plants.is_empty():return
+ var bush=MultiMesh.new()
+ bush.transform_format=MultiMesh.TRANSFORM_3D
+ bush.mesh=bank.model("shrub")
+ bush.instance_count=plants.size()
+ for i in plants.size():
+  var p=plants[i]
+  var rot=Basis(Vector3.UP,p[3]).scaled_local(Vector3(p[4],p[4]*.78,p[4]))
+  bush.set_instance_transform(i,Transform3D(rot,Vector3(p[0],p[1],p[2])))
+ var border=MultiMeshInstance3D.new()
+ border.multimesh=bush
+ border.layers=2
+ border.visibility_range_end=139.+border.get_aabb().size.length()*.5
+ border.visibility_range_end_margin=16.
+ area.add_child(border)
+
 func load_cell(k:Vector2i,streamed:bool=false):
+ if groups.has(k):return
+ # Only one coroutine may listen to build_slice.
+ if streamed and pending:
+  if k not in next_cells:next_cells.append(k)
+  return
  var key=city.key(k)
- if not city.zones.has(key) and not city.buildings.has(key) and not city.paths.blocks.has(k) and not shell_data.has(k):return
+ if not city.zones.has(key) and not city.buildings.has(key) and not city.paths.blocks.has(k) and not shell_data.has(k) and not city.region.ridge_tiles.has(k):return
  var begin=Time.get_ticks_usec()
  var area=Node3D.new()
  area.name="Street_"+key.replace(",","_")
  foliage_group.add_child(area)
  groups[k]=area
+ if city.region.ridge_tiles.has(k):load_trail(k,area)
  city.paths.piece(k,area,bank.mats.kerb)
  city.crossings.roads(k,area,bank.mats.markings,lod)
  places[k]=[]
@@ -377,8 +435,10 @@ func load_cell(k:Vector2i,streamed:bool=false):
   for row in entries:
    if streamed and Time.get_ticks_usec()-begin>slice_budget:
     pending=true
+    pending_cell=k
     var force:bool=await build_slice
     pending=false
+    pending_cell=Vector2i(99999,99999)
     if not is_instance_valid(area) or groups.get(k)!=area:return
     if force:streamed=false
     begin=Time.get_ticks_usec()
@@ -451,11 +511,14 @@ func load_cell(k:Vector2i,streamed:bool=false):
 
    if kind=="shrub" and lod==0:continue
    add_batch(batches,kind,pos,yaw,ext)
+ var service=[[],[]]
  for x in bb.get("s",[]):
   if streamed and Time.get_ticks_usec()-begin>slice_budget:
    pending=true
+   pending_cell=k
    var force:bool=await build_slice
    pending=false
+   pending_cell=Vector2i(99999,99999)
    if not is_instance_valid(area) or groups.get(k)!=area:return
    if force:streamed=false
    begin=Time.get_ticks_usec()
@@ -470,6 +533,10 @@ func load_cell(k:Vector2i,streamed:bool=false):
   if kind>0:
    var depth=.212 if kind!=2 else .419
    add_box(sb,pc+out*depth*.5+Vector3.UP*.978,Vector3(real_width,1.974,depth),yaw)
+   if lod>0 and kind in [2,4] and real_width>4.1 and not city.public_front.has(tag) and int(absf(pc.x)*11.)%3!=1:
+    var basis0=Basis(Vector3.UP,yaw)
+    var pin=pc+basis0*Vector3(-real_width*.5+.21,.0,depth+.026)
+    service[mini(1,posmod(tag,3))].append(Transform3D(basis0,pin))
    var hue=[Color("ffbc80"),Color("ffe0bb"),Color("ffd4a3"),Color("ffe8bf"),Color("fff0d7"),Color("ffd8ae"),Color("ffcca4")][int(x[4])]
    if kind==5:hue=Color("c3d9e0")
    var high=kind in [1,3,5]
@@ -506,12 +573,15 @@ func load_cell(k:Vector2i,streamed:bool=false):
  for model in batches:
   if streamed and Time.get_ticks_usec()-begin>slice_budget:
    pending=true
+   pending_cell=k
    var force:bool=await build_slice
    pending=false
+   pending_cell=Vector2i(99999,99999)
    if not is_instance_valid(area) or groups.get(k)!=area:return
    if force:streamed=false
    begin=Time.get_ticks_usec()
   rendered[model]=render_batch(area,model.get_slice("#",0),batches[model])
+ fittings.publish(area,service)
  props.bind(destructible,rendered)
  grounding.create(area,city,batches,bb.get("s",[]),lod)
 
@@ -522,6 +592,13 @@ func render_batch(area:Node3D,model:String,list:Array)->Array:
  var limit=[71.,94.,123.][lod]
  var far_distance=[254.,364.,473.][lod]
  var n=2 if detail and lod>0 else 1
+ # Both LODs need exactly the same culling centre. Otherwise a simplified
+ # crown or railing can vanish before its replacement comes into range.
+ var bounds=AABB()
+ if n==2 and not list.is_empty():
+  var mesh_box=bank.model(model).get_aabb().merge(bank.model(model+"d").get_aabb()).grow(.45)
+  bounds=list[0]*mesh_box
+  for j in range(1,list.size()):bounds=bounds.merge(list[j]*mesh_box)
  for detail_id in n:
   var low=detail and (lod==0 or detail_id==1)
   var mm=MultiMesh.new()
@@ -539,6 +616,7 @@ func render_batch(area:Node3D,model:String,list:Array)->Array:
   var node=MultiMeshInstance3D.new()
   node.multimesh=mm
   if detail and n==2:
+   mm.custom_aabb=bounds
    node.visibility_range_begin=limit if low else .0
    node.visibility_range_end=far_distance if low else limit
   else:node.visibility_range_end=[109.,139.,181.][lod] if lite else far_distance

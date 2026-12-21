@@ -11,6 +11,9 @@ var g
 var city
 var b
 var room:Node3D
+const Venue=preload("res://scripts/venue.gd")
+var venue=""
+var souvenirs={}
 var hotel=preload("res://scripts/registration.gd").new()
 var current=-1
 var room_name=""
@@ -27,6 +30,8 @@ var door=null
 var poi=-1
 var home_timer=0.
 var destination=-1
+const Gallery=preload("res://scripts/galleria.gd")
+var exhibit=false
 var ride_id=-1
 var ride_time=0.
 var ride_total=0.
@@ -201,6 +206,8 @@ func probe(p:Vector3,force=false):
      wall_dist=ds
      door=building
    a=end
+ var local=city.units.nearest(pp,wall_dist)
+ if local!=null:door=local
  name_door()
 
 func name_door():
@@ -216,9 +223,18 @@ func name_door():
    var space="入口大堂" if city.public_front.has(int(door[5])) else ROOMS[int(door[3])]
    show_door=address.left(20)+" · "+space
   show_door=suites.building_name(int(door[5]),show_door)
+  if int(door[3])==1 and Gallery.matches(door) and city.fronts.has(int(door[5])):
+   show_door="K11 MUSEA · 中庭" if int(door[5])==Gallery.MUSEA else str(door[4])+" · 商场入口"
+
+  if int(door[5])==city.units.MARKET+13:show_door="裕記餅家"
+  if int(door[5])>=city.units.SHOP_BASE and int(door[5])<city.units.BASE:
+   show_door+=" · "+str(int(door[5])%100+1)+"号"
+  var kind=Venue.category(door)
+  if kind!="":show_door=Venue.display(door,kind)
 
 func label():
  if is_instance_valid(interior):return interior.label()
+ if exhibit:return "返回 K11 中庭"
  if current==1 and wek_zone=="wait":return "返回离港大堂"
  if current==1 and suites.upper_floor:return "乘电梯回大堂"
  if current==7:return "选择列车目的地"
@@ -379,6 +395,9 @@ func west_lounge(entering:bool):
  g.notice("候车室    /    Q  坐下候车" if entering else "B3    /    离港大堂")
  
 func interact():
+ if exhibit:
+  switch_musea(false)
+  return
  if current==1 and wek_zone=="wait":
   west_lounge(false)
   return
@@ -422,8 +441,15 @@ func enter(idx:int,place:String):
  back_position=g.player.position
  back_yaw=g.yaw
  back_pitch=g.pitch
- current=idx
  building_data=door if door!=null else []
+ # Both automatic and manual entry pass through this point. Never classify
+ # a transport arrival using an old door from a previous street.
+ venue=Venue.category(building_data) if idx<7 and building_data.size()>5 and int(building_data[3])==idx else ""
+ if venue!="":place=Venue.display(building_data,venue)
+ if venue=="hotel":idx=2
+ elif venue=="mall":idx=1
+ elif venue!="":idx=1
+ current=idx
  room_name=place
  lift_return=-1
  lift_number=-1
@@ -535,6 +561,25 @@ func mount_room(node):
  room.add_child(node)
  node.setup(self)
 
+func switch_musea(show:bool):
+ if current!=1 or suites.tag!=Gallery.MUSEA or ride_id>=0 or exhibit==show:return
+ exhibit=show
+ make_room(1)
+ if show:suites.position(self)
+ else:
+  interior.position_player()
+  g.player.position=ORIGIN+Vector3(.0,.033,5.8-interior.depth)
+  g.yaw=PI
+  g.avatar.rotation.y=.0
+ g.motion=Vector3.ZERO
+ g.fall=.0
+ g.grounded=true
+ g.jump_buffer=.0
+ g.camera_reset=true
+ g.player.reset_physics_interpolation()
+ g.fade_in(.24)
+ g.notice("工艺展厅    ·    Q  欣赏展品    E  返回中庭" if show else "K11 MUSEA    /    中庭")
+
 func make_room(idx:int):
  if is_instance_valid(threshold):
   threshold.close()
@@ -557,6 +602,12 @@ func make_room(idx:int):
  if hotel.floor_open and hotel.available:
   mount_room(preload("res://scripts/guest_floor.gd").new())
   return
+ if idx==1 and suites.upper_floor and city.fronts.has(suites.tag) and building_data.size()>=6:
+  mount_room(preload("res://scripts/office_floor.gd").new())
+  return
+ if idx==1 and venue!="" and venue!="mall":
+  mount_room(Venue.new())
+  return
  if idx==1 and suites.tag==623740603 and wek_zone=="terminal":
   mount_room(preload("res://scripts/express_return.gd").new())
   return
@@ -565,6 +616,9 @@ func make_room(idx:int):
   return
  if idx==1 and suites.tag==623740603 and wek_zone=="hall":
   mount_room(preload("res://scripts/west_concourse.gd").new())
+  return
+ if idx==1 and not exhibit and not suites.upper_floor and city.fronts.has(suites.tag) and Gallery.matches(building_data):
+  mount_room(Gallery.new())
   return
  if idx==1 and not suites.upper_floor and not suites.special_room() and city.fronts.has(suites.tag) and not building_data.is_empty():
   mount_room(preload("res://scripts/atrium.gd").new())
@@ -712,6 +766,8 @@ func make_room(idx:int):
 
 
 func leave(remember=true):
+ venue=""
+ exhibit=false
  hotel.available=false
  hotel.floor_open=false
  if current<0:return
@@ -1047,7 +1103,7 @@ func tick(dt:float):
    for n in occupants:n.animate(dt,0.,false,false,0.)
   if current==7 and ride_id<0 and rail:
    rail.update_station(dt)
-   metro.station_tick(self)
+   metro.station_tick(self,dt)
  if ride_id<0:return
  ride_time+=dt
  if ride_id==4:ride_time=minf(ride_time,ride_total-.005)

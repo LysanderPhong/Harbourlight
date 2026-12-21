@@ -1,0 +1,14 @@
+﻿AY  https://commons.wikimedia.org/wiki/File:Finnair_Logo.svg
+BAth  https://commons.wikimedia.org/wiki/File:British_Airways.svg
+CA  https://commons.wikimedia.org/wiki/File:Air_China_wordmark.svg
+CX  https://commons.wikimedia.org/wiki/File:Cathay_Pacific_Ltd._logo.svg
+fin_AY  https://raw.githubusercontent.com/abbyfour/airline-tails/main/src/finnair/modern.svg
+fin_BA  https://raw.githubusercontent.com/abbyfour/airline-tails/main/src/british-airways/modern.svg
+fin_CA  https://raw.githubusercontent.com/abbyfour/airline-tails/main/src/air-china/modern.svg
+fin_CX  https://raw.githubusercontent.com/abbyfour/airline-tails/main/src/cathay-pacific/modern.svg
+fin_JL  https://raw.githubusercontent.com/abbyfour/airline-tails/main/src/japan-airlines/modern.svg
+fin_MU  https://raw.githubusercontent.com/abbyfour/airline-tails/main/src/china-eastern/modern.svg
+fin_QF  https://raw.githubusercontent.com/abbyfour/airline-tails/main/src/qantas/modern.svg
+JA  https://commons.wikimedia.org/wiki/File:Japan_Airlines_Wordmark_(2011).svg
+one  https://commons.wikimedia.org/wiki/File:Oneworld_logo_(flat).svg
+Qantas  https://commons.wikimedia.org/wiki/File:Qantas_wordmark_2016.svg

@@ -14,7 +14,7 @@ void vertex(){
  float phase=.53*anchor.x+.3*anchor.z;
  float flutter=sin(1.76*TIME+phase+pos.x*.743)+.37*cos(TIME*3.78+pos.z*1.689+phase*2.);
  float drift=sin(phase*.593+.937*TIME+pos.z*.31);
- float tip=1.-UV.y;
+ float tip=(1.-UV.y)*smoothstep(.08,.81,VERTEX.y);
  float wind=.78+showers*.751;
  VERTEX.x+=(.012*drift*max(.0,VERTEX.y-1.)+.034*tip*flutter)*wind;
  VERTEX.y+=.021*sin(TIME*3.09+phase+VERTEX.z)*tip*wind;
@@ -33,7 +33,8 @@ void vertex(){
 }
 void fragment(){
  vec2 index=vec2(mod(floor(UV2.x+.01),2.),floor((UV2.x+.01)*.5));
- vec4 c=texture(leaves,.5*(index+clamp(UV,.006,.994)),-.281);
+ float margin=mix(.006,.029,fade);
+ vec4 c=texture(leaves,.5*(index+clamp(UV,margin,1.-margin)),mix(-.281,.17,fade));
  vec3 pigment=c.rgb*sh*(.869+.237*aloft)*(1.-.373*sun);
  pigment=mix(pigment,vec3(dot(pigment,vec3(.25,.651,.099))),.224);
  pigment*=vec3(.813,.813,.898)*(1.-.122*night);
@@ -43,5 +44,5 @@ void fragment(){
  ROUGHNESS=.723-.16*showers;
  SPECULAR=.163+.119*showers;
  EMISSION=pigment*vec3(.92,1.,1.)*(.078-.042*night);
- BACKLIGHT=pigment*vec3(.29,.381,.242);
+ BACKLIGHT=pigment*vec3(.29,.381,.242)*(.66+.45*aloft);
 }

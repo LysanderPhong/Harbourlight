@@ -54,8 +54,10 @@ func _init():
  var heights=ImageTexture.create_from_image(Image.create_from_data(4096,2304,false,Image.FORMAT_RGBA8,data))
  var glazing={"weather":tex("flow.png"),"sky_tex":tex("evening.jpg"),"relief":heights}
  create("canopy",preload("res://shaders/canopy.gdshader"),{"sunset":tex("evening.jpg")})
+ create("upholstery",preload("res://shaders/upholstery.gdshader"),{})
  create("flightdeck",preload("res://shaders/flightdeck.gdshader"),{})
- create("aero",preload("res://shaders/airframe.gdshader"),{"emblems":tex("pac_detail054.png"),"pacific":tex("pacific.png"),"marques":tex("airmarks.png"),"tails":tex("air_fins.png"),"wordmarks":tex("air_titles.png"),"noise_map":tex("flow.png"),"sunset":tex("evening.jpg")})
+ create("aero",preload("res://shaders/airframe.gdshader"),{"ca_titles":tex("ca_titles.png"),"airchina":load("res://art/air_china_wordmark.svg"),"emblems":tex("pac_detail054.png"),"pacific":tex("pacific.png"),"marques":tex("airmarks.png"),"tails":tex("air_fins.png"),"wordmarks":tex("air_titles.png"),"noise_map":tex("flow.png"),"sunset":tex("evening.jpg")})
+ create("aero_nb",preload("res://shaders/airframe_nb.gdshader"),{"emblems":tex("pac_detail054.png"),"wordmarks":tex("air_titles.png"),"noise_map":tex("flow.png"),"sunset":tex("evening.jpg")})
  create("coach",preload("res://shaders/coach.gdshader"),glazing)
  create("windscreen",preload("res://shaders/windscreen.gdshader"),glazing)
  for skin in ["coach","windscreen"]:mats[skin].set_shader_parameter("caps",tex("wetcap.png"))
@@ -107,14 +109,7 @@ func _init():
  ground("hill",5,"aerial_grass_rock")
  ground("runway",8,"asphalt_02","asphalt_04","asphalt_02")
  var highland=ground("terrain",7,"aerial_grass_rock","granite_tile_03","granite_tile_03")
- var grid=FileAccess.get_file_as_bytes("res://world/district_lines.hkd")
- if grid.size()>4 and grid.decode_u32(0)==12097*8353:
-  var chart=Image.create_from_data(12097,8353,false,Image.FORMAT_R8,grid.slice(4).decompress(grid.decode_u32(0),FileAccess.COMPRESSION_DEFLATE))
-  if RenderingServer.get_rendering_device()!=null and RenderingServer.get_rendering_device().limit_get(RenderingDevice.LIMIT_MAX_TEXTURE_SIZE_2D)<12097:
-   chart.resize(6049,4177,Image.INTERPOLATE_BILINEAR)
-  chart.generate_mipmaps()
-  highland.set_shader_parameter("far_plot",ImageTexture.create_from_image(chart))
-  highland.set_shader_parameter("districts",true)
+ mats["_highland_ref"]=highland
  create("crown",preload("res://shaders/upland.gdshader"),{"variation":tex("flow.png")})
  ground("wall",6,"concrete_wall_003")
  for panel in ["quay","tst"]:
@@ -189,6 +184,7 @@ func _init():
  for slug in ["laneway","notice","directory","citytype","dispatch","shopline","dailies","sundries","dinerart","marketart"]:
   if ResourceLoader.exists("res://art/"+slug+".png"):
    print_sheet(slug,"",.64,1.04)
+ _start_district_lines_async()
 
 func print_sheet(key:String,file:String="",ambient=.51,gain=1.):
  if not mats.has(key):
@@ -244,6 +240,72 @@ func room_materials(idx:int):
      create(name,preload("res://shaders/waylight.gdshader"),{"sheet":tex("metrostrip.png" if i==1 else "metropulse.png"),"state":i})
 
  return false
+
+var district_lines_loaded=false
+var district_lines_tex:Texture2D
+var _dl_image:Image
+var _dl_task:int=-1
+var district_lines:Texture2D:
+ get:
+  if not district_lines_loaded:warm_district_lines()
+  return district_lines_tex
+
+func _start_district_lines_async():
+ if district_lines_loaded or _dl_task>=0 or DisplayServer.get_name()=="headless":return
+ _dl_task=WorkerThreadPool.add_task(_decode_district_lines,false,"Harbourlight: district lines")
+
+func _decode_district_lines():
+ if not FileAccess.file_exists("res://world/district_lines.hkd"):return
+ var grid=FileAccess.get_file_as_bytes("res://world/district_lines.hkd")
+ if grid.size()>4 and grid.decode_u32(0)==12097*8353:
+  var raw_bytes=grid.slice(4).decompress(grid.decode_u32(0),FileAccess.COMPRESSION_DEFLATE)
+  if raw_bytes.size()==12097*8353:
+   var chart=Image.create_from_data(12097,8353,false,Image.FORMAT_R8,raw_bytes)
+   chart.resize(6049,4177,Image.INTERPOLATE_BILINEAR)
+   chart.generate_mipmaps()
+   _dl_image=chart
+
+func poll_district_lines()->bool:
+ if district_lines_loaded:return true
+ if _dl_task>=0:
+  if not WorkerThreadPool.is_task_completed(_dl_task):return false
+  WorkerThreadPool.wait_for_task_completion(_dl_task)
+  _dl_task=-1
+ elif _dl_image==null and DisplayServer.get_name()!="headless":
+  _start_district_lines_async()
+  return false
+ if _dl_image!=null and mats.has("terrain") and DisplayServer.get_name()!="headless":
+  district_lines_tex=ImageTexture.create_from_image(_dl_image)
+  _dl_image=null
+  mats.terrain.set_shader_parameter("far_plot",district_lines_tex)
+  mats.terrain.set_shader_parameter("districts",true)
+ elif district_lines_tex==null:
+  district_lines_tex=ImageTexture.create_from_image(Image.create_empty(4,4,false,Image.FORMAT_R8))
+ district_lines_loaded=true
+ return true
+
+func warm_district_lines():
+ if district_lines_loaded:return
+ if _dl_task>=0:
+  WorkerThreadPool.wait_for_task_completion(_dl_task)
+  _dl_task=-1
+ elif _dl_image==null:
+  _decode_district_lines()
+ if _dl_image!=null and mats.has("terrain") and DisplayServer.get_name()!="headless":
+  district_lines_tex=ImageTexture.create_from_image(_dl_image)
+  _dl_image=null
+  mats.terrain.set_shader_parameter("far_plot",district_lines_tex)
+  mats.terrain.set_shader_parameter("districts",true)
+ elif district_lines_tex==null:
+  district_lines_tex=ImageTexture.create_from_image(Image.create_empty(4,4,false,Image.FORMAT_R8))
+  _dl_image=null
+ district_lines_loaded=true
+
+func finish_async():
+ if _dl_task>=0:
+  WorkerThreadPool.wait_for_task_completion(_dl_task)
+  _dl_task=-1
+ _dl_image=null
 
 var sunlight_range=315.
 var aircraft_print:ShaderMaterial
@@ -302,6 +364,7 @@ func lighting(n:float, golden:float, rain:float):
  warmth=golden
  wet=rain
  for k in mats:
+  if k.begins_with("_"):continue
   var m: ShaderMaterial = mats[k]
   m.set_shader_parameter("night",day_mix)
   if k in RAMP:m.set_shader_parameter("wet",rain)
@@ -366,7 +429,14 @@ func mesh_from(path:String) -> ArrayMesh:
 
 func model(key:String) -> ArrayMesh:
  if not models.has(key):
-  models[key]=mesh_from("res://models/"+key+".hkm")
+  var path="res://models/"+key+".hkm"
+  if not FileAccess.file_exists(path):
+   if key.ends_with("d") and FileAccess.file_exists("res://models/"+key.left(key.length()-1)+".hkm"):
+    models[key]=model(key.left(key.length()-1))
+   else:
+    models[key]=ArrayMesh.new()
+  else:
+   models[key]=mesh_from(path)
  return models[key]
 
 func instance(key:String, parent:Node, pos:Vector3=Vector3.ZERO, yaw:float=0.0, size:Vector3=Vector3.ONE, layer:int=1) -> MeshInstance3D:

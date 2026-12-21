@@ -231,6 +231,7 @@ func people_step(who:Dictionary,player_pos:Vector3,delta:float):
  who.cool=maxf(.0,who.cool-delta)
  who.hold=maxf(.0,who.hold-delta)
  if m.balance.active:
+  if m.onboard:m.stop_reading()
   fallen_person(who,n,m,delta)
   return
  if who.arrived and who.hold<=.0:host.walks.resume(who,host,player_pos)
@@ -258,6 +259,9 @@ func people_step(who:Dictionary,player_pos:Vector3,delta:float):
  var pace:float=who.speed*who.room if who.hold<=.0 else .0
  var vec=diff.normalized()
  var facing=vec if not who.arrived else Vector3.ZERO
+ if who.has("window"):
+  if who.hold>.0:facing=-vec
+  else:who.erase("window")
  if who.hold<=.0:
   var ahead=m.basis.z.dot(vec)
   pace*=lerpf(.04,1.,smoothstep(-.65,.56,ahead))
@@ -274,7 +278,7 @@ func people_step(who:Dictionary,player_pos:Vector3,delta:float):
    pace*=lerpf(.26,1.,smoothstep(.34,1.07,diff.length()))
 
  if wait_here:
-  facing=who.path[who.i+who.s]-n.position
+  facing=who.path[clampi(who.i+who.s,0,who.path.size()-1)]-n.position
   facing.y=.0
   facing=facing.normalized()
  # Give an approaching runner room one stride ahead. Keep the chosen side
@@ -400,7 +404,7 @@ func people_step(who:Dictionary,player_pos:Vector3,delta:float):
  # Update swept bodies every physics tick. Only skeleton display work is
  # phased across frames. Bodies in contact return to the full controller.
  var cadence=1
- if apart>164. and who.cool<=.0 and m.stumble<=.0001:
+ if apart>164. and who.cool<=.0 and m.stumble<=.0001 and m.flinch<=.0001:
   var hidden=observing and (n.position-observer).dot(sight)<.145*sqrt(apart)
   if hidden:cadence=6 if apart<1174. else 11
   elif apart>2740.:cadence=8
@@ -412,8 +416,11 @@ func people_step(who:Dictionary,player_pos:Vector3,delta:float):
   who.pose_dt=.0
   # Near walkers retain sixty distinct samples per second. Reserve the
   # contact solver for foreground, turning and reacting actors.
-  var reuse=cadence>1 or (apart>56.25 and who.cool<=.0 and who.intent<=.0 and absf(angle_difference(m.rotation.y,m.prior_yaw))<.037)
-  if reuse and m.distant.sample(m,elapsed,who.gait,apart>1700.):return
+  var reuse=cadence>1 or (apart>56.25 and who.cool<=.0 and who.intent<=.0 and m.flinch<=.0001 and absf(angle_difference(m.rotation.y,m.prior_yaw))<.037)
+  var browse=apart<144. and who.cool<=.0 and rain<.1 and who.gait<.08 and who.seed<2.61 and ((who.arrived or who.has("window")) and who.hold>.51 or wait_here and host.d.crossings.phase(who.cross_at)<15.6)
+  if browse and not m.onboard:m.journey_read(host.b,"chat" if who.seed<1.3 else "article",.0,who.seed*.35)
+  elif not browse and m.onboard:m.stop_reading()
+  if not browse and reuse and m.distant.sample(m,elapsed,who.gait,apart>1700.):return
   m.animate(elapsed,who.gait,false,false,.0)
 
 static func heading(yaw:float)->Vector3:
@@ -429,6 +436,7 @@ func kind_of(o)->int:return host.type_id if o==null else o.t
 func body_of(o)->CharacterBody3D:return host.actor if o==null else o.node
 
 func applied(o,v:Vector3,turn:float,crush:float):
+ if not v.is_finite() or not is_finite(turn) or not is_finite(crush):return
  v.y=.0
  var change=v-velocity(o)
  if change.length_squared()>.49:
@@ -465,10 +473,13 @@ func support_extent(o,tangent:Vector3)->float:
  return absf(fwd.dot(tangent))*spec[0]*.491+absf(fwd.cross(tangent).y)*spec[1]*.4925
 
 func exchange(a,b,p:Vector3,n:Vector3):
+ if not p.is_finite() or not n.is_finite():return
  var t=kind_of(a)
  var u=kind_of(b)
+ if t<0 or u<0:return
  var va=velocity(a)
  var vb=velocity(b)
+ if not va.is_finite() or not vb.is_finite():return
  var rel=va-vb
  var closing=-rel.dot(n)
  if closing<.023:return
@@ -493,7 +504,8 @@ func exchange(a,b,p:Vector3,n:Vector3):
  var gain=1.+.186*smoothstep(.68,5.17,closing)
  var j=gain*closing/(ma+mb+ca*ca*ia+cb*cb*ib)
  var tangent=rel.slide(n)
- var drag=tangent.normalized()*minf(j*.284,tangent.length()*.63/(ma+mb))
+ var tlen=tangent.length()
+ var drag=(tangent/tlen)*minf(j*.284,tlen*.63/(ma+mb)) if tlen>.0001 else Vector3.ZERO
  var impulse=n*j-drag
  host.wear.mark(host,a,p,n,j*ma)
  host.wear.mark(host,b,p,-n,j*mb)
@@ -544,9 +556,9 @@ func between(o,hit)->bool:
  var object=hit.get_collider()
  if scenery and object is StaticBody3D and object.has_meta("fragile"):
   var i=hit.get_collider_shape_index()
-  var owner=object.shape_find_owner(i)
-  var shape=object.shape_owner_get_owner(owner)
-  if shape and shape.has_meta("piece"):
+  var owner=object.shape_find_owner(i) if i>=0 else -1
+  var shape=object.shape_owner_get_owner(owner) if owner>=0 else null
+  if shape and shape!=object and shape.has_meta("piece"):
    var impulse=closing*sqrt(MASS[kind_of(o)]/1540.)
    var loss=scenery.fracture(shape,v,impulse,p)
    if loss>.0:
@@ -568,8 +580,13 @@ func between(o,hit)->bool:
  return false
 
 func sweep(o,v:Vector3,delta:float)->bool:
+ if delta<=.000001 or not is_finite(delta) or not v.is_finite():return false
  var body=body_of(o)
+ if not is_instance_valid(body):return false
  var pos=body.position
+ if not pos.is_finite():
+  body.position=host.last_safe if o==null else Vector3.ZERO
+  return true
  var motion=v*delta
  if motion.length_squared()<.000000024:return false
  var end=pos+motion
@@ -599,7 +616,7 @@ func sweep(o,v:Vector3,delta:float)->bool:
    var secondary=body.move_and_collide(slide)
    if secondary and (again or secondary.get_collider_id()!=hit.get_collider_id()):between(o,secondary)
  var final=body.position
- if not city.is_land(final.x,final.z):body.position=pos
+ if not final.is_finite() or not city.is_land(final.x,final.z):body.position=pos
  var tire=body.position
  var floor_y=city.street_y(tire.x,tire.z,pos.y-.079)+.079
  if absf(floor_y-pos.y)>1.047:
@@ -628,6 +645,9 @@ func advance(delta:float):
  last_impact_clock=maxf(.0,last_impact_clock-delta)
  for id in awake.keys():
   var o=awake[id]
+  if not is_instance_valid(o.node):
+   awake.erase(id)
+   continue
   var tick=maxf(.000001,delta-o.first_delay)
   o.first_delay=.0
   if o.spin!=0.:

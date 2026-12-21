@@ -17,6 +17,7 @@ var message=true
 var failure=""
 var submissions=0
 var standby=.0
+var unpack_task:int=-1
 
 # Keep rapid on/off comparisons instant. Release the acceleration structure
 # after idle time, or before reallocating a disabled effect's scene buffers.
@@ -64,7 +65,9 @@ func request(on:bool,announce=true):
  if air.quality==0:
   notify("先按 L 切到均衡或高画质，再开启光追")
   return
- if preparing:return
+ if preparing:
+  enabled=true
+  return
  enabled=true
  if available:
   previous=PackedByteArray()
@@ -75,25 +78,61 @@ func request(on:bool,announce=true):
  notify("准备光追玻璃，首次开启需载入城市几何")
  if announce:await RenderingServer.frame_post_draw
  if not preparing or not is_inside_tree():return
+ if not enabled:
+  preparing=false
+  return
  var viewport=get_window().size
+ if viewport.x<2 or viewport.y<2:viewport=Vector2i(1600,900)
  var aspect=float(viewport.x)/maxf(1.,viewport.y)
- var h=clampi(roundi(viewport.y*.563),288,720)
- h=mini(h,roundi(1496./maxf(aspect,1.)))
+ var h=clampi(roundi(viewport.y*(.72 if air.quality==2 else .563)),288,1080 if air.quality==2 else 720)
+ h=mini(h,roundi((1920. if air.quality==2 else 1496.)/maxf(aspect,1.)))
  var extent=Vector2i(maxi(1,roundi(h*aspect)),maxi(1,h))
- var blob=FileAccess.get_file_as_bytes(City.SOURCE)
  driver=City.new()
- RenderingServer.call_on_render_thread(_prepare.bind(driver,extent,blob))
+ unpack_task=WorkerThreadPool.add_task(_unpack_worker.bind(driver,extent),false,"Harbourlight: unpack RT city")
 
-func _prepare(worker,extent,blob):
+ if unpack_task<0:
+  preparing=false
+  enabled=false
+  driver=null
+  notify("光追任务未能启动，保留环境反射")
+
+func _unpack_worker(worker,extent:Vector2i):
+ var blob=FileAccess.get_file_as_bytes(City.SOURCE)
+ var ok=worker.unpack(blob)
+ _after_unpack.call_deferred(worker,extent,ok)
+
+func _after_unpack(worker,extent:Vector2i,ok:bool):
+ # A stale deferred callback must never join a newer task on the game thread.
+ if not preparing or driver!=worker or not is_inside_tree():return
+ if unpack_task>=0:
+  if not WorkerThreadPool.is_task_completed(unpack_task):
+   get_tree().process_frame.connect(_after_unpack.bind(worker,extent,ok),CONNECT_ONE_SHOT)
+   return
+  WorkerThreadPool.wait_for_task_completion(unpack_task)
+  unpack_task=-1
+ if not enabled:
+  driver=null
+  preparing=false
+  worker.unpacked_vertices=PackedByteArray()
+  worker.unpacked_props=PackedByteArray()
+  return
+ if not ok:
+  _report(false,worker)
+  return
+ RenderingServer.call_on_render_thread(_prepare.bind(worker,extent))
+
+func _prepare(worker,extent):
  var rd=RenderingServer.get_rendering_device()
- if worker.setup(rd,blob) and worker.screen(extent):
+ if worker.setup(rd) and worker.screen(extent):
   _report.call_deferred(true,worker)
  else:
   worker.release()
   _report.call_deferred(false,worker)
 
 func _report(ok:bool,worker):
- if not preparing or driver!=worker:return
+ if not preparing or driver!=worker:
+  if ok:RenderingServer.call_on_render_thread(worker.release)
+  return
  preparing=false
  if not ok:
   enabled=false
@@ -119,13 +158,14 @@ func bind(on:bool):
  if !on:previous=PackedByteArray()
 
 func update(tf:Transform3D):
- if not enabled or not available or air.indoors or air.quality<1:
+ if not enabled or not available or driver==null or air.indoors or air.quality<1:
   if active:bind(false)
   return
  var lens=air.camera
  var sz=get_viewport().get_visible_rect().size
+ if sz.x<2. or sz.y<2. or not tf.origin.is_finite():return
  var aspect=sz.x/maxf(1.,sz.y)
- var fov=lens.fov
+ var fov=clampf(lens.fov,8.,155.)
  var direction=air.sun.global_basis.z.normalized()
  var warm=[.08,1.,.36,.04][air.clock_id]
  var packed=City.constants(tf,fov,aspect,direction,air.sun.light_energy,air.night,warm,air.showers,1. if air.clock_id==1 else .0)
@@ -141,11 +181,14 @@ func update(tf:Transform3D):
  submissions+=1
 
 func shutdown():
+ if unpack_task>=0:
+  WorkerThreadPool.wait_for_task_completion(unpack_task)
+  unpack_task=-1
+ preparing=false
+ enabled=false
  if not driver:return
  standby=.0
  if active:bind(false)
- preparing=false
- enabled=false
  available=false
  material.set_shader_parameter("rt_light",null)
  material.set_shader_parameter("rt_mask",null)

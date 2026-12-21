@@ -1,0 +1,39 @@
+﻿暮港  /  HARBOURLIGHT 0.5.1
+本地离线版本的补充来源与改动说明。原项目素材说明见 Third-party.txt 和 Additional-030.txt。
+
+香港地形与街道
+© OpenStreetMap contributors. Open Database License 1.0. https://www.openstreetmap.org/copyright
+Via Geofabrik, Hong Kong extract. https://download.geofabrik.de/asia/china/hong-kong.html
+The adapted OSM database is offered under the ODbL 1.0. See MapData and ODbL-1.0.txt.
+Mapzen Terrain Tiles, SRTM and other sources as detailed in Third-party.txt.
+https://github.com/tilezen/joerd/blob/master/docs/attribution.md
+Street alignments, thresholds, station access, elevations and airport geometry were adapted to the game coordinate system. Some heights and interiors are procedural estimates. Do not use for navigation.
+香港特区政府运输署公共交通路线及站点资料，地政总署室内地图资料与公开地理信息。按游戏尺度转换、简化，部分只作交叉核对。
+https://data.gov.hk/en/terms-and-conditions
+https://www.info.gov.hk/gia/general/202510/09/P2025100900161.htm
+车站及路线资料参考香港铁路有限公司。站点表来自 https://opendata.mtr.com.hk/data/mtr_lines_and_stations.csv
+平面图索引见 MTR-layout-links.txt，保留来源链接。高清站图原件未打进游戏。
+Airport and runway reference data via OurAirports. https://ourairports.com/data/
+机场参考香港机场管理局及国泰航空公开旅客指南。闸口、时刻和人流为离线安排。
+https://www.hongkongairport.com/en/passenger-guide/arrivals/
+https://www.cathaypacific.com/cx/en_HK/destinations/airports/hong-kong-international-airport.html
+机身尺度参考厂商公开的机场规划资料，机体和客运流程作了游戏化调整。
+https://www.boeing.com/commercial/airports/plan-manuals
+https://www.aircraft.airbus.com/en/customer-care/fleet-wide-care/airport-operations-and-aircraft-characteristics/aircraft-characteristics
+
+航司图样
+Airline tail vectors by abbyfour and contributors. Apache License 2.0, see airline-tails-Apache-2.0.txt.
+https://github.com/abbyfour/airline-tails
+Modified in Harbourlight by rasterization, packing into an atlas and mapping to custom aircraft geometry.
+The accompanying Airline-art-links.txt lists tail designs and wordmarks referenced via Wikimedia Commons. Airline, alliance, operator, station, shop and building marks belong to their respective owners. This independent local project is not affiliated with or endorsed by them. No separate trademark authorization is supplied.
+
+制作与运行
+Godot Engine 4.7.2, including Jolt Physics and Recast navigation baking. See Godot-Licenses.txt.
+Material Maker 1.8 was used offline for platings and surface texture variation. https://github.com/RodZill4/material-maker
+FastNoise2 1.1.1 generated periodic noise channels offline. https://github.com/Auburn/FastNoise2
+meshoptimizer 1.3.0 by Arseny Kapoulkine optimized triangle and vertex ordering offline. See meshoptimizer-1.3.0.md. https://github.com/zeux/meshoptimizer
+Noto Sans CJK and Noto Serif CJK, Adobe and Google, adapted subsets and sign textures. SIL Open Font License 1.1. See NotoSansCJK-OFL.txt, NotoSerifCJK-OFL.txt and OFL.txt.
+UrbanGround, osm2streets and SUMO were design references. No runtime or data from those repositories is required to start this build.
+https://github.com/UrbanGround/UrbanGround
+https://github.com/a-b-street/osm2streets
+https://github.com/eclipse-sumo/sumo

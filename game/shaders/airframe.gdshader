@@ -2,24 +2,40 @@ shader_type spatial;
 render_mode cull_disabled, specular_schlick_ggx;
 instance uniform float pheasant=0.;
 uniform sampler2D emblems : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D word_ci : filter_linear_mipmap_anisotropic,repeat_disable;
+uniform sampler2D word_br : filter_linear_mipmap_anisotropic,repeat_disable;
+float title_ink(sampler2D sheet,vec4 crop,vec2 q){
+ vec2 t=(crop.xy+clamp(q,0.,1.)*crop.zw)/vec2(500.,160.);
+ float a=texture(sheet,t,-.38).a;
+ return a*step(0.,min(q.x,q.y))*step(max(q.x,q.y),1.);
+}
 uniform sampler2D pacific : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D marques : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D tails : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D ca_titles : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D wordmarks : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
 uniform sampler2D sunset : source_color, filter_linear_mipmap, repeat_enable;
 uniform float night=0.;
 uniform float warmth=0.;
+uniform sampler2D airchina : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+instance uniform float docking=0.;
+uniform sampler2D EK_calligraphy : filter_linear_mipmap_anisotropic,repeat_disable;
+uniform sampler2D EK_arabic : filter_linear_mipmap_anisotropic,repeat_disable;
+uniform sampler2D fleet_fins : source_color,filter_linear_mipmap_anisotropic,repeat_disable;
+uniform sampler2D operating_logos : source_color,filter_linear_mipmap_anisotropic,repeat_disable;
 instance uniform float carrier=0.;
 instance uniform float registration=0.;
 instance uniform float gear=1.;
 instance uniform float power=0.;
 instance uniform float aloft=0.;
 instance uniform float presence=1.;
+#include "festival.gdshaderinc"
 varying vec3 body;
 varying vec3 whole;
 varying vec3 wn;
 varying vec3 local_n;
+varying flat float cabin_eye;
 varying flat int feature;
 varying flat int model;
 float sat(float f){return clamp(f,.0,1.);}
@@ -50,7 +66,20 @@ vec3 detail_mark(vec3 col,vec2 point,vec4 tile){
 }
 void vertex(){
  body=VERTEX;
+ cabin_eye=0.;
+ if(docking>.5){
+  vec3 cam=(inverse(MODEL_MATRIX)*vec4(CAMERA_POSITION_WORLD,1.)).xyz;
+  if(abs(cam.x)<3.12 && cam.y>4.48 && cam.y<8.21 && cam.z>4.31)cabin_eye=1.;
+ }
  feature=int(UV2.x+.5);model=int(UV2.y+.5);
+ // Preserve overall aircraft height. Broaden the leading edge of the
+ // undersized A330 fin at the shoulder and tip, across every mesh LOD.
+ if(feature==6 && (model==2 || model==1)){
+  float rise=clamp((VERTEX.y-7.55)/(model==2?9.28:11.10),0.,1.);
+  float gain=(model==2?1.28:.32)*smoothstep(.0,.24,rise);
+  VERTEX.z-=gain*(1.-UV.x);
+  body.z=VERTEX.z;
+ }
  if(feature>=12){
   float side=sign(VERTEX.x);
   float retract=1.-gear;
@@ -58,8 +87,24 @@ void vertex(){
   if(abs(VERTEX.x)>3.)VERTEX.x*=1.-.66*retract;
   else VERTEX.z+=retract*1.3;
  }
- float raise=smoothstep(4.6,31.1,abs(VERTEX.x));
- if(feature==3 || feature==8 || (feature==2&&abs(VERTEX.x)>5.))VERTEX.y+=aloft*raise*raise*2.967;
+ float span=abs(body.x);
+ // Feature 5 includes both engine metal and the metal inside the flap track
+ // fairings. Classify by model-space station, before bending the wing.
+ float aft=model==1?35.0:30.8;
+ bool track=(feature==2 || feature==5) && span>5.8 && body.z>aft;
+ bool engine_part=!track && (feature==5 || feature==7 || (feature>=9 && feature<=11) || (feature==2 && span>7.0 && span<13. && body.z>18. && body.z<35.));
+ float raise=smoothstep(4.6,31.1,span);
+ if(feature==3 || feature==8 || track)VERTEX.y+=aloft*raise*raise*2.967;
+ if(track && span<6.8)VERTEX.y+=.124;
+ if(feature==3 && high_lift>.0){
+  float span_weight=smoothstep(.056,.156,UV.y)*(1.-smoothstep(.68,.80,UV.y));
+  float chord=(model>=4?4.46:8.25)*(1.-.71*UV.y);
+  float arm=max(.0,UV.x-.705)*chord;
+  float a=high_lift*span_weight*.527;
+  VERTEX.y-=arm*sin(a);
+  VERTEX.z+=arm*(cos(a)-1.+.44*a);
+  VERTEX.y-=max(.0,.118-UV.x)*chord*a*.51;
+ }
  if(feature==11||feature==10){
   float off_x=(model==0 ? 10.50:model==1?9.61:model==2?9.37:9.91)*sign(VERTEX.x);
   float off_y=model==0?3.009:model==1?2.932:model==2?2.383:2.683;
@@ -67,16 +112,370 @@ void vertex(){
   vec2 ctr=vec2(off_x,off_y);
   VERTEX.xy=ctr+mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)))*(VERTEX.xy-ctr);
  }
+ if(engine_part){
+  float mount=model==0 ? 10.50:model==1?9.61:model==2?9.37:9.91;
+  float root=smoothstep(4.6,31.1,mount);
+  VERTEX.y+=aloft*root*root*2.967;
+ }
  local_n=NORMAL;
  wn=normalize(MODEL_NORMAL_MATRIX*NORMAL);
  whole=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
+}
+vec3 to_srgb(vec3 c){return mix(c*12.92,1.055*pow(max(c,vec3(0.)),vec3(1./2.4))-.055,step(vec3(.0031308),c));}
+vec3 fleet_color(vec3 rgb,int op,int part,int variant_id,float full,float y,float z,float deck,float aa,vec3 white,vec2 texcoord,vec3 pos){
+ if(op>=0 && (part==1||part==6||part==7)){
+  ivec2 slot=ivec2(op%8,op/8);
+  ivec2 origin=slot*256+ivec2(3);
+  vec3 paint=texelFetch(fleet_fins,origin,0).rgb;
+  vec3 stripe=texelFetch(fleet_fins,origin+ivec2(8,0),0).rgb;
+  int scheme=int(255.*texelFetch(fleet_fins,origin+ivec2(16,0),0).a+.5);
+  bool fin=texelFetch(fleet_fins,origin+ivec2(24,0),0).a>.5;
+  vec4 eng_meta=texelFetch(fleet_fins,origin+ivec2(40,0),0);
+  vec4 tail_meta=texelFetch(fleet_fins,origin+ivec2(48,0),0);
+  tail_meta.rgb=to_srgb(tail_meta.rgb);
+  vec4 title_meta=texelFetch(fleet_fins,origin+ivec2(56,0),0);
+  title_meta.rgb=to_srgb(title_meta.rgb);
+  vec2 tile0=vec2(slot);
+  float t=z/full;
+  float h=y-deck;
+  float sweep=t-.025*h;
+  float wave=h+.73-.37*cos(t*6.28)-4.*smoothstep(.64,1.,t);
+  if(part==1){
+   if(scheme==1||scheme==11||scheme==13||scheme==23){
+    float ribbon=scheme==11?h+.52-.11*sin(t*6.):wave;
+    vec3 base=scheme==11?stripe:paint;
+    rgb=mix(rgb,base,band(ribbon,.24,aa));
+    rgb=mix(rgb,scheme==11?paint:stripe,band(ribbon+.41,.078,aa));
+    if(scheme==23)rgb=mix(rgb,paint,smoothstep(.62,.82,sweep));
+    if(scheme==13)rgb=mix(rgb,vec3(.78,.012,.025),band(ribbon-.36,.063,aa));
+   }
+   if(scheme==2||scheme==16||scheme==20){
+    float a0=t-.027*h+.033*sin(h*1.18);
+    rgb=mix(rgb,stripe,smoothstep(.61,.74,a0));
+    rgb=mix(rgb,paint,smoothstep(.71,.82,a0));
+    if(scheme==20)rgb=mix(rgb,paint,.64*(1.-smoothstep(-1.4,-.9,h)));
+   }
+   if(scheme==3||scheme==5||scheme==25){
+    float border=wave+(scheme==5?.48:.0);
+    rgb=mix(rgb,scheme==25?vec3(.55,.57,.6):paint,1.-smoothstep(-aa,aa,border));
+    if(scheme!=5)rgb=mix(rgb,stripe,band(border-.14,.084,aa));
+   }
+   if(scheme==4||scheme==19||scheme==7)rgb=mix(rgb,paint,smoothstep(.788,.797,sweep));
+   if(scheme==8||scheme==26||scheme==24){
+    rgb=mix(white,paint,smoothstep(-1.8,-1.5,wave));
+    if(scheme==26){
+     float jet=t-.04*h;
+     rgb=mix(paint,white,smoothstep(.47,.55,jet));
+     rgb=mix(rgb,stripe,band(jet-.54,.017,.008));
+     rgb=mix(rgb,paint,smoothstep(.66,.83,jet));
+    }
+    if(scheme==24)rgb=mix(white,paint,smoothstep(.34,.35,t+.04*h));
+   }
+   if(scheme==9)rgb=mix(rgb,stripe,band(h+.82-.38*t,.055,aa));
+   if(scheme==10||scheme==27){
+    rgb=mix(paint,scheme==27?vec3(.75,.74,.59):white,smoothstep(-.1,.04,wave));
+    if(scheme==27)rgb=mix(paint,white,1.-smoothstep(-.12,.05,wave));
+    rgb=mix(rgb,stripe,band(wave,.111,aa));
+   }
+   if(scheme==12)rgb=mix(rgb,vec3(.73,.018,.021),smoothstep(.82,.86,sweep));
+   if(scheme==14||scheme==15){
+    float facet=fract(t*17.+floor(h*1.04)*.53);
+    rgb=mix(rgb,mix(paint,stripe,.25+.55*step(.61,facet)),smoothstep(.61,.88,sweep));
+   }
+   if(scheme==17||scheme==18){
+    rgb=mix(white,paint,smoothstep(-.5,-.42,h));
+    rgb=mix(rgb,stripe,band(h+.39,.074,aa));
+   }
+   if(scheme==21)rgb=mix(white,paint,smoothstep(-.92,-.82,h));
+   if(scheme==22){
+    rgb=mix(vec3(.012,.054,.21),vec3(.63,.67,.71),smoothstep(-.2,.0,wave));
+    rgb=mix(rgb,vec3(.92,.134,.011),band(wave,.103,aa));
+   }
+   if(scheme==28){
+    // HB Greater Bay Airlines: pure clean white fuselage (teal only on vertical fin and winglets).
+   }
+   if(scheme==29){
+    // UO HK Express: white fuselage, bold diagonal deep-purple rear sweep + cyan accent.
+    float d29=t-.038*h;
+    rgb=mix(rgb,paint,smoothstep(.748,.755,d29));
+    rgb=mix(rgb,stripe,band(d29-.742,.008,aa*.12));
+   }
+   if(scheme==30){
+    // 5J Cebu Pacific: white upper, vibrant golden-yellow belly rising into rear + teal wave.
+    float belly30=h+1.25-2.6*smoothstep(.66,.96,t);
+    rgb=mix(rgb,paint,1.-smoothstep(-aa,aa,belly30));
+    float w30=h+.85-.75*sin(clamp((t-.58)/.34,0.,1.)*3.14159);
+    float mask30=smoothstep(.58,.62,t)*(1.-smoothstep(.88,.94,t));
+    rgb=mix(rgb,stripe,mask30*band(w30,.32,aa));
+   }
+   if(scheme==31){
+    // HX Hong Kong Airlines: white fuselage, sweeping red rear/belly + gold ribbon.
+    float c31=h+1.35-2.9*smoothstep(.56,.90,t);
+    rgb=mix(rgb,paint,1.-smoothstep(-aa,aa,c31));
+    rgb=mix(rgb,stripe,band(c31-.12,.10,aa)*smoothstep(.52,.60,t));
+   }
+   if(scheme==32){
+    // BR EVA Air: white upper, dark emerald belly wave + bright orange ribbon sweeping into tail.
+    float c32=h+.99+.29*sin(t*4.5)-3.36*smoothstep(.71,.93,t);
+    rgb=mix(rgb,vec3(.004,.266,.084),smoothstep(.76,.91,t)*smoothstep(-.1,.48,c32)*smoothstep(.73,.83,sweep));
+    rgb=mix(rgb,paint,1.-smoothstep(-aa,aa,c32));
+    rgb=mix(rgb,stripe,band(c32-.057,.076,aa));
+    rgb=mix(rgb,vec3(.018,.384,.112),smoothstep(.72,.9,t)*band(c32+.6,.41,.19));
+   }
+   if(scheme==33){
+    // TG Thai Airways: white fuselage, royal-purple rear sweep bordered by magenta & gold silk.
+    float c33=t-.042*h-.025*sin(h*1.2);
+    rgb=mix(rgb,paint,smoothstep(.66,.672,c33));
+    rgb=mix(rgb,vec3(.78,.08,.45),band(c33-.648,.012,aa*.15));
+    rgb=mix(rgb,stripe,band(c33-.630,.008,aa*.15));
+   }
+   if(scheme==34){
+    // UA United Evo Blue: white upper, light grey belly, swooping blue wave rising into tail.
+    float c34=h+1.15+.22*sin(t*5.0)-2.5*smoothstep(.68,.95,t);
+    rgb=mix(rgb,vec3(.62,.65,.68),1.-smoothstep(-aa,aa,c34));
+    rgb=mix(rgb,paint,band(c34-.08,.12,aa));
+    rgb=mix(rgb,stripe,band(c34-.22,.05,aa));
+   }
+   float no_cockpit=1.-(1.-smoothstep(4.91,5.57,z))*smoothstep(-.12,.14,h)*(1.-smoothstep(1.12,1.55,h));
+   if(scheme==35){
+    // QR Qatar Airways: warm light-grey fuselage with subtle maroon rear transition.
+    rgb=mix(rgb,paint,no_cockpit);
+    rgb=mix(rgb,stripe,smoothstep(.82,.88,t-.025*h));
+   }
+   if(scheme==36){
+    // KE Korean Air: luminous sky-blue upper fuselage, crisp white lower belly.
+    rgb=mix(rgb,paint,smoothstep(-1.08,-1.02,h)*no_cockpit);
+   }
+   if(scheme==37){
+    // CZ China Southern: white upper, light grey belly, double navy + sky-blue cheatline below windows.
+    rgb=mix(rgb,vec3(.68,.71,.74),1.-smoothstep(-aa,aa,h+1.35));
+    float cl37=h+.64;
+    rgb=mix(rgb,stripe,band(cl37,.14,aa)*step(t,.76)*no_cockpit);
+    rgb=mix(rgb,paint,band(cl37+.22,.065,aa)*step(t,.76)*no_cockpit);
+   }
+   if(scheme==38){
+    // LH Lufthansa 2018: clean white fuselage, crisp diagonal deep-navy rear sweep.
+    rgb=mix(rgb,paint,smoothstep(.781,.787,t-.037*h));
+   }
+   if(scheme==39){
+    // EK Emirates: clean white fuselage, keep cockpit mask intact.
+   }
+   if(scheme==40){
+    // TR Scoot: white mid-fuselage with bold golden-yellow forward & rear sweeps.
+    rgb=mix(rgb,paint,(1.-smoothstep(.29,.35,t-.035*h))*no_cockpit);
+    rgb=mix(rgb,paint,smoothstep(.67,.73,t-.035*h));
+   }
+   if(scheme==41){
+    // AK AirAsia: vibrant red main fuselage, white nose radome and white rear sweep.
+    float ak_m=smoothstep(.085,.105,t)*(1.-smoothstep(.74,.78,t-.03*h));
+    rgb=mix(rgb,paint,ak_m*no_cockpit);
+   }
+   // Airline-specific fuselage artwork follows the longitudinal coordinate and cabin datum.
+   if(scheme==42){
+    float aft=t-.034*h;
+    float lower=h+1.32;
+    if(op==2){
+     float curve=lower-.42*cos(6.3*t)-2.7*smoothstep(.65,.99,t);
+     rgb=mix(rgb,paint,1.-smoothstep(-aa,aa,curve));
+     rgb=mix(rgb,stripe,band(curve-.14,.08,aa));
+    }
+    if(op==4){
+     float flame=aft+.014*sin(1.32*h);
+     rgb=mix(rgb,paint,smoothstep(.731,.749,flame));
+     rgb=mix(rgb,stripe,band(flame-.76,.008,.002));
+    }
+    if(op==23){
+     float fan=aft+.01*h*h;
+     rgb=mix(rgb,vec3(.0,.48,.59),smoothstep(.62,.85,fan));
+     rgb=mix(rgb,vec3(.005,.073,.24),smoothstep(.775,.926,fan));
+
+    }
+    if(op==7){
+     rgb=mix(rgb,paint,smoothstep(.769,.774,aft));
+     rgb=mix(rgb,stripe,band(aft-.766,.004,.001));
+    }
+    if(op==11||op==31||op==32||op==49){
+     float trim=op==32?-.44:op==31?-1.05:op==49?-1.39:-1.13;
+     vec3 coat=op==32?vec3(0.,.37,.72):op==49?vec3(.016,.117,.33):paint;
+     float edge0=h-trim;
+     if(op==11||op==49)edge0-=2.*smoothstep(.72,.93,t);
+     float coverage=smoothstep(-aa,aa,edge0);
+     rgb=mix(rgb,coat,(op==11||op==49?1.-coverage:coverage)*no_cockpit);
+     if(op!=31)rgb=mix(rgb,op==11?vec3(.014):stripe,band(edge0-.09,.089,aa));
+    }
+    if(op==20||op==21){
+     float v=t-.04*h;
+     float cell=fract(v*29.);
+     float facet=floor(h*1.6)+floor(v*29.)+step(cell,fract(h*1.6));
+     vec3 enamel=mix(paint,stripe,.25+.64*fract(facet*.381));
+     rgb=mix(rgb,enamel,smoothstep(.625,.91,v));
+    }
+    if(op==22||op==28||op==63){
+     float silk=h+1.56-3.2*smoothstep(.51,.91,t);
+     float breadth=smoothstep(.43,.79,t);
+     if(op!=22)rgb=mix(rgb,paint,breadth*(1.-smoothstep(-aa,aa,silk)));
+     rgb=mix(rgb,op==22?paint:stripe,band(silk,.11+.19*breadth,aa)*(op==22?1.:breadth));
+     if(op==63)rgb=mix(rgb,paint,band(h+.53,.108,aa));
+    }
+    if(op==27){
+     float stream=h+1.86-1.56*smoothstep(.14,.36,t)-2.58*smoothstep(.54,.87,t);
+     rgb=mix(rgb,paint,1.-smoothstep(-aa,aa,stream));
+     rgb=mix(rgb,stripe,band(stream+.27,.14,aa));
+    }
+    if(op==24){
+     rgb=mix(rgb,paint,no_cockpit*(1.-smoothstep(.19,.21,t+.026*h)+smoothstep(.58,.61,aft)));
+     rgb=mix(rgb,stripe,band(aft-.57,.023,.003));
+    }
+    if(op==26){
+     rgb=mix(rgb,paint,no_cockpit);
+     rgb=mix(rgb,stripe,band(aft-.68,.009,.002));
+    }
+    if(op==34||op==36||op==50){
+     float k=h+1.07-3.7*smoothstep(.58,.92,t);
+     vec3 bandcolor=op==34?paint:op==36?stripe:vec3(.73,.012,.025);
+     rgb=mix(rgb,bandcolor,(1.-smoothstep(-aa,aa,k))*smoothstep(.43,.67,t));
+     if(op==36)rgb=mix(rgb,vec3(.75,.012,.022),band(k-.16,.15,aa)*smoothstep(.44,.69,t));
+    }
+    if(op==37)rgb=mix(rgb,mix(paint,stripe,smoothstep(.67,.94,t)),smoothstep(.31,.335,t-.07*h));
+    if(op==41)rgb=mix(rgb,stripe,smoothstep(.73,.88,aft));
+    if(op==42)rgb=mix(rgb,stripe,band(h+.84,.09,aa));
+    if(op==45)rgb=mix(rgb,vec3(.60,.64,.68),1.-smoothstep(-1.57,-1.49,h));
+    if(op==48){
+     rgb=mix(rgb,paint,no_cockpit*smoothstep(-1.42,-1.35,h));
+     rgb=mix(rgb,stripe,band(h+1.39,.041,aa));
+    }
+    if(op==56)rgb=mix(rgb,stripe,band(h+.85,.072,aa)*smoothstep(.45,.73,t));
+    if(op==60){
+     float gold=h+1.48-2.*smoothstep(.72,.98,t);
+     rgb=mix(rgb,paint,no_cockpit*smoothstep(-aa,aa,gold));
+     rgb=mix(rgb,stripe,band(gold,.067,aa));
+    }
+   }
+   float rad0=variant_id==2?2.82:3.02;
+   float arc0=rad0*atan(h,max(abs(pos.x),.006));
+   float span=title_meta.a>.02?title_meta.r*36.:(scheme==8||scheme==26?19.:scheme==21?16.:12.5);
+   float z_start=title_meta.a>.02?title_meta.g*24.:8.;
+   float arc_c=title_meta.a>.02?(1.+title_meta.b*1.6):2.045;
+   float h_title=title_meta.a>.02?(1.4+title_meta.a*3.4):2.41;
+   vec2 q=vec2(.5+sign(pos.x)*(z_start+span*.5-z)/span,.5-(arc0-arc_c)/h_title);
+   if(op==25){
+    float u=(z-8.15)/30.4;
+    float ink=pos.x<0.?u:(u<.29?.29-u:1.15-u);
+    q=vec2(ink,.5-(arc0-.82)/3.45);
+    if(u<0. || u>.86)q.x=-1.;
+   }
+   if(op==18)q=vec2(.5+sign(pos.x)*(15.95-z)/16.2,.5-(arc0-.85)/3.30);
+   vec4 badge=texture(operating_logos,(tile0+clamp(q,.01,.99))/8.);
+   if(op==60)badge.rgb=vec3(.97,.77,.37);
+   if(op==59)badge.rgb=white;
+   if(op==37)badge.rgb=vec3(.56,.01,.33);
+   if(op==25)badge.rgb=vec3(.006,.119,.228);
+   if(op==18){
+    vec3 gold=mix(vec3(.28,.136,.02),vec3(.422,.253,.067),smoothstep(-.7,2.6,h));
+    badge.rgb=gold;
+    vec2 ar=vec2(.5+sign(pos.x)*(26.94-z)/5.46,.5-(arc0-1.54)/1.2);
+    rgb=mix(rgb,gold,texture(EK_arabic,ar).a*step(.0,min(ar.x,ar.y))*step(max(ar.x,ar.y),1.));
+    vec2 belly=vec2(.5+(z-30.)/19.,.5+pos.x/3.05);
+    if(h< -1.8 && min(belly.x,belly.y)>0. && max(belly.x,belly.y)<1.){
+     rgb=mix(vec3(.765,.004,.012),white,texture(operating_logos,(tile0+belly)/8.).a);
+    }
+    float root_m=variant_id==0?50.18:variant_id==1?53.87:variant_id==2?47.65:45.55;
+    float ribbon=z-root_m-h*(variant_id==1?1.62:1.34);
+    if(t>.63 && h<2.8)rgb=mix(rgb,vec3(.52,.002,.008),smoothstep(-.25,.1,ribbon)*(1.-smoothstep(3.79,3.94,ribbon+.12*h)));
+   }
+   if(scheme==8||scheme==26||scheme==27||op==32||op==26)badge.rgb=white;
+   if(op!=12 && min(q.x,q.y)>.0 && max(q.x,q.y)<1.)rgb=mix(rgb,badge.rgb,badge.a);
+  }else if(part==6){
+   float rise=texcoord.y;
+   float chord=1.-texcoord.x;
+   float y_min=variant_id==0?7.31:variant_id==1?7.38:variant_id==2?7.56:6.68;
+   float y_max=variant_id==0?17.45:variant_id==1?18.65:variant_id==2?16.83:17.02;
+   float fin_h=y_max-y_min;
+   float y_norm=clamp((y_max-pos.y)/fin_h,0.,1.);
+   float z_tip=variant_id==0?65.5:variant_id==1?72.4:variant_id==2?61.9:61.0;
+   float z_root=variant_id==0?58.0:variant_id==1?63.6:variant_id==2?54.8:53.6;
+   float z_mid=mix(z_tip,z_root,y_norm);
+   bool custom_tail=tail_meta.a>.5;
+   float t_mode=custom_tail?tail_meta.r:0.;
+   bool no_mirror=custom_tail && tail_meta.g>.5;
+   float t_scale=custom_tail?mix(.55,1.25,tail_meta.b):.85;
+   float x_dir=no_mirror?(-sign(pos.x)):1.;
+   vec2 q;
+   if(t_mode>.75){
+    float chord_est=mix(.46,.86,y_norm)*fin_h;
+    q=vec2(.5+x_dir*(pos.z-z_mid)/(chord_est/t_scale),y_norm);
+   }else if(t_mode>.25){
+    float box_h=fin_h*.92/t_scale;
+    q=vec2(.5+x_dir*(pos.z-z_mid)/box_h,.5+(y_norm-.5)*(fin_h/box_h));
+   }else{
+    float y_frac=op==38?.44:op==25?.50:op==57?.39:.455;
+    float z_c=mix(z_tip,z_root,1.-y_frac);
+    float y_c=y_min+y_frac*fin_h;
+    float box_s=fin_h*(op==25?.687:.72)/t_scale;
+    if(op!=38 && op!=25 && op!=18){
+     z_c-=variant_id==0?.16:variant_id==1?.19:.11;
+     if(op==57)z_c-=.67;
+     if(op==33||op==31||op==53||op==5||op==32||op==21||op==28||op==27||op==24||op==0||op==36||op==54||op==61)box_s*=.82;
+     if(op==3||op==62||op==58||op==8||op==55||op==59)box_s*=.78;
+     if(op==33||op==53||op==31)z_c+=.15;
+     // Fin chords differ at the same normalized height. Keep round badges inside both spars.
+     if(variant_id==3){z_c+=.53;box_s*=.85;}
+     if(variant_id==2){z_c-=.57;box_s*=.88;}
+     if(op==1||op==49||op==12||op==16||op==4||op==30||op==58||op==0||op==53||op==5||op==61)box_s*=.83;
+     if(op==31||op==33||(op==57 && variant_id==3))box_s*=.91;
+     if(op==53)z_c-=.38;
+    }
+    if(op==62||op==55||op==37||op==8||op==3||op==59){
+     vec2 local=vec2(pos.z-z_c,y_c-pos.y)/box_s;
+     q=vec2(.5)+vec2(x_dir*(.664*local.x-.748*local.y),.748*local.x+.664*local.y);
+    }else if(op==25 && pos.x>0.){
+     vec2 v=vec2(-(pos.z-z_c)/box_s,(y_c-pos.y)/box_s);
+     // Rotate -106 deg in texture space so GBA aligns along starboard leading edge without mirroring.
+     q=vec2(.5)+vec2(v.x*(-.2756)+v.y*(.9613),-v.x*(.9613)+v.y*(-.2756));
+    }else{
+     q=vec2(.5+x_dir*(pos.z-z_c)/box_s,.5+(y_c-pos.y)/box_s);
+    }
+   }
+   if(op==18){
+    float root=variant_id==0?52.24:variant_id==1?55.39:variant_id==2?49.58:47.03;
+    float tip=variant_id==0?66.61:variant_id==1?73.41:variant_id==2?62.39:61.94;
+    q=vec2((pos.z-root)/(tip-root),y_norm);
+    if(variant_id==1){
+     float offset=.154*smoothstep(.1,.48,y_norm)*(1.-.58*smoothstep(.68,1.,y_norm));
+     q.x-=offset*(1.-smoothstep(.52,.77,q.x));
+    }
+   }
+   rgb=paint;
+   if(scheme==6)rgb=mix(mix(vec3(.79,.01,.02),white,step(.19,chord)),stripe,step(.34,chord));
+   if(scheme==12)rgb=mix(mix(vec3(.006),white,step(.29,chord)),stripe,step(.6,chord));
+   if(scheme==14)rgb=mix(paint,stripe,.23+.63*fract(floor(rise*5.)*.32+floor(chord*4.)*.21));
+   if(scheme==7||scheme==9||scheme==26)rgb=mix(rgb,stripe,band(chord-.86,.042,.01));
+   if(scheme==22)rgb=mix(mix(stripe,white,step(.34,rise)),paint,step(.68,rise));
+   vec2 qt=vec2(.02+clamp(q.x,0.,1.)*.96,.035+clamp(q.y,0.,1.)*.945);
+   vec4 crest=texture(fleet_fins,(tile0+qt)/8.);
+   if(!fin && (op==0||op==1||op==2||op==8||op==20||op==27||op==32||op==42||op==58||op==59||op==62||op==28||op==7||op==23||op==35||op==49||op==37||op==56||op==3||op==22||op==26||op==61))crest.rgb=white;
+   if(min(q.x,q.y)>.0 && max(q.x,q.y)<1. && scheme!=6 && scheme!=12 && scheme!=22)rgb=mix(rgb,crest.rgb,crest.a);
+  }else{
+   if(op==18){
+    float cy=variant_id==0?3.009:variant_id==1?2.932:variant_id==2?2.383:2.683;
+    vec2 logo=vec2(.5+sign(pos.x)*(texcoord.y-1.86)/1.31,.5-(y-cy)/1.52);
+    rgb=mix(white,vec3(.57,.347,.086),texture(EK_calligraphy,logo).a*step(.0,min(logo.x,logo.y))*step(max(logo.x,logo.y),1.));
+   }else if(eng_meta.a>.5){rgb=eng_meta.rgb;}
+   else{
+    rgb=mix(rgb,paint,.94);
+    if(scheme==11||scheme==6||scheme==12)rgb=mix(rgb,stripe,.56);
+   }
+  }
+ }
+ return rgb;
 }
 void fragment(){
  if(presence<.9999){
   float sample_id=fract(52.982*fract(dot(floor(FRAGCOORD.xy),vec2(.06711056,.00583715))));
   if(sample_id>presence)discard;
  }
- int line=int(carrier+.5);
+ int op=int(carrier+.5)-20;
+ int line=op>=0?12:int(carrier+.5);
  int part=feature;
  bool cx=line==0||line==7;
  vec3 n=normalize(wn);
@@ -107,7 +506,12 @@ void fragment(){
  float window=.0;
  float glint=.0;
  float darken=0.;
+ float lettering=.0;
+ float enamel=0.;
  float grain=texture(noise_map,vec2(z*.19,(y+x)*.31)).y;
+ if(cabin_eye>.5 && part==1 && y>deck+1.012 && z>doors.x-1.59 && z<doors.w+3.3)discard;
+ if(docking>1.5 && part==1)discard; // passenger camera sees through the interior window apertures
+ if(docking>.5 && body.x<0. && abs(z-doors.x)<.84 && y>deck-.51 && y<deck+1.91)discard;
  if(part==1){
   float side=sign(body.x);
   float a=abs(UV.x);
@@ -199,6 +603,7 @@ void fragment(){
   float ty=b-(model==0?.646:model==1?.431:model==2?.713:.729);
   float radius=model==3?.161:model==1?.133:.122;
   float wr=rectangle(vec2(join,ty),vec2(radius,model==3?.238:.193),radius*.913);
+  if(cabin_eye>.5 && row>.5 && centre-doors.x<46. && wr<.0)discard;
   float win=edge(wr,aa)*row;
   float seat=hash(centre+registration*13.363);
   float blind=step(.766,seat)*smoothstep(-.083,.017,ty-.13+.24*seat);
@@ -218,23 +623,23 @@ void fragment(){
   window=win;
   lamps+=vec3(1.,.727,.414)*night*win*(.169+seat*.783);
   // Pilot panes wrap onto the forehead. The A350 has a continuous black mask.
-  float ac=model==0?1.166:model==1?1.056:model==2?1.112:1.146;
-  float at=model==0?.412:model==1?.412:model==2?.63:.519;
+  float ac=model==0?1.166:model==1?1.228:model==2?1.285:1.146;
+  float at=model==0?.412:model==1?.365:model==2?.475:.519;
   float base=deck+at+.083*cos(a*3.19)+.104*smoothstep(.77,.991,a);
-  float top=base+(model==0?.811:model==1?.661:model==2?.729:.78)+.073*sin(a*3.38)-.047*a;
-  float rear=model==0?3.949:model==1?3.125:model==2?3.308:3.477;
+  float top=base+(model==0?.811:model==1?.79:model==2?.82:.78)+.073*sin(a*3.38)-.047*a;
+  float rear=model==0?3.949:model==1?3.72:model==2?3.79:3.477;
   rear+=.124*(top-y-.215);
   float hf=(top-base)*.5;
   vec2 k=vec2(z-rear+1.34,y-(base+top)*.5);
-  float mask=rectangle(k,vec2(1.34,hf),model==0?.321:model==3?.174:.042);
+  float mask=rectangle(k,vec2(1.34,hf),model==0?.321:model==1?.154:model==2?.169:.174);
   mask=max(mask,(a-ac)*1.57);
   if(z<5.574){
-   float frame=edge(mask-(model==0?.064:.047),aa);
+   float frame=edge(mask-(model==0?.064:model==1?.034:model==2?.037:.047),aa);
    float panel=1.-band(x,.043,aa);
    float mullion=model==3?.606:model==0?.704:.574;
    panel*=1.-band((a-mullion)*1.878-.071*(y-base),model==0?.038:.044,aa);
    if(model!=3)panel*=1.-band(z-(model==0?3.247:model==1?2.418:2.589)+.186*(y-base),.036,aa);
-   rgb=mix(rgb,model==0?vec3(.002,.004,.006):vec3(.347,.353,.384),frame);
+   rgb=mix(rgb,model==3?vec3(.347,.353,.384):vec3(.008,.011,.015),frame);
    float glass=edge(mask+.042,aa)*panel;
    if(z<5.54 && mask<-.041 && panel>.5)discard;
    darken+=.42*edge(rectangle(vec2(z-1.444,b+.884),vec2(.051,.031),.023),aa);
@@ -243,8 +648,8 @@ void fragment(){
    darken+=.362*band(escape,.008,aa);
   }
   // Apply fleet wordmarks on the cylindrical sections using measured baseline lengths.
-  float len=line==7?14.32:line==4||line==3?14.671:line==6?15.148:line==1?13.92:line==2?13.919:line==5?10.434:model==2?12.116:12.813;
-  float ht=line==7?2.22:line==6?1.686:line==1?.949:line==5?1.36:1.171;
+  float len=line==7?14.32:line==4||line==3?14.671:line==6?15.148:line==1?15.76:line==2?13.919:line==5?12.25:model==2?12.116:12.813;
+  float ht=line==7?2.22:line==6?1.686:line==1?1.081:line==5?1.60:1.171;
   float cy=(line==7?.668:model==1?1.463:model==0?1.719:1.668);
   float dx=doors.x+(line==7?1.101:1.05);
   // Surface distance around the pressure shell keeps letter weight constant at the shoulder.
@@ -253,12 +658,14 @@ void fragment(){
   float centre_arc=rad*asin(clamp(cy/rad,-.979,.979));
   float title_h=ht*inversesqrt(1.-pow(cy/rad,2.))*(cx&&line==0?.907:1.);
   vec2 id=vec2(.5+side*(dx+len*.5-z)/len,.5-(arc-centre_arc)/title_h);
-  if(line>=8){
+  if(line==12){rgb=fleet_color(rgb,op,part,model,full,y,z,deck,aa,white,UV,body);}else if(line==8){
+   // The CI wordmark is applied after the joint livery.
+  }else if(line>=8){
    float strip=float(line-8)*512.;
-   float len0=line==8?11.146:line==9?13.31:line==10?19.18:6.38;
+   float len0=line==8?12.68:line==9?12.18:line==10?20.47:6.38;
    float pixels=line==8?137.:line==9?201.:line==10?96.:385.;
    float rise0=line==8?1.611:line==9?1.987:line==10?(model==0?1.978:1.736):1.721;
-   float along0=line==8?25.59:line==9?18.653:line==10?18.48:11.36;
+   float along0=line==8?24.43:line==9?18.653:line==10?18.48:11.36;
    float titleHeight=len0*pixels/1506.*(line==8?.982:line==9?.953:1.154);
    vec2 title=vec2(.5+side*(along0-z)/len0,.5-(arc-rise0)/titleHeight);
    vec4 m=texture(pacific,(vec2(525.,strip+12.)+clamp(title,.0,1.)*vec2(1506.,pixels))/2048.);
@@ -285,13 +692,26 @@ void fragment(){
    rgb=paint_on(rgb,printmark(id,vec4(1375.,734.,532.,61.)));
    rgb=paint_on(rgb,printmark(vec2(.5+(z-doors.x+1.744)/2.487,.5-(b-.082)/.891),vec4(1767.,684.,279.,76.)));
   }else if(line==3){
-   rgb=paint_on(rgb,icon(vec2((id.x-.023)*1.982,id.y),vec4(536.,.0,697.,185.)));
-   rgb=paint_on(rgb,printmark(vec2((id.x-.56)*2.338,id.y),vec4(6.,674.,1355.,205.)));
+   vec2 cn=vec2(id.x*2.054,id.y);
+   vec2 en=vec2((id.x-.53)/.47,(id.y-.5)*1.23+.5);
+   vec2 ink_uv=(vec2(193.,181.)+clamp(cn,.0,1.)*vec2(400.,73.))/vec2(600.,338.);
+   float brush=texture(ca_titles,ink_uv).a*step(.0,min(cn.x,cn.y))*step(max(cn.x,cn.y),1.);
+   brush=smoothstep(.045,.69,brush);
+   rgb=mix(rgb,vec3(.005,.008,.011),brush);
+   float alpha=texture(airchina,clamp(en,.0,1.)).a*step(.0,min(en.x,en.y))*step(max(en.x,en.y),1.);
+   lettering=max(brush,alpha);
+   rgb=mix(rgb,vec3(.008,.012,.015),alpha);
+  }else if(line==4){
+   // China Eastern's official logotype: red Traditional 中國東方航空 (between doors 1-2) + navy CHINA EASTERN (behind door 2).
+   vec2 q4=vec2(.5+side*(19.8-z)/23.1,.5-(arc-1.63)/1.31);
+   vec4 badge=texture(operating_logos,(vec2(6.,4.)+clamp(q4,.01,.99))/8.);
+   badge.a*=step(.0,min(q4.x,q4.y))*step(max(q4.x,q4.y),1.);
+   rgb=mix(rgb,badge.rgb,badge.a);
   }else if(line==5)rgb=paint_on(rgb,printmark(id,vec4(1129.,970.,910.,118.)));
   else if(line==6)rgb=paint_on(rgb,printmark(id,vec4(4.,438.,2041.,232.)));
   else rgb=paint_on(rgb,icon(id,vec4(523.,.0,1510.,185.)));
   if(line==8){
-   float seal_s=side<0.?31.613:19.603;
+   float seal_s=side<0.?33.103:19.955;
    rgb=detail_mark(rgb,vec2(.5+side*(seal_s-z)/.464,.5-(arc-1.611)/.941),vec4(7.,7.,98.,192.));
    float id0=pheasant>.5?508.:877.;
    for(int k=0;k<2;k++){
@@ -308,12 +728,40 @@ void fragment(){
   }
   int reg=line==7?3:line==0?model:line+3;
   vec2 index=vec2(float(reg%2)*447.,float(reg/2)*144.);
-  if(line>=8&&line!=8&&line!=10){
+  if(line>=8&&line<12&&line!=8&&line!=10){
    vec2 reg0=vec2(.5+side*(doors.w-2.087-z)/1.712,.5-(b+.376)/.261);
    vec4 col=texture(pacific,(vec2(525.,float(line-8)*512.+420.)+clamp(reg0,.0,1.)*vec2(543.,72.))/2048.);
    rgb=mix(rgb,col.rgb,col.a*step(.0,min(reg0.x,reg0.y))*step(max(reg0.x,reg0.y),1.));
   }else if(line<8)rgb=paint_on(rgb,printmark(vec2(.5+side*(doors.w-2.087-z)/1.553,.5-(b+.107)/.274),vec4(index+vec2(1143.,1121.),373.,76.)));
 
+  if(edition>.5&&edition<2.5){
+   rgb=nickel(landscape,ray.y,local_n.y);
+   float bezel=band(door,.061,aa);
+   rgb*=1.-.44*bezel;
+   float handle=rectangle(vec2(margin,b-.52),vec2(.11,.022),.014);
+   rgb=mix(rgb,vec3(.042,.05,.055),edge(handle,aa));
+   float port=band(wr,.014,aa)*row;
+   rgb+=vec3(.24)*port;
+   enamel=max(chrome_title(side,z,arc),.72*band(door,.026,aa));
+   lettering=0.;
+  }else{
+   if(edition==3.)rgb=vec3(.832,.865,.897);
+   rgb=festival(rgb,z,full,arc,rad,side);
+  }
+  if(line==8){
+   bool co=edition==3.;
+   vec2 qci=vec2(.5+side*((co?12.77:26.53)-z)/(co?10.06:12.13),.5-(arc-(co?-.208:1.639))/(co?1.035:1.382));
+   float inkci=title_ink(word_ci,vec4(114.,68.,386.,41.),qci);
+   rgb=mix(rgb,vec3(.008,.017,.102),inkci);
+  }else if(op==12){
+   // The second door is centred in the space between the two words on both sides.
+   float offset_br=side*(doors.y-z);
+   bool eva=offset_br<0.;
+   float span_br=(model==1?5.49:5.04)*(eva?1.:.916);
+   vec2 qbr=vec2(eva?1.+(offset_br+.849)/span_br:(offset_br-.849)/span_br,.5-(arc-1.86)/(model==1?1.75:1.59));
+   vec4 crop_br=eva?vec4(.0,94.,162.,45.):vec4(177.,94.,149.,45.);
+   rgb=mix(rgb,vec3(.002,.225,.067),title_ink(word_br,crop_br,qbr));
+  }
   float facing=sat(.5+.5*local_n.y);
   darken+=.105*(1.-facing)*sat(1.-abs(z/full-.46)*8.);
   darken+=.126*sat(-local_n.y)+.082*sat(-local_n.y)*band(z-32.,9.,10.);
@@ -344,14 +792,25 @@ void fragment(){
   art.a*=step(.0,min(st.x,st.y))*step(max(st.x,st.y),1.);
   vec3 flag=cx?vec3(.001,.109,.129):line==5?red:white;
   rgb=mix(flag,art.rgb,art.a);
-  if(line>=8){
+  if(line==12){rgb=fleet_color(white,op,part,model,full,y,z,deck,aa,white,UV,body);}else if(line==4){rgb=fleet_color(white,38,part,model,full,y,z,deck,aa,white,UV,body);}else if(line>=8){
    vec2 uv0=vec2(.5+(along-(.146+.507*rise))/(.272+.364*rise),rise);
    if(line==8)uv0=vec2(.5+(along-.479)/.468,(rise-.415)/.533);
    if(line==9)uv0=vec2(.5-(along-.332)/.391,(rise-.128)/.654);
    if(line==10)uv0=vec2(.5+(along-(model==0?.492:.481)-(model==0?.092:.116)*(rise-.223))/(model==0?.411:.381),(rise-(model==0?.211:.236))/(model==0?.708:.693));
-   if(line==11)uv0=vec2(.5+sign(body.x)*(along-.392)/.315,(rise-.098)/.817);
+   if(line==11){
+    float cy_fin=model==0?12.38:model==1?13.015:model==2?12.195:11.85;
+    float cz_fin=model==0?61.75:model==1?68.:model==2?58.35:57.30;
+    vec2 offset=vec2(z-cz_fin,cy_fin-y);
+    uv0=vec2(.48,.49)+vec2(-sign(body.x)*(.69*offset.x-.724*offset.y)/8.8,(.724*offset.x+.69*offset.y)/5.36);
+   }
    vec4 decal=texture(pacific,(vec2(2.,float(line-8)*512.+2.)+clamp(uv0,.0,1.)*vec2(504.))/2048.);
    rgb=decal.rgb;
+   if(line==11){
+    vec3 blue=vec3(.009,.034,.226);
+    rgb=mix(blue,vec3(.001,.42,.71),1.-smoothstep(.045,.064,UV.x));
+    float lettering_mask=step(.0,min(uv0.x,uv0.y))*step(uv0.x,.856)*step(uv0.y,1.);
+    rgb=mix(rgb,white,smoothstep(.20,.90,decal.r)*lettering_mask);
+   }
    if(line==8||line==10){
     float masked=step(.0,min(uv0.x,uv0.y))*step(max(uv0.x,uv0.y),1.);
     if(line==8){
@@ -393,6 +852,11 @@ void fragment(){
    float mark=model==0?7.612:6.457;
    float area=smoothstep(mark-.027,mark+.013,body.y)*smoothstep(.87,.912,a);
    vec3 ground=cx?vec3(.0013,.118,.138):line==5?red:white;
+   if(op>=0){
+    ivec2 wslot=ivec2(op%8,op/8);
+    vec4 wmeta=texelFetch(fleet_fins,wslot*256+ivec2(35,3),0);
+    if(wmeta.a>.5)ground=wmeta.rgb;
+   }
    if(line==8){
     ground=mix(vec3(.014,.033,.134),vec3(.377,.398,.716),smoothstep(8.467,8.612,body.y));
     ground=mix(ground,white,smoothstep(9.121,9.346,body.y));
@@ -408,12 +872,17 @@ void fragment(){
     vec4 stamp=printmark(q,vec4(6.,6.,241.,287.));
     colour=mix(colour,white,stamp.a*inward);
    }
+   if(op==18){
+    vec2 tip_logo=vec2(.5+sign(body.x)*(44.03-z)/.69,.5-(y-8.48)/.76);
+    colour=mix(ground,white,texture(EK_calligraphy,tip_logo).a*step(.0,min(tip_logo.x,tip_logo.y))*step(max(tip_logo.x,tip_logo.y),1.));
+   }
    rgb=mix(rgb,colour,area);
   }
 
  }else if(part==5){metal=.874;spec=.246;glint=.286;
  }else if(part==7){
   rgb=cx?vec3(.647,.798,.829):line==2?vec3(.009,.027,.127):white;
+  if(op>=0)rgb=fleet_color(rgb,op,part,model,full,y,z,deck,aa,white,UV,body);
   float cut=max(band(UV.y-1.893,.012,aa),band(UV.y-3.226,.021,aa));
   cut=max(cut,band(UV.x-1.607,.007,aa*.515));
   rgb*=1.-.463*cut;
@@ -433,11 +902,57 @@ void fragment(){
   rgb*=.81+.23*grain;
   rgb*=1.-.533*band(tile(UV.y,.059),.006,aa);
  }
- ALBEDO=rgb*(.972+.067*grain);
+ if(edition>.5&&edition<2.5&&(part==1||part==6||part==7)){
+  if(part==6){
+   vec2 q=vec2((UV.x-.48)*(.76+.88*UV.y),UV.y-.47);
+   float stripe=abs(q.x-.32*q.y+sign(q.y)*.099);
+   enamel=(1.-smoothstep(.094,.103,stripe))*smoothstep(.011,.025,abs(q.y))*(1.-smoothstep(.248,.266,abs(q.y)));
+   vec2 star=abs(q+vec2(.235,.023));
+   enamel=max(enamel,1.-smoothstep(.27,.32,sqrt(star.x)+sqrt(star.y)));
+   rgb=nickel(landscape,ray.y,.33+.63*UV.y);
+  }
+  if(part==7)rgb=nickel(landscape,ray.y,local_n.y)*(1.-min(.75,darken));
+  float enamel_mask=enamel*(1.-window);
+  rgb=mix(rgb,vec3(.97),enamel_mask);
+  metal=mix(.61,.052,enamel_mask);spec=mix(.208,.46,enamel_mask);cc=.56;
+  lamps+=(1.-.92*night)*(1.-window)*(rgb*.31+vec3(.41,.428,.446)*enamel_mask);
+ }
+ // Clear lacquer: preserve pigment while the horizon moves over the curved skin.
+ if(part==1||part==6||part==7){
+  float coated=(edition>.5 && edition<2.5)?0.:1.-window;
+  float sheen=pow(max(.0,1.-abs(dot(n,eye))),2.);
+  float rim=exp(-abs(ray.y-.047)*11.);
+  float hv=smoothstep(-.20,.23,ray.y);
+  vec3 env=landscape*(.046+.141*sheen)+vec3(.042,.053,.067)*rim;
+  rgb*=1.-coated*(.098+.091*(1.-hv));
+  lamps+=coated*env*(1.-.91*night);
+  spec=mix(spec,.257+.065*grain-.051*sheen,coated);
+  cc=mix(cc,.57,coated);
+  metal=mix(metal,.075,coated);
+  if(part==6){
+   float u=UV.x;
+   float v=UV.y;
+   float hinge=.688+.146*v;
+   float joint=abs(u-hinge);
+   float rib=abs(fract(v*8.+.13)-.5);
+   float line_width=max(.0012,fwidth(u));
+   float strip=1.-smoothstep(.006,.009+line_width,joint);
+   float gap=1.-smoothstep(.0005,.002+line_width,joint);
+   float lock=strip*(1.-smoothstep(.045,.107,rib));
+   float trim=(1.-smoothstep(.008,.022,u))*(1.-smoothstep(.7,.95,v));
+   rgb=mix(rgb,vec3(.42,.469,.502),trim*.71);
+   rgb*=1.-.19*strip-.39*gap-.12*lock-.19*smoothstep(.877,1.,v);
+   rgb*=1.-.16*(1.-smoothstep(.003,.018,rib))*smoothstep(hinge,.93,u);
+   rgb+=vec3(.056)*band(u-hinge-.008,.002,line_width);
+   spec-=.085*trim;
+  }
+ }
+ ALBEDO=rgb*(.985+.033*grain);
  ROUGHNESS=spec+.041*(grain-.49);
  METALLIC=metal;
- CLEARCOAT=cc;
  CLEARCOAT_ROUGHNESS=.267;
- SPECULAR=.41;
+ SPECULAR=mix(.41,.12,lettering);
+ ROUGHNESS=mix(ROUGHNESS,.49,lettering);
+ CLEARCOAT=cc*(1.-lettering*.8);
  EMISSION=lamps+landscape*glint*(.817*fres+.044)*(.813+.19*warmth)*(1.-.887*night);
 }

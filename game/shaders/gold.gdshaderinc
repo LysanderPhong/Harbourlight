@@ -91,5 +91,12 @@ vec3 golden_sky(vec3 ray,float veil) {
  sky*=mix(vec3(1.),sunwash,tint);
  float aureole_phase=exp2(-a*18.6);
  sky+=vec3(.241,.102,.021)*aureole_phase*tint;
+ // A shallow marine layer hides the panorama seam and warms towards the sun.
+ // Use the same angular response in the water and the facade captures.
+ float mist=exp2(-h*16.8)*(1.-veil*.77);
+ vec3 haze=mix(vec3(.415,.529,.614),vec3(.947,.662,.396),smoothstep(.04,.88,aureole));
+ sky=mix(sky,haze,.57*mist*(1.-exp2(-a*48.)));
+ float bank_edge=cover*(1.-cover)*hem*smoothstep(.018,.128,h);
+ sky+=vec3(.139,.093,.052)*bank_edge*(.16+.84*aureole)*(1.-veil);
  return min(sky,vec3(12.));
 }

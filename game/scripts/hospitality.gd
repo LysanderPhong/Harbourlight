@@ -196,10 +196,10 @@ func glass_edge(a:Vector3,c:Vector3,rail_color=BRASS,collision=true,illuminate=f
  if illuminate:beam(a-Vector3.UP*.039,c-Vector3.UP*.039,.146,.031,"ffecbe",BASIC,2.27)
  if collision:hull((a+c)*.5+Vector3.UP*.484,Vector3(.097,1.132+absf(a.y-c.y),span+.035),atan2(c.x-a.x,c.z-a.z))
 
-func monitor(p:Vector3,face:float,w=.568):
+func monitor(p:Vector3,face:float,w=.568,mode=3,variant=0):
  var axis=Basis(Vector3.UP,face)
  var metal="67777a"
- preload("res://scripts/display_finish.gd").monitor(self,p+axis*Vector3(.0,.339,.027),face,w-.015,.316,1 if e.current==2 else 2 if e.current==1 else 3)
+ preload("res://scripts/display_finish.gd").lcd(self,p+axis*Vector3(.0,.339,.027),face,w-.015,.316,mode,variant if mode>=9 else (1 if e.current==2 else 2 if e.current==1 else 3))
  box(p+Vector3.UP*.02,Vector3(.231,.031,.131),metal,METAL,face)
  post(p+Vector3.UP*.129,.026,.249,SILVER)
  box(p+Vector3.UP*.335,Vector3(w,.337,.043),"293034",METAL,face)
@@ -260,6 +260,10 @@ func salon(p:Vector3,angle:float,people:int,a,b0,occupant="",role="news"):
   part(1,q+local_axis*Vector3(.0,.41,.385),Vector3(.169,.695,.14),local_axis*Basis(Vector3.BACK,PI*.5),a,FABRIC,.0)
   part(0,q+local_axis*Vector3(.0,.69,-.265),Vector3(.694,.431,.162),incline,a,FABRIC,.0)
   part(1,q+local_axis*Vector3(.0,.891,-.295),Vector3(.165,.694,.136),local_axis*Basis(Vector3.BACK,PI*.5),a,FABRIC,.0)
+  if trace_layout=="guest12" and not publish_surfaces:
+   var fabric=preload("res://scripts/linen.gd")
+   fabric.pillow(self,q+local_axis*Vector3(.0,.477,.082),Vector3(.705,.118,.663),local_axis,a,"ab9574")
+   fabric.pillow(self,q+local_axis*Vector3(.0,.707,-.194),Vector3(.681,.228,.469),incline*Basis(Vector3.RIGHT,PI*.5),a,"ab9574")
   if j==0 and occupant!="":visitor(occupant,q+local_axis.z*.116,angle,role,j+1,true)
   if j==people-1 and people>1:
    part(0,q+local_axis*Vector3(.121,.677,.014),Vector3(.374,.377,.159),incline*Basis(Vector3.FORWARD,.247)*Basis(Vector3.UP,-.476),b0,FABRIC,.0)

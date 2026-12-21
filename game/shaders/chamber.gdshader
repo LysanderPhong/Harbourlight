@@ -367,8 +367,8 @@ void fragment(){
  }
  ROUGHNESS=rough;
  float window_fill=sunspill.x*mix(.068,.156,step(sunspill.y,.0));
- ALBEDO=clamp(c*(.154+.223*ao+window_fill)*lamp_gain,vec3(.001),vec3(1.));
- EMISSION=clamp(bounce+spec,vec3(0.),vec3(8.));
+ ALBEDO=clamp(c*(.34+.28*ao+window_fill)*lamp_gain,vec3(.001),vec3(1.));
+ EMISSION=clamp((bounce*.88+spec),vec3(0.),vec3(8.));
  SPECULAR=.276;
  METALLIC=metal*.738;
  CLEARCOAT=ss;

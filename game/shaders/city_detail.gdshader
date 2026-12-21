@@ -27,6 +27,10 @@ void fragment(){
  float slit=abs(fract(wp.y*3.42)-.5);
  float blade=mix(1.-smoothstep(.146,.316,slit),.432,smoothstep(.062,.37,fwidth(wp.y)));
  vec3 c=paint*(1.-louver*(.613-.484*blade));
+ // Rain streaks below exterior fittings. Average away at distance.
+ float runoff=sin(dot(wp.xz,vec2(41.7,35.9))+.18*sin(wp.y*3.1));
+ float streak=smoothstep(.72,1.,runoff)*(1.-smoothstep(14.,58.,length(CAMERA_POSITION_WORLD-wp)));
+ if(zone!=5.)c*=1.-.115*streak*(1.-abs(n.y));
  float sheen=.46+.54*sky;
  vec3 glint=vec3(1.,.786,.474)*key*(.091+.157*silver);
  vec3 bounce=vec3(.086,.118,.147)*(.36+grazing*.77)*sheen;
