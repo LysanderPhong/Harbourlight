@@ -350,7 +350,6 @@ func chart_view():
  var x=mp.position.x
  var y=mp.position.y-52.
  txt("全港地图",x,y,39,PAPER,BOLD)
- txt("港铁网络     /     车站位置示意",x+197.,y+2.,19,MUTED,REG)
  txt("Tab   维港街道图",mp.end.x,y,22,ICE,BOLD,2)
  track(Rect2(mp.end.x-207.,y-26.,213.,57.),2510,"region")
  if terrain_texture:
@@ -358,6 +357,8 @@ func chart_view():
   var part0=Rect2((map_origin-START-dim*.5)/12.,dim/12.)
   draw_texture_rect_region(terrain_texture,mp,part0)
  else:fill(x,mp.position.y,mp.size.x,mp.size.y,Color("17303d"))
+ var limit_note=g.atlas.draw_limits(self,g,mp,map_origin,map_scale*mp.size.x/MAP_SIZE.x)
+ txt("港铁示意    /    "+limit_note,x+197.,y-14.,18,MUTED,REG,0,mw-425.)
  frame(x,mp.position.y,mw,mp.size.y,Color("78949b"),1.1)
  var rect=mp.grow(-2.)
  var boundary=PackedVector2Array([rect.position,Vector2(rect.end.x,rect.position.y),rect.end,Vector2(rect.position.x,rect.end.y)])
@@ -381,9 +382,15 @@ func chart_view():
     if part0.size()<2:continue
     draw_polyline(part0,Color("07151fbe"),6.2,true)
     draw_polyline(part0,Color(line0.color),3.27,true)
+ if g.point_way!=Vector2.INF:
+  var target=to_map(g.point_way)
+  if g.atlas.line.is_empty():link_across(to_map(current),target,GOLD)
+  else:g.atlas.draw_line(self,mp,map_origin,map_scale*mp.size.x/MAP_SIZE.x,true,current)
+  if mp.grow(-12.).has_point(target):ring(target.x,target.y,12.,GOLD,3.)
  var selected=hover-1000 if hover-1000 in coords else -1
  var names=[]
- if selected>=0:names.append(selected)
+ # Keep shop targets stationary when the pointer enters one.
+ if selected>=0 and not g.districts.Stalls.SITES.has(metro.stops[selected].code):names.append(selected)
  if pick>=0:names.append(pick)
  for code in ["AIR","HOK","SHT","TUC","FAN","TUM","YUL","DIS","TSY","AWE","KOW","TST","KWT","LOW","WCH","ADM","TKO"]:
   if metro.codes.has(code):names.append(int(metro.codes[code]))
@@ -425,16 +432,21 @@ func chart_view():
    txt(value,box.get_center().x,box.get_center().y,17,GOLD if selected==i else PAPER,BOLD,1)
    track(box,1000+i,"node")
    break
+ var shop_legend=g.atlas.draw_shops(self,g,marker,selected)
+ g.atlas.shop_icon(self,Vector2(x+207.,y+16.),GOLD)
+ txt(shop_legend,x+228.,y+16.,18,PAPER,REG,0,mw-456.)
  if mp.grow(-18.).has_point(marker):
   cx(marker.x,marker.y,15.,INK)
-  arrow(marker,-g.yaw,12.,GOLD)
+  arrow(marker,-(g.cars.yaw if g.cars.driving else g.yaw),12.,GOLD)
   ring(marker.x,marker.y,15.,GOLD,1.73)
  var active=selected if selected>=0 else pick
  if active>=0:
   var v=metro.stops[active]
   var label0=("前往  " if selected>=0 else "最近车站  ")+g.explore.STOP_NAMES[active]+"站    "+v.en
-  txt(label0,x,mp.end.y+36.,23,GOLD if selected>=0 else ICE,BOLD,0,mw*.53)
- txt("滚轮缩放    拖动平移    点击车站前往入口",mp.end.x,mp.end.y+36.,19,MUTED,REG,2)
+  var shop=g.atlas.shop_details(g,active) if selected>=0 else ""
+  if shop!="":label0=shop
+  txt(label0,x,mp.end.y+36.,21 if shop!="" else 23,GOLD if selected>=0 else ICE,BOLD,0,mw*.60)
+ txt("滚轮缩放    拖动平移    点击车站前往入口",mp.end.x,mp.end.y+36.,19,MUTED,REG,2,mw*.38)
  keyline("Esc","返回",x,h-47.)
  track(Rect2(x-7.,h-78.,151.,62.),501,"back")
  keyline("0","总览",x+186.,h-47.)
@@ -537,6 +549,8 @@ func map_view():
   var sub=Rect2((map_origin+MAP_OFFSET)/MAP_SIZE*texels-texels*.5/map_scale,texels/map_scale)
   draw_texture_rect_region(g.city.plan,mp,sub)
  else:g.atlas.draw_land(self,mp,map_origin,ratio)
+ var limit_note=g.atlas.draw_limits(self,g,mp,map_origin,ratio)
+ txt(limit_note,mp.end.x,mp.position.y-82.,18,MUTED,REG,2,mw)
  frame(mp.position.x,mp.position.y,mp.size.x,mp.size.y,Color("7a9b9caa"),1.1)
  var pos=g.player.position
  var current=to_map(Vector2(pos.x,pos.z))
@@ -593,7 +607,7 @@ func map_view():
   if g.atlas.line.is_empty():link_across(current,target,GOLD)
   if mp.grow(-12.).has_point(target):ring(target.x,target.y,12.,GOLD,3.)
  if mp.grow(-18.).has_point(current):
-  arrow(current,-g.yaw,14.,ICE)
+  arrow(current,-(g.cars.yaw if g.cars.driving else g.yaw),14.,ICE)
   ring(current.x,current.y,18.,ICE,1.9)
  if zoom_level>0:
   var distance=50 if zoom_level>5 else 100 if zoom_level>=4 else 500
@@ -618,7 +632,12 @@ func map_view():
  keyline("Enter","前往所选地点",mp.position.x+223,y,GOLD)
  keyline("鼠标右键","设路线 / 再点清除",mp.position.x+514,y)
  var info="点击车站图标可到入口"
- if g.point_way!=Vector2.INF:info="驾车参考   "+g.atlas.dist_text()
+ if g.point_way!=Vector2.INF:
+  var target_state=g.atlas.access_at(g,g.point_way)
+  if target_state==0:info="目标在水面 · 请改选陆地"
+  elif target_state==1:info="目标位于漫游区外"
+  elif g.atlas.line.is_empty():info="方向参考   "+g.atlas.dist_text()
+  else:info="驾车参考   "+g.atlas.dist_text()
  if hover>=1000 and hover<1000+g.city.stops.size():
   info="前往  "+g.explore.STOP_NAMES[hover-1000]+("站" if g.explore.metro.valid(hover-1000) else "")
  txt(info,mp.end.x,y,20,ICE,REG,2)
@@ -810,6 +829,9 @@ func playing():
  var c=g.cars
  var e=g.explore
  var indoor=e.current>=0
+ # Street shops use suites without an interior node.
+ var in_terminal=indoor and is_instance_valid(e.interior) and e.interior.has_method("goal_station")
+ var on_apm=in_terminal and e.interior.apm.active
  if not indoor:
   minimap()
   if g.airport_menu.available(g):
@@ -825,13 +847,13 @@ func playing():
  else:
   fill(53.,h-142.,461.,84.,Color("06171ddc"))
   fill(53.,h-142.,5.,84.,ICE)
-  if g.airport_menu.available(g) and e.interior.terminal_zone()=="station":
+  if in_terminal and g.airport_menu.available(g) and e.interior.terminal_zone()=="station":
    fill(53.,h-184.,221.,36.,Color("071928ec"))
    txt("F3   机场快速前往",68.,h-166.,18,GOLD,BOLD,0,197.)
   var room_label=e.room_name
   if e.hotel.floor_open:room_label=room_label.get_slice(" · ",0)+"  ·  客房"
   if is_instance_valid(e.interior) and e.interior.has_method("draw_card"):e.interior.draw_card(self)
-  if is_instance_valid(e.interior) and e.interior.has_method("travel_guide") and e.interior.terminal_zone()!="station":
+  if in_terminal and e.interior.terminal_zone()!="station":
    room_label="香港国际机场   /   "+("APM" if e.interior.apm.active else "T2" if e.interior.t2_here() else "T1")
    terminal_card(e.interior)
   txt(room_label,78.,h-113.,23,PAPER,BOLD,0,425.)
@@ -869,12 +891,12 @@ func playing():
    fill(x-5.,39.,l,51.,Color("06131dcc"))
    keyline(pair[0],pair[1],x+6.,64.)
  else:
-  if g.msg_time<=0. and not (indoor and e.interior.has_method("goal_station") and e.interior.apm.active):txt("O   城市影集       U   叮叮车       F2   取景点       F4   暖阳       F1   操作指南" if not c.driving and not indoor else "O   城市影集       F1   操作指南",w-55.,57.,18,Color("f4f1e5d9"),BOLD,2,-1,true)
+  if g.msg_time<=0. and not on_apm:txt("O   城市影集       U   叮叮车       F2   取景点       F4   暖阳       F1   操作指南" if not c.driving and not indoor else "O   城市影集       F1   操作指南",w-55.,57.,18,Color("f4f1e5d9"),BOLD,2,-1,true)
  if g.msg_time>0:
   var caption=g.msg
   var ww=minf(BOLD.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,23).x+70.,676.)
   var yy=126. if g.tutorial>0. else 67.
-  if indoor and e.interior.has_method("goal_station") and e.interior.apm.active:yy=206.
+  if on_apm:yy=206.
   fill(center.x-ww*.5,yy-26.,ww,52.,Color("05151dd8"))
   fill(center.x-ww*.5,yy-26.,3.,52.,ICE)
   txt(caption,center.x,yy,23,PAPER,BOLD,1,ww-46.)

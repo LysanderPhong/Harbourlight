@@ -12,6 +12,13 @@ var destination=Vector2.INF
 var previous=Vector2.INF
 var elapsed=.0
 var stops=[]
+# The regional map extends well beyond the central driving graph.
+const MAX_APPROACH=580.
+const OFF_MAP=Color("061321b0")
+var masks={}
+var sampling=Rect2()
+var draft:Image
+var sample_row=0
 func build(data):
  stops=data
  var file=FileAccess.get_file_as_bytes("res://world/steering.hkd")
@@ -57,6 +64,183 @@ func draw_land(control:Control,bounds:Rect2,mid:Vector2,rate:float):
    var src=Rect2((area.position-space.position)*scale0,area.size*scale0)
    control.draw_texture_rect_region(page,box,src)
 
+# Only the two full maps call this. Sample the actual access rule and
+# shoreline, so a broad open zone never paints the sea as a street.
+# 0 = water, 1 = restricted land, 2 = within the roaming limits.
+func access_at(g,p:Vector2)->int:
+ if not g.city.is_land(p.x,p.y):return 0
+ return 2 if g.limits.gap(p)<=.0 else 1
+
+# Keep a coarse preview while the fine mask is being prepared. Each
+# generation is tied to a world rectangle, including fractional pan offsets.
+func sample_mask(g,view:Rect2):
+ var width=256 if masks.has(view) else 64
+ var height=(width*9)>>4
+ if draft==null or sampling!=view:
+  sampling=view
+  draft=Image.create_empty(width,height,false,Image.FORMAT_RGBA8)
+  draft.fill(Color(OFF_MAP,.0))
+  sample_row=0
+ var step=view.size/Vector2(width,height)
+ var shade=OFF_MAP if width>=256 else Color(OFF_MAP,.29)
+ var region=g.city.region
+ # At overview scale a texel can span an entire town. Sample the land
+ # mask directly here. Bridges remain clear because the road grid is
+ # already open on the decks. Cursor queries always use exact terrain.
+ var broad=region.enabled and step.x>=100.
+ var until=Time.get_ticks_usec()+2000
+ while sample_row<height:
+  var row=sample_row
+  var z=view.position.y+(row+.5)*step.y
+  for col in width:
+   var x=view.position.x+(col+.5)*step.x
+   if broad:
+    if not region.land_at(x,z):continue
+   elif not g.city.is_land(x,z):continue
+   if g.limits.gap(Vector2(x,z))>.0:draft.set_pixel(col,row,shade)
+  sample_row+=1
+  if Time.get_ticks_usec()>=until:return
+ if masks.size()>=6 and not masks.has(view):masks.erase(masks.keys()[0])
+ masks[view]=ImageTexture.create_from_image(draft)
+ draft=null
+
+func drive_edge(g)->String:
+ var car=g.cars
+ if not car.driving or car.guide or g.taxi.stage!=0:return ""
+ var pos=Vector2(g.player.position.x,g.player.position.z)
+ if g.limits.gap(pos)>.0:return "已在漫游区外"
+ var motion=car.impacts.velocity(null)
+ var direction=Vector2(motion.x,motion.z)
+ if direction.length_squared()<.25:direction=Vector2(-sin(car.yaw),-cos(car.yaw))
+ direction=direction.normalized()
+ for metres in range(4,121,4):
+  var state=access_at(g,pos+direction*metres)
+  if state!=2:
+   var where="倒车" if car.speed<-.5 else "前方"
+   return where+"约 %d m"%metres+(" 到岸边" if state==0 else " 到漫游边界")
+ return ""
+
+func draw_limits(control,g,bounds:Rect2,mid:Vector2,rate:float)->String:
+ g.limits.build(g)
+ var size=bounds.size/rate
+ var view=Rect2(mid-size*.5,size)
+ if not control.map_drag and (not masks.has(view) or masks[view].get_width()<256):
+  sample_mask(g,view)
+ var caption="漫游范围测绘中"
+ if masks.has(view):
+  control.draw_texture_rect(masks[view],bounds,false)
+  caption="暗色陆地为漫游区外 · 范围示意"
+ var pointer=control.get_local_mouse_position()
+ if bounds.has_point(pointer):
+  var state=access_at(g,mid+(pointer-bounds.get_center())/rate)
+  caption+="    /    指针 · "+["水面","漫游区外","漫游区内"][state]
+ var edge=drive_edge(g)
+ if edge!="":caption+="    /    "+edge
+ return caption
+
+# The street scene streams out between visits. Derive its location from
+# the same exit and local offset as Stalls.build, even while it is unloaded.
+func shop_anchor(ui,metro,id:int,site)->Vector2:
+ if ui.zoom_level<2:return ui.to_map(metro.where(id))
+ var gate=metro.doors[metro.gate_id(id)]
+ var delta=Basis(Vector3.UP,gate.yaw)*Vector3(site[0],0.,site[1])
+ return ui.to_map(Vector2(gate.spawn[0]+delta.x,gate.spawn[1]+delta.z))
+
+func shop_slot(anchor:Vector2,area:Rect2,taken:Array,width:float)->Rect2:
+ var dim=Vector2(width,30.)
+ var nearby=[]
+ var reach=Rect2(anchor-Vector2(width+58.,116.),Vector2(2.*width+116.,232.))
+ for rect in taken:
+  if reach.intersects(rect):nearby.append(rect.grow(3.))
+ for dy in [0.,-32.,32.,-64.,64.,-96.,96.]:
+  for dx in [width*.5+15.,-width*.5-15.,.0,width*.5+49.,-width*.5-49.]:
+   if dx==.0 and dy==.0:continue
+   var box=Rect2((anchor+Vector2(dx,dy)-dim*.5).round(),dim)
+   if not area.encloses(box):continue
+   var fits=true
+   for rect in nearby:
+    if rect.intersects(box):
+     fits=false
+     break
+   if fits:return box
+ return Rect2()
+
+func shop_icon(ui,p:Vector2,tone:Color):
+ # Striped awning, two posts and a counter. The symbol also keys the legend.
+ ui.fill(p.x-9.,p.y-8.,18.,7.,tone)
+ for dx in [-6.,.0,6.]:ui.fill(p.x+dx-1.5,p.y-8.,3.,5.,ui.INK)
+ for dx in [-7.,5.]:ui.fill(p.x+dx,p.y-1.,2.,9.,tone)
+ ui.fill(p.x-7.,p.y+4.,14.,4.,tone)
+
+func draw_shops(ui,g,marker:Vector2,selected:int)->String:
+ var metro=g.explore.metro
+ var sites=g.districts.Stalls.SITES
+ var memory=g.districts.memory
+ var area=ui.mp.grow(-6.)
+ var taken=[Rect2(marker-Vector2(19.,19.),Vector2(38.,38.))]
+ for hit in ui.boxes:
+  if hit[2]=="node":taken.append(hit[0])
+ if g.point_way.is_finite():
+  taken.append(Rect2(ui.to_map(g.point_way)-Vector2(14.,14.),Vector2(28.,28.)))
+ var visits=0
+ var stamps=0
+ for code in sites:
+  var site=sites[code]
+  var count=int(memory.get(code+"0",false))+int(memory.get(code+"1",false))
+  if count>0:visits+=1
+  stamps+=count
+  if not metro.codes.has(code):continue
+  var id=int(metro.codes[code])
+  var anchor=shop_anchor(ui,metro,id,site)
+  if not area.has_point(anchor):continue
+  var text=site[2].get_slice(" • ",1)+"   %d/2"%count
+  var box=Rect2()
+  if ui.zoom_level>=1:
+   var width=ui.BOLD.get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x+43.
+   box=shop_slot(anchor,area,taken,width)
+  if not box.has_area():box=shop_slot(anchor,area,taken,30.)
+  if not box.has_area():continue
+  var tone=ui.ICE if count==2 else ui.GOLD
+  var middle=box.get_center()
+  var tip=anchor.clamp(box.position,box.end)
+  # A short leader is enough at overview scale. Don't trace a long
+  # displaced label across unrelated stations in a dense cluster.
+  var start=anchor.move_toward(tip,9. if ui.zoom_level<2 else 3.)
+  var leader=Rect2(start,Vector2.ZERO).expand(tip).grow(1.)
+  var clear_line=tip.distance_to(anchor)<60.
+  var show_point=ui.zoom_level>=2
+  for rect in taken:
+   if clear_line and rect.intersects(leader):clear_line=false
+   if show_point and rect.grow(4.).has_point(anchor):show_point=false
+   if not clear_line and not show_point:break
+  if clear_line:ui.line(start,tip,Color(tone,.73),1.5)
+  if show_point:
+   ui.cx(anchor.x,anchor.y,3.8,ui.INK)
+   ui.cx(anchor.x,anchor.y,2.4,tone)
+  taken.append(box)
+  ui.fill(box.position.x,box.position.y,box.size.x,30.,Color("081b26f5"))
+  shop_icon(ui,Vector2(box.position.x+15.,middle.y),tone)
+  if box.size.x>30.:ui.txt(text,box.position.x+32.,middle.y,16,tone,ui.BOLD)
+  if selected==id:ui.frame(box.position.x,box.position.y,box.size.x,30.,tone,1.6)
+  # Reuse the station's click target and travel rules, without a new input.
+  ui.track(box,1000+id,"node")
+ return "街角小店  %d/%d    印章  %d/%d    ·    金色待集齐，青色已集齐    ·    悬停查看，点击前往站口"%[visits,sites.size(),stamps,sites.size()*2]
+
+func shop_details(g,id:int)->String:
+ var metro=g.explore.metro
+ var code=metro.stops[id].code
+ var sites=g.districts.Stalls.SITES
+ if not sites.has(code):return ""
+ var site=sites[code]
+ var gate=metro.doors[metro.gate_id(id)]
+ var count=0
+ var goods=""
+ for i in 2:
+  var done=g.districts.memory.get(code+str(i),false)
+  if done:count+=1
+  goods+="    "+site[6+i]+(" 已集" if done else " 待集")
+ return "%s    %s 口    %d/2"%[site[2],gate.ref,count]+goods
+
 func set_point(pos:Vector2,dest:Vector2,force=false):
  if not force and destination==dest and (dest==Vector2.INF or previous.distance_to(pos)<14.):return
  destination=dest
@@ -67,9 +251,15 @@ func set_point(pos:Vector2,dest:Vector2,force=false):
  if dest==Vector2.INF:return
  var origin=graph.get_closest_point(pos)
  var finish=graph.get_closest_point(dest)
+ # Never invent a road to the nearest city node from the airport or a
+ # remote town. An empty line uses the existing dashed bearing indicator.
+ total=pos.distance_to(dest)
  if origin<0 or finish<0:return
+ if pos.distance_to(graph.get_point_position(origin))>MAX_APPROACH:return
+ if dest.distance_to(graph.get_point_position(finish))>MAX_APPROACH:return
  var points=graph.get_point_path(origin,finish)
  if points.is_empty():return
+ total=.0
  var old=pos
  line.append(old)
  for next in points:
@@ -94,8 +284,9 @@ func update(dt:float,p:Vector2,dest:Vector2):
   set_point(p,dest)
 
 func dist_text():
- if total>=1050.:return "%.1f km"%(total*.001)
- return "%.0f m"%total
+ var prefix="直线 " if destination!=Vector2.INF and line.is_empty() else ""
+ if total>=1050.:return prefix+"%.1f km"%(total*.001)
+ return prefix+"%.0f m"%total
 
 func draw_line(control:Control,p:Rect2,world:Vector2,sc:float,full:bool,who:Vector2):
  if line.size()<2:return

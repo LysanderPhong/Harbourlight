@@ -9,6 +9,7 @@ const Z_COUNT=4177
 const ROW_BYTES=3025
 const PITCH=1152.
 const PATH="res://world/territory/"
+var roof_plant=preload("res://scripts/roof_plant.gd").new()
 var levels:PackedByteArray
 var land:PackedByteArray
 var index={}
@@ -260,6 +261,7 @@ func put(city,key:String,k:int):
    node.visible=true
   else:
    node=city.static_mesh(PATH+key+".hkm",city.surface_root,layer,shade)
+   if kind=="b":roof_plant.install(node,key)
  node.name="HK_"+key
  node.visibility_range_end=ranges[kind]+1100.+(2900. if kind in ["f","b","c"] else .0)
  node.visibility_range_end_margin=160.
@@ -294,6 +296,7 @@ func set_flight_view(enabled_now:bool):
 
 func refresh(city,p0:Vector3,force:bool):
  if not enabled:return
+ if not started:roof_plant.setup(city)
  var p=Vector2(p0.x,p0.z)
  var center=Vector2i(((p-Vector2(ORIGIN_X,ORIGIN_Z))/PITCH).floor())
  if center!=near_grid:occlusion_at(city,center)

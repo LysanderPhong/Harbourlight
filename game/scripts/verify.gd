@@ -722,11 +722,67 @@ func run(g):
  await verify_musea(g,e)
  await verify_retail(g,e,"TUC",g.city.units.SHOP_BASE,16)
  await verify_retail(g,e,"YUL",g.city.units.MARKET,14)
+ await verify_street_stalls(g,e.metro)
  g.visit(0)
  g.set_physics_process(true)
  g.set_process(true)
  await frames(5)
  print("VERIFY COMPLETE  ",done," checks  ",errors.size()," failures  ",errors)
+
+func verify_street_stalls(g,net):
+ var zone=g.districts
+ var old=zone.progress()
+ zone.restore({})
+ g.limits.build(g)
+ var blocked=[]
+ for gate in net.doors:
+  for k in 12:
+   var point=Vector2(gate.x,gate.z)+Vector2.RIGHT.rotated(k*TAU/12.)*300.
+   if g.limits.gap(point)>.0:blocked.append(point)
+ check(blocked.is_empty(),"station access limits at 300 m",blocked.size())
+ var origin=net.where(int(net.codes.AIR))
+ var end=net.where(int(net.codes.CEN))
+ g.atlas.set_point(origin,end,true)
+ check(g.atlas.line.is_empty() and is_equal_approx(g.atlas.total,origin.distance_to(end)),"no fictional drive from airport")
+ g.atlas.set_point(Vector2.ZERO,Vector2.INF,true)
+ for code in zone.Stalls.SITES:
+  var idx=int(net.codes[code])
+  var gate=net.gate_id(idx)
+  var v=net.arrival_point(gate)
+  g.warp(v.x,v.z,net.sight(gate))
+  await frames(2)
+  var shop=zone.stall
+  check(shop!=null and zone.active==code,"stream shop "+code)
+  if shop==null:continue
+  if code=="LHP":
+   var basis=Basis(Vector3.UP,net.doors[gate].yaw)
+   var at_gate=true
+   g.yaw=0.
+   for pt in [Vector2(0,20.8),Vector2(3.47,20.8),Vector2(3.47,26.),Vector2(3.47,20.8),Vector2(0,20.8),Vector2(0,1.)]:
+    var target=v+basis*Vector3(pt.x,0.,pt.y)
+    for j in 360:
+     var delta=target-g.player.position
+     delta.y=0.
+     if delta.length()<.13:break
+     g.walking(1./60.,Vector2(delta.x,delta.z).normalized(),true)
+    g.motion=Vector3.ZERO
+    if target.distance_to(g.player.position)>.29:
+     at_gate=false
+     break
+   check(at_gate,"LOHAS Park B two-way arcade",g.player.position)
+  for i in 2:
+   g.player.position=shop.counter*Vector3(-.54+i*1.08,.0,1.41)
+   var served=zone.interact(g) and shop.choice==i and not shop.tray.visible
+   shop.tick(g,1.5)
+   served=served and shop.tray.visible and zone.interact(g) and not shop.tray.visible
+   check(served and zone.memory.has(code+str(i)),"order and collect "+code+str(i))
+ var snapshot=zone.progress()
+ zone.restore({"TAP0":"false","SUN1":1})
+ check(zone.memory.is_empty(),"reject malformed stamps")
+ zone.restore(JSON.parse_string(JSON.stringify(snapshot)))
+ check(snapshot==zone.progress() and snapshot.size()==zone.Stalls.SITES.size()*2,"street stamp round trip")
+ zone.restore(old)
+
 # Exercise the built package, including raw data files read through FileAccess.
 func verify_airport(g,e):
  check(e.suites.promenade.size()==32,"guide includes rail and air")
@@ -1326,16 +1382,36 @@ func verify_retail(g,e,code,first_tag,amount):
    if e.crossing>0. or e.current>=0:break
   check(e.crossing_tag==tag,"approach "+str(i),[e.crossing_tag,g.player.position.distance_to(p)])
   if e.crossing<=0.:continue
+  # frames() ends after drawing. Resume the simulated door motion on a
+  # physics tick so the sliding leaves update their interpolated MultiMeshes.
+  await get_tree().physics_frame
   for j in 45:
    if e.crossing<=.0:break
    e.at_door(.02)
   check(e.current>=0 and e.suites.tag==tag,"enter "+str(i),[e.current,e.suites.name_key])
   plans[e.suites.tenant]=true
+  if i==0 and is_instance_valid(e.threshold) and e.threshold.running:
+   verify_shop_window(g,e,code)
   if e.current>=0:
    e.leave()
    check(g.player.position.distance_to(p)<2.,"return "+str(i),g.player.position.distance_to(p))
   await frames(2)
  check(names.size()==amount and plans.size()==amount,"distinct",[names.size(),plans.size()])
+
+func verify_shop_window(g,e,code):
+ # Reproduce the frame between door entry and the first indoor camera tick.
+ var pane=e.threshold
+ var saved=g.cam.global_transform
+ var facing=pane.room_axis*Basis(Vector3.UP,PI)
+ var previous=pane.last_update
+ g.cam.global_transform=Transform3D(facing,e.back_position+Vector3.UP*1.6)
+ pane.update(true)
+ var skipped=pane.last_update==previous
+ g.cam.global_transform=Transform3D(facing,e.ORIGIN+Vector3.UP*1.6)
+ pane.update(true)
+ check(skipped and pane.last_update==pane.frames and pane.window.near<pane.window.far,"shop window rejects stale street camera and resumes "+code)
+ g.cam.global_transform=saved
+ g.cam.reset_physics_interpolation()
 
 # --test --endurance uses the real render loop, never the player's save.
 func endurance(g):

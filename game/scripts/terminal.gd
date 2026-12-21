@@ -1977,6 +1977,7 @@ func hints()->String:
  if k=="remote_return":return "E 乘车返回    ·    向前登梯    ·    后退步行回机坪"
  if k=="remote_cabin":return "登梯后 E 进舱    ·    Q 返回 T1"
  if k=="remote_door":return "E 进舱    ·    可原路返回"
+ if k=="t2kerb":return "E 走出正门    ·    过斑马线往 T1    ·    左转往 511 – 525" if absf(xy().y)<1.85 else "沿路缘到中央斑马线    ·    Q 返回 T2 门外"
  if k=="bus_seat":return "WASD 走动    ·    E 扶稳 / 松手    ·    空格 跳过" if public_hall.bus_time>0. else "E 下车"
  if k.begins_with("scan"):
   var code=k.trim_prefix("scan")
@@ -2058,7 +2059,9 @@ func interact():
   "t2steps","t2guard","t2land":g.notice("面向值机区    左侧楼梯或右侧升降机可往返抵港层")
   "t2meet":g.notice("中央通道可前往机场快线    两侧设有等候座椅")
   "t2bags":g.notice("靠近行李带长边按 E 提取行李    海关设在接机区前")
-  "t2kerb":g.notice("从中央斑马线步行至 T1    ·    沿青色步道往 511 – 525")
+  "t2kerb":
+   if absf(xy().y)<1.85:t2_exit()
+   else:g.notice("从中央斑马线步行至 T1    ·    沿青色步道往 511 – 525")
   "dining":g.notice("港式茶餐厅    ·    粥面家    ·    烘焙坊    靠近柜台按 E 点餐")
   "shops":g.notice("咖啡    ·    美妆    ·    书报    ·    免税店    进店按 E 选购")
   "t2meal":
@@ -2170,12 +2173,11 @@ func action():
   elif apm.station==0:apm.dest=2
   else:apm.leave(self)
   return
- if landside>=0 and terminal_zone()!="station" and not net.waiting:
-  net.clear_path()
-  e.leave()
-  g.city.update_area(g.player.position,true)
-  g.scenery.spread(g.player.position,true)
-  g.atlas.set_point(Vector2(g.player.position.x,g.player.position.z),g.point_way,true)
+ if t2_here() and not below() and not net.waiting:
+  t2_exit()
+ elif landside>=0 and terminal_zone()!="station" and not net.waiting:
+  # Keep the chosen flight on the outside apron for Q as well as walking.
+  t1_exit(landside)
   g.notice("一号客运大楼  ·  "+"ABC"[landside]+" 门  /  机场快线")
  else:super.action()
 func use():
@@ -2191,6 +2193,12 @@ func use():
  if apm.active:apm.use(self)
  elif terminal_zone() in ["bag","check","express","bridge","transfer","gate","retail","control","east","concourse","bus"]:selector.open(g,self)
  else:interact()
+func t1_exit(door:int):
+ road_exit(Vector3(-308.1,.08,preload("res://scripts/flights.gd").CURB_Z[door]),PI*.5)
+
+func t2_exit():
+ road_exit(Vector3(-363.,.08,25.93),-PI*.5)
+
 func road_exit(point:Vector3,heading:float):
  var field=g.city.airport
  if not is_instance_valid(field):
@@ -2201,10 +2209,12 @@ func road_exit(point:Vector3,heading:float):
  e.back_position=field.to_global(point)
  e.back_yaw=wrapf(field.ROT+heading,-PI,PI)
  e.back_pitch=-.066
+ net.clear_path()
  e.leave()
  g.player.reset_physics_interpolation()
  g.city.update_area(g.player.position,true)
  g.scenery.spread(g.player.position,true)
+ g.atlas.set_point(Vector2(g.player.position.x,g.player.position.z),g.point_way,true)
  g.notice("T1 / T2    ·    沿青色步道往 511 – 525 号机位",4.)
 
 func walk_out():
@@ -2217,13 +2227,13 @@ func walk_out():
   return false
  if absf(local().y-h)>.25 or g.motion.x>=-.05:return false
  if pos.x< -423. and absf(pos.y)<1.85:
-  road_exit(Vector3(-363.,.08,25.93),-PI*.5)
+  t2_exit()
   return true
  if pos.x<28.1 and pos.x>24.:
   for j in 4:
    if absf(pos.y-public_hall.DOORS[j])<2.:
     var door=[0,1,1,2][j]
-    road_exit(Vector3(-308.1,.08,preload("res://scripts/flights.gd").CURB_Z[door]),PI*.5)
+    t1_exit(door)
     return true
  return false
 

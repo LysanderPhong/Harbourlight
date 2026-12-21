@@ -505,6 +505,7 @@ func dock_at(code,counter=""):
  shuttle.doors(true)
 func reset_bus():
  release_rail()
+ if remote or returning:shuttle.service(hall.traveller()[1],hall.traveller()[4],false)
  if hall.stands.cabin and hall.stands.cabin.code=="remote":
   hall.stands.close(hall)
   hall.passed=false
@@ -521,6 +522,17 @@ func bus_trip(counter):
  dock_at(hall.traveller()[4],counter)
  hall.stands.remote_board(hall)
  ride(false)
+func wait_at_stand():
+ # Walking in from the service road and disembarking share the same
+ # coach state. The apron doors face the steps, opposite the hall doors.
+ riding=false
+ remote=true
+ returning=false
+ bus_time=0.
+ shuttle.position=road(1.)
+ shuttle.rotation=Vector3.ZERO
+ shuttle.service(hall.traveller()[1],hall.traveller()[4],true)
+ shuttle.doors(true,true)
 func ride(back):
  shuttle.service(hall.traveller()[1],hall.traveller()[4],back)
  returning=back
@@ -612,8 +624,7 @@ func leave_bus():
   reset_bus()
   hall.land(bus_return,hall.h,PI)
   return
- riding=false
- remote=true
+ wait_at_stand()
  hall.land(Vector2(destination,-522.6-hall.MID),GROUND,0.)
  g.notice("沿黄色扶手登梯    ·    平台 E 进舱    ·    车旁 E 返回")
 var express_logos=[]
