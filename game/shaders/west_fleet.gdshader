@@ -14,6 +14,12 @@ uniform sampler2D alliance:source_color,filter_linear_mipmap_anisotropic,repeat_
 uniform sampler2D mahan:filter_linear_mipmap_anisotropic,repeat_disable;
 uniform sampler2D ocean:source_color,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform sampler2D heritage:filter_linear_mipmap_anisotropic,repeat_disable;
+instance uniform float gear=1.;
+instance uniform float docking=0.;
+instance uniform float aloft=0.;
+instance uniform float high_lift=0.;
+instance uniform float power=0.;
+varying flat float inside_eye;
 instance uniform float scheme_id=0.;
 instance uniform float open_glass=0.;
 instance uniform float presence=1.;
@@ -26,6 +32,47 @@ varying flat int tag;
 void vertex(){
  body=VERTEX;
  tag=int(UV2.x+.5);
+ inside_eye=0.;
+ if(docking>.5){
+  vec3 eye=(inverse(MODEL_MATRIX)*vec4(CAMERA_POSITION_WORLD,1.)).xyz;
+  inside_eye=float(abs(eye.x)<3.42 && eye.y>3.8 && eye.y<10.85 && eye.z>4.);
+ }
+ if(gear<.99999 && (tag==12 || tag==13 || (scheme_id>10.5 && tag>=14))){
+  float u=1.-gear;
+  bool front=body.z<14.;
+  float pivot=front?3.15:3.94;
+  float angle=u*1.53;
+  float travel=max(.0,pivot-body.y);
+  VERTEX.y+=travel*(1.-cos(angle))+.55*u;
+  if(front)VERTEX.z+=travel*sin(angle);
+  else VERTEX.x-=sign(body.x)*min(abs(body.x)*.604,travel*sin(angle));
+ }
+ // Apply the same wing displacement to the flap fairing and its metal spine.
+ // Engine, pylon and fan share a single rigid mount at each span station.
+ float span=abs(body.x);
+ int livery=int(scheme_id+.5);
+ bool b744=livery<=3;
+ bool a343=livery>=4 && livery<=7;
+ bool a388=livery>=8 && livery<=10;
+ bool outer=span>(b744?16.2:a343?14.2:20.3);
+ float mount=b744?(outer?21.:11.68):a343?(outer?19.27:9.37):a388?(outer?25.7:14.8):9.91;
+ float axis_y=b744?(outer?3.47:2.84):a343?(outer?3.61:2.47):a388?(outer?4.13:3.06):2.683;
+ float split=b744?28.+.59*span:a343?26.+.47*span:a388?29.+.40*span:30.8;
+ bool track=(tag==2 || tag==5) && span>5.6 && body.z>split;
+ bool engine=!track && span>5.6 && (tag==2 || tag==5 || tag==7 || (tag>=9 && tag<=11));
+ if(tag==10 || tag==11){
+  vec2 origin=vec2(sign(body.x)*mount,axis_y);
+  float a=TIME*36.*power;
+  VERTEX.xy=origin+mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)))*(VERTEX.xy-origin);
+ }
+ if(tag==3 || tag==8 || track || engine){
+  float weight=smoothstep(6.,a388?40.:33.,engine?mount:span);
+  VERTEX.y+=aloft*weight*weight*1.81;
+  float flap=high_lift*(1.-smoothstep(19.,29.,span));
+  float arm=tag==3?max(.0,UV.x-.73)*5.2:track?.89:.0;
+  VERTEX.y-=arm*sin(.416*flap);
+  VERTEX.z+=arm*.193*flap;
+ }
  axis=MODEL_NORMAL_MATRIX[0];
  wn=MODEL_NORMAL_MATRIX*NORMAL;
 }
@@ -73,6 +120,11 @@ void fragment(){
  bool superjet=id>=8 && id<=10;
  float full=jumbo?70.67:classic?63.66:superjet?72.73:62.81;
  float x=abs(body.x);float z=body.z;float y=body.y;
+ if(gear<.015 && (tag==12 || tag==13 || (id==11 && tag>=14)))discard;
+ if(tag==1 && docking>.5){
+  float entry=jumbo?9.47:classic?5.87:superjet?6.4:6.311;
+  if(docking>1.5 || inside_eye>.5 || (body.x<0. && abs(z-entry)<.87 && y>3.85 && y<7.27))discard;
+ }
  float side=-sign(body.x);
  float t=z/full;
  float aa=clamp(.34*length(fwidth(body)),.002,.15);

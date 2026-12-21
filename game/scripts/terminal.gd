@@ -39,6 +39,7 @@ func load_flights():
    airlines[row][f[1].left(2)]=f[5]
   if not day_picks.has(f[4]) or (schedule[day_picks[f[4]]][0]<"18:20" and f[0]>="18:20"):day_picks[f[4]]=i
  for i in MAIN_GATES.size():gate_at[MAIN_GATES[i]]=spot[i]
+ preload("res://scripts/hkia_t1/stands.gd").add_services(schedule)
  if DisplayServer.get_name()!="headless" and not publish_surfaces:
   boards=preload("res://scripts/airport_displays.gd").new()
   add_child(boards)
@@ -70,7 +71,7 @@ func carrier_material(code):
  if logo_materials.has(code):return logo_materials[code]
  var mat=ShaderMaterial.new()
  mat.shader=preload("res://shaders/counter_logo.gdshader")
- mat.set_shader_parameter("logo",load("res://art/checkin/"+code+".png"))
+ mat.set_shader_parameter("logo",apron.west_paint.get_shader_parameter("mahan") if code=="W5" else load("res://art/checkin/"+code+".png"))
  logo_materials[code]=mat
  return mat
 func operator_at(row,j):
@@ -127,7 +128,7 @@ func update_gate(code):
  if gate_logos.has(code):
   var badge=gate_logos[code]
   var airline=schedule[idx][1].left(2) if idx>=0 else ""
-  badge.visible=airline!="" and ResourceLoader.exists("res://art/checkin/"+airline+".png")
+  badge.visible=airline=="W5" or (airline!="" and ResourceLoader.exists("res://art/checkin/"+airline+".png"))
   if badge.visible:badge.material_override=carrier_material(airline)
  for lab in gate_labels.get(code,[]):
   if idx<0:
@@ -1915,7 +1916,7 @@ func terminal_zone():
  if public_hall and public_hall.riding:return "bus_seat"
  if stands.cabin and stands.cabin.inside(local()):
   # Widebody 3-4-3 cabins have window seats left of the old 3.37 threshold.
-  if (stands.cabin.inverse*local()).x>(3.37 if stands.cabin.model>=4 else 2.0):return "takeoff"
+  if (stands.cabin.inverse*local()).x>(3.37 if not stands.cabin.is_widebody() else 2.0):return "takeoff"
   if not public_hall.remote:return "jetway"
  if not apm.active and not public_hall.remote:
   var nearby=stands.nearby(self)
@@ -2317,7 +2318,7 @@ func tick(dt:float):
   # Approaching from the bridge end arms this. When the player walks back out
   # of the cabin, x crosses below 3.37 again while still in the cross aisle:
   # without the flag that would teleport them straight back inside.
-  if auto_armed and stands.cabin.model<4 and bridge_v.z>15.4 and bridge_v.x>.72 and bridge_v.y<stands.cabin.drop+2.35:
+  if auto_armed and stands.cabin.is_widebody() and bridge_v.z>15.4 and bridge_v.x>.72 and bridge_v.y<stands.cabin.drop+2.35:
    enter_cabin()
    return
  if k=="station":

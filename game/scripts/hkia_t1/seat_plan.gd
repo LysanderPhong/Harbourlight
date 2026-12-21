@@ -66,8 +66,8 @@ func draw(panel,regular,bold,view):
   var line=view.rows[r]
   var y=73.+float(r-top)*34.
   if r==row:panel.draw_rect(Rect2(16,y-16,442,32),Color("183c4d"))
-  caption(panel,bold,Vector2(26,y+6),"%02d"%(r+1),16,GOLD if r==row else PALE)
-  var spread=70. if view.cabin.model<4 else 112.
+  caption(panel,bold,Vector2(20,y+6),("↑" if line.p[0].y>1. else "")+"%02d"%(r+1),16,GOLD if r==row else PALE)
+  var spread=70. if view.cabin.is_widebody() else 112.
   for c in line.p.size():
    var x=252.+spread*line.p[c].x
    var current=r==view.row and c==view.column

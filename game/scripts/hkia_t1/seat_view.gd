@@ -56,7 +56,7 @@ func build(tr):
  tr.jet.add_child(cabin)
  cabin.setup(tr.t.e)
  cabin.name="PassengerDeck"
- var wide=tr.model<4
+ var wide=cabin.is_widebody()
  var nearest=INF
  for kind in ["suite","club","tour","slim"]:
   var group=cabin.get_node_or_null("Seats_"+kind)
@@ -73,7 +73,7 @@ func build(tr):
     # Start beside a real open window forward of the wing.
     cost=INF
     if i%letters.length()==0:
-     for w in cabin.sightlines:
+     for w in (cabin.upper_windows if v.y>1. else cabin.sightlines):
       var dz=w.x-v.z
       if dz<-.39 or dz>.055:continue
       cost=minf(cost,absf(v.z-(8. if wide else 5.6))+absf(dz+.15)*4.)
@@ -83,10 +83,14 @@ func build(tr):
     column=i%letters.length()
  # Both sides use the same cut-outs. Cache them per row so the seat
  # selector and the first-person lens agree, including at exit rows.
+ var saved_row=rows[row]
+ if cabin.twin():
+  rows.sort_custom(func(a,b):return a.p[0].y<b.p[0].y if a.p[0].y!=b.p[0].y else a.p[0].z<b.p[0].z)
+  row=rows.find(saved_row)
  for info in rows:
   var best=Vector2.INF
   var z=info.p[0].z
-  for w in cabin.sightlines:
+  for w in (cabin.upper_windows if info.p[0].y>1. else cabin.sightlines):
    var dz=w.x-z
    if dz>=-.405 and dz<=.075 and absf(dz+.155)<absf(best.x-z+.155):best=w
   info.window=best
@@ -106,6 +110,7 @@ func select_seat(r:int,idx:int):
  column=clampi(idx,0,info.p.size()-1)
  selected=info.p[column]
  label="%02d%s %s"%[row+1,info.letters[column],"公务舱" if info.premium else "经济舱"]
+ if cabin.twin():label=("上层 " if selected.y>1. else "主层 ")+label
  var index=info.offset+column
  if cushion!=info.material or index!=cushion.get_shader_parameter("seated_index"):
   if released:
@@ -120,7 +125,7 @@ func select_seat(r:int,idx:int):
   cushion.set_shader_parameter("seated_index",index)
   settled=.0
   motion(.0)
-  actor.set_deck(cabin.origin.y,cabin.origin.y+.504)
+  actor.set_deck(cabin.origin.y+selected.y,cabin.origin.y+selected.y+.504)
  aperture=info.window if column==0 or column==info.p.size()-1 else Vector2.INF
  # Build only on changing seat. A swept, padded lens tests the nearby backrests,
  # suite shells, dividers, exit plugs, bins and sidewalls before placing the eye.
@@ -129,7 +134,7 @@ func select_seat(r:int,idx:int):
  for box in cabin.camera_solids:
   if area.intersects(box):near_boxes.append(box.grow(CLEAR))
  for j in range(maxi(0,row-2),mini(rows.size(),row+3)):
-  var suite=rows[j].premium and cabin.model<4
+  var suite=rows[j].premium and cabin.is_widebody()
   for p in rows[j].p:
    if absf(p.x-selected.x)>1.85:continue
    var half=.35 if suite else (.271 if rows[j].premium else .217)
@@ -266,16 +271,16 @@ func camera(tr):
  if third:
   # Pivot above the crown. Raise the boom over the seat, then shorten it
   # continuously against the nearest padded solid (including the seat itself).
-  var high=rows[row].premium and cabin.model<4
+  var high=rows[row].premium and cabin.is_widebody()
   var pivot=selected+Vector3(0,1.50,-.044)
   # At A/K the swept shoulder sits inboard of the curved side of the bin.
   var focus0=pivot
-  pivot.x=clampf(pivot.x,-2.195 if cabin.model<4 else -1.35,2.195 if cabin.model<4 else 1.35)
+  pivot.x=clampf(pivot.x,-2.195 if cabin.is_widebody() else -1.35,2.195 if cabin.is_widebody() else 1.35)
   # Swing the default rear view towards the nearest aisle. A short straight
   # boom looks through the top of the seat shell. Fade this bias towards
   # the front, retaining at least half-speed at every orbit angle.
   var shoulder=-signf(selected.x)
-  if cabin.model<4 and absf(selected.x)<1.:shoulder=-shoulder
+  if cabin.is_widebody() and absf(selected.x)<1.:shoulder=-shoulder
   var bias=.95 if high else .86
   var angle=yaw+shoulder*bias*.5*(1.+cos(yaw))
   var arm=Basis(Vector3.UP,angle)*Vector3.BACK
@@ -284,8 +289,9 @@ func camera(tr):
   # without driving the lens down into the headrest or up through the bins.
   # Keep the near plane below the vent trim (1.58 m), even when
   # rotating from the aisle under a curved locker between physics ticks.
-  target.y=clampf(1.50-pitch*.035,1.486,1.504)
-  target.x=clampf(target.x,-2.519 if cabin.model<4 else -1.63,2.519 if cabin.model<4 else 1.63)
+  target.y=selected.y+clampf(1.50-pitch*.035,1.486,1.504)
+  target.x=clampf(target.x,-2.519 if cabin.is_widebody() else -1.63,2.519 if cabin.is_widebody() else 1.63)
+  if selected.y>1.:target.x=clampf(target.x,-cabin.upper_width()+.17,cabin.upper_width()-.17)
   eye=limit_arm(pivot,target)
   actor.visible=eye.distance_to(pivot)>.275 and eye.distance_to(selected+Vector3(0,1.335,.085))>.32
   if actor.visible:
@@ -295,9 +301,10 @@ func camera(tr):
  elif aperture.is_finite():
   var side=signf(selected.x)
   var lean=smoothstep(.37,.97,-rot.z.x*side)
-  var x=side*(2.593 if cabin.model<4 else 1.624)
-  var aligned=Vector3(x,aperture.y+.042,aperture.x)
-  if cabin.model<4 and rows[row].premium:
+  var x=side*(2.593 if cabin.is_widebody() else 1.624)
+  if selected.y>1.:x=side*(cabin.upper_width()-.176)
+  var aligned=Vector3(x,selected.y+aperture.y+.042,aperture.x)
+  if cabin.is_widebody() and rows[row].premium:
    # Lean forward around the privacy shell before looking past it.
    var around=selected+Vector3(.0,1.147,-.21)
    eye=limit_arm(eye,eye.lerp(around,smoothstep(.0,.35,lean)))

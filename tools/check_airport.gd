@@ -38,10 +38,13 @@ func run():
  if not failed:
   check_terminal()
   check_west_apron()
+  check_boarding()
   var flights=preload("res://scripts/flights.gd")
   for code in ["CZ","CA"]:
    var rows=a.schedule.filter(func(row):return row[1].begins_with(code+" "))
-   var mismatched=rows.filter(func(row):return a.stands.carrier(row)!=flights.paint(code) or a.stands.model_id(row)!=(2 if code=="CZ" else 1))
+   var mismatched=rows.filter(func(row):
+    var expected=2 if code=="CZ" else (6 if row[1]=="CA 9747" else 1)
+    return a.stands.carrier(row)!=flights.paint(code) or a.stands.model_id(row)!=expected)
    check(not rows.is_empty() and mismatched.is_empty(),code+" fleet",[rows.size(),mismatched.size()])
   var img=Image.new()
   check(img.load_svg_from_string(FileAccess.get_file_as_string("res://art/livery_titles/CZ_wordmark.svg.hkd"))==OK and img.get_size()==Vector2i(841,284),"CZ atlas source")
@@ -117,3 +120,37 @@ func check_west_apron():
     check(plane.material_override.get_shader_parameter(key)!=null,"west artwork "+key)
  check(count==11 and ids.size()==11 and not ids.has(0),"west schemes",ids.keys())
  check(clear,"west parking clearance")
+
+func check_boarding():
+ var old=a.flight_pick
+ var desk=preload("res://scripts/airport_board.gd").new()
+ desk._mode=3
+ desk._sort_rows(a.schedule,old)
+ check(desk._order.size()==11,"featured timetable")
+ for index in desk._order:
+  var row=a.schedule[index]
+  var st=a.stands
+  var id=st.scheme(row)
+  a.choose(index)
+  var assigned=st.assigned.get(index,[])
+  var contact=not assigned.is_empty() and st.exits.has(assigned[0])
+  check(contact,"contact stand "+row[1])
+  if not contact:continue
+  var expected=[-1,6,6,6,7,7,7,7,8,8,8,3][id]
+  check(st.model_id(row)==expected,"flight type "+row[1])
+  var jet=assigned[1]
+  check(roundi(jet.get_instance_shader_parameter("scheme_id"))==id,"airframe "+row[1])
+  if id not in [1,8]:continue
+  st.board(a,row[4])
+  var c=st.cabin
+  var prev=.0
+  var passed=true
+  for i in c.Upper.N:
+   var z=c.Upper.START+(i+.5)*c.Upper.RUN
+   var q=c.transform*(c.origin+Vector3(0,prev,z))
+   var level=c.level(q)-c.transform.origin.y-c.drop
+   passed=passed and level>prev and level-prev<.18
+   prev=level
+  check(passed and is_equal_approx(prev,c.deck_rise()),"stairs "+row[1])
+  st.close(a)
+ a.choose(old)

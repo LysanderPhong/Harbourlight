@@ -66,6 +66,8 @@ const PAINTS={"3U": ["e72b35","fed329",1,"icon",{"wing":"ef2635","eng":"eeefef",
 const OPERATORS=["3U", "5J", "6E", "7C", "9G", "AC", "AF", "AI", "AK", "AY", "BA", "BI", "BR", "CA", "CI", "CX", "CZ", "DL", "EK", "ET", "EY", "FJ", "FM", "GA", "GJ", "HB", "HO", "HU", "HX", "JL", "JX", "KE", "KL", "LH", "LJ", "LX", "MH", "MM", "MU", "NH", "NZ", "OD", "OM", "OQ", "PG", "PR", "PX", "QF", "QR", "SC", "SL", "SQ", "SU", "TG", "TK", "TR", "TW", "UA", "UO", "VJ", "VN", "YP", "ZE", "ZH"]
 # Original pool keys identify slots. The last two fields override the
 # displayed airframe paint and describe the aircraft in the maintenance row.
+var west_paint
+var west_glass
 const WEST_FLEET={
  "CX":["b744",1,"CA  ·  747-400"],"BR":["b744",3,"CI  ·  747-400  Classic"],
  "CI":["b744",2,"CI  ·  747-400"],"SQ":["a343",6,"LX  ·  A340-300"],
@@ -221,7 +223,9 @@ func assemble(lib,indoor=false):
  glazing.albedo_color=Color(.31,.435,.512,.53)
  glazing.metallic=.36
  glazing.roughness=.112
- var west=ShaderMaterial.new()
+ west_paint=ShaderMaterial.new()
+ var west=west_paint
+ west_glass=glazing
  west.shader=preload("res://shaders/west_fleet.gdshader")
  for k in ["ca_titles","airchina","tails","pacific","sunset","operating_logos","fleet_fins","EK_arabic","EK_calligraphy","emblems"]:
   west.set_shader_parameter(k,lib.mats.aero.get_shader_parameter(k))

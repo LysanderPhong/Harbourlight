@@ -631,7 +631,7 @@ var express_logos=[]
 func refresh_express():
  var row=hall.schedule[hall.flight_pick]
  var code=row[1].left(2) if row[9]=="T1" else "CX"
- if not ResourceLoader.exists("res://art/checkin/"+code+".png"):code="CX"
+ if code!="W5" and not ResourceLoader.exists("res://art/checkin/"+code+".png"):code="CX"
  for sign0 in express_logos:sign0.material_override=hall.carrier_material(code)
 
 func departure_deck():
