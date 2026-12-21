@@ -199,6 +199,14 @@ const EDITIONS={"JX 234":1,"JX 236":2,"CI 602":3,"CI 910":3,"CX 255":4,"CX 105":
  "UO 616":5,"UO 854":5,"UO 676":5,"UO 618":5,"HX 606":6,"HX 616":6,"HX 452":6,"5J 115":7,"5J 273":7,
  "5J 243":7,"HB 352":8,"HB 2386":8,"CI 934":9,"CI 920":9, "CI 904":10, "CI 916":10, "BR 892":11, "BR 852":11}
 const THEMES=["","空山基 · 银","空山基 · 金","碳纤维","翠峰维港","星夜","紫荆","群岛","白海豚","梅园","春日花海","云端派对"]
+# Heritage, Star Alliance, Alps, Flying Honu, Golden Dunes and McLaren.
+static func is_painted(row):
+ return EDITIONS.has(row[1]) or scheme(row) in [3,5,6,9,10,11]
+func aircraft_label(row):
+ var id=model_id(row)
+ var type="B777-300ER" if id==1 else Cabin.TYPES[id]
+ var paint=row[11].get_slice(" · ",1) if scheme(row) else THEMES[EDITIONS.get(row[1],0)]
+ return type if paint.is_empty() else type+" · "+paint
 func apply_special(t,jet,row,flying=false):
  var id=scheme(row)
  if not id:return
