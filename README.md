@@ -4,7 +4,21 @@
 
 **[下载 Windows x64 试玩版 · 0.9.9.1 · 1.99 GiB](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.1/Harbourlight-0.9.9.1-Windows-x64.7z)**　·　[发行说明](https://github.com/LysanderPhong/Harbourlight/releases/tag/v0.9.9.1)　·　[SHA-256 校验值](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.1/SHA256SUMS.txt)
 
-![暮港 0.9.9.1 实机画面，飞机离开香港国际机场，沿海岸飞往维港](docs/harbourlight-flight.png)
+![维多利亚港夜景，隔海望向中环天际线](docs/victoria-harbour.png)
+
+### 从香港街头到维港上空
+
+以下画面均取自 0.9.9.1 Windows 试玩版。点击图片可看原图。
+
+| [![香港街头的双层电车](docs/hong-kong-tram.png)](docs/hong-kong-tram.png) | [![中环海滨摩天轮与夕阳](docs/central-wheel.png)](docs/central-wheel.png) |
+|:---:|:---:|
+| 香港街景 · 双层电车 | 中环海滨 · 黄昏 |
+
+![香港国际机场一号客运大楼，值机柜台与离港航班显示屏](docs/terminal-one.png)
+
+| [![国泰航空 CX 105 飞越香港岛](docs/cathay-cx105.png)](docs/cathay-cx105.png) | [![中华航空 CI 904 飞越维港](docs/china-airlines-ci904.png)](docs/china-airlines-ci904.png) |
+|:---:|:---:|
+| 国泰航空 · CX 105 | 中华航空（华航）· CI 904 |
 
 ## 开始游玩
 
@@ -28,9 +42,9 @@
 
 | 想体验的路线 | 怎么走 |
 | --- | --- |
-| 近机位登机 | 选 **UO 616**，沿廊桥走进 A321neo，或在入口按 **E** 快速进舱。 |
+| 近机位登机 | 选 **国泰航空 CX 105**，沿廊桥走进 A350-900，或在入口按 **E** 快速进舱。 |
 | 接驳巴士 | 选 **5J 115**，到 521 号候车点按 **E** 上车。到站后按 **E** 下车，沿登机梯走到平台，再按 **E** 进舱。 |
-| 宽体客舱 | 选 **KE 2012**，登上 777，走进双通道客舱，试试不同排的窗景。 |
+| 宽体客舱 | 选 **中华航空（华航）CI 904**，登上 A350-900，走进双通道客舱，试试不同排的窗景。 |
 
 进舱后按 **E** 起飞。在座位区起飞会就近入座，在舱门附近起飞则从机外跟拍开始。想看窗外，优先试试 **A** 或 **K** 座。部分座位会正对隔板、机翼或放下的遮光板。
 
