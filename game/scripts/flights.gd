@@ -64,8 +64,15 @@ const PAINTS={"3U": ["e72b35","fed329",1,"icon",{"wing":"ef2635","eng":"eeefef",
  "ZE": ["c7103a","ffffff",4,"tail",{"wing":"d31232","eng":"eeeeee","tspan":16.0,"tz":8.2,"tarc":1.75,"th":2.8,"tmode":0.0,"nomir":true,"tscale":1.245}],
  "ZH": ["d71423","e7b052",42,"tail",{"wing":"e41227","eng":"f0f0f1","tspan":16.0,"tz":8.2,"tarc":1.89,"th":2.12,"tmode":0.0,"tscale":1.11,"nomir":false}]}
 const OPERATORS=["3U", "5J", "6E", "7C", "9G", "AC", "AF", "AI", "AK", "AY", "BA", "BI", "BR", "CA", "CI", "CX", "CZ", "DL", "EK", "ET", "EY", "FJ", "FM", "GA", "GJ", "HB", "HO", "HU", "HX", "JL", "JX", "KE", "KL", "LH", "LJ", "LX", "MH", "MM", "MU", "NH", "NZ", "OD", "OM", "OQ", "PG", "PR", "PX", "QF", "QR", "SC", "SL", "SQ", "SU", "TG", "TK", "TR", "TW", "UA", "UO", "VJ", "VN", "YP", "ZE", "ZH"]
-# Parked reserve aircraft on the paved Midfield West remote apron, not in
-# rows along the runways. Nose x / z, yaw, and the closest existing model.
+# Original pool keys identify slots. The last two fields override the
+# displayed airframe paint and describe the aircraft in the maintenance row.
+const WEST_FLEET={
+ "CX":["b744",1,"CA  ·  747-400"],"BR":["b744",3,"CI  ·  747-400  Classic"],
+ "CI":["b744",2,"CI  ·  747-400"],"SQ":["a343",6,"LX  ·  A340-300"],
+ "UO":["a343",7,"W5  ·  A340-300"],"QR":["a343",5,"LH  ·  Star Alliance"],
+ "LH":["a343",4,"LH  ·  A340-300"],"HX":["a388",8,"EK  ·  A380-800"],
+ "UA":["a388",9,"NH  ·  A380-800"],"HB":["a388",10,"EY  ·  A380-800"],
+ "QF":["b789",11,"EY  ·  787-9  Racing"]}
 const RESERVE_STANDS={
  "CX":[2020.,-300.,PI*.5,"a359"],"NH":[2020.,-214.,PI*.5,"b789"],
  "BR":[2020.,-128.,PI*.5,"b789"],"CI":[2020.,-42.,PI*.5,"a359"],
@@ -209,12 +216,57 @@ func assemble(lib,indoor=false):
  # aircraft are actually parked: two 86 m-pitch rows on the paved Midfield
  # West remote apron west of T1M. The rest stay out of the scene instead of
  # forming the old 64-airframe ring through the runway strips.
+ var glazing=StandardMaterial3D.new()
+ glazing.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+ glazing.albedo_color=Color(.31,.435,.512,.53)
+ glazing.metallic=.36
+ glazing.roughness=.112
+ var west=ShaderMaterial.new()
+ west.shader=preload("res://shaders/west_fleet.gdshader")
+ for k in ["ca_titles","airchina","tails","pacific","sunset","operating_logos","fleet_fins","EK_arabic","EK_calligraphy","emblems"]:
+  west.set_shader_parameter(k,lib.mats.aero.get_shader_parameter(k))
+ var alliance=Image.new()
+ var alliance_path="res://art/livery_titles/alliance.svg.hkd"
+ var has_alliance=FileAccess.file_exists(alliance_path) and alliance.load_svg_from_string(FileAccess.get_file_as_string(alliance_path),24.)==OK
+ if has_alliance:
+  alliance.generate_mipmaps()
+  west.set_shader_parameter("alliance",ImageTexture.create_from_image(alliance))
+ var mahan=Image.new()
+ var mahan_path="res://art/livery_titles/mahan.png.hkd"
+ var has_mahan=FileAccess.file_exists(mahan_path) and mahan.load_png_from_buffer(FileAccess.get_file_as_bytes(mahan_path))==OK
+ if has_mahan:
+  mahan.resize(1929,657,Image.INTERPOLATE_LANCZOS)
+  mahan.generate_mipmaps()
+  west.set_shader_parameter("mahan",ImageTexture.create_from_image(mahan))
+ var ocean=Image.new()
+ if ocean.load_svg_from_string(FileAccess.get_file_as_string("res://art/livery_titles/ocean.svg.hkd"))==OK:
+  ocean.generate_mipmaps()
+  west.set_shader_parameter("ocean",ImageTexture.create_from_image(ocean))
+ var lettering=Image.new()
+ var data=FileAccess.get_file_as_string("res://art/livery_titles/heritage.svg.hkd")
+ if lettering.load_svg_from_string(data,1.)==OK:
+  lettering.generate_mipmaps()
+  west.set_shader_parameter("heritage",ImageTexture.create_from_image(lettering))
  for i in OPERATORS.size():
   var code=OPERATORS[i]
   var parked=RESERVE_STANDS.has(code)
   var spec=RESERVE_STANDS.get(code,[])
-  var plane0=plane(str(spec[3]) if parked else ["a359","b77w","a333","b789"][i%4],paint(code))
+  var type=str(spec[3]) if parked else ["a359","b77w","a333","b789"][i%4]
+  var extra=WEST_FLEET.get(code,[])
+  # Keep the original parked aircraft when optional emblems have not been installed.
+  if (code=="QR" and not has_alliance) or (code=="UO" and not has_mahan):extra=[]
+  var plane0=plane(type if extra.is_empty() else extra[0],paint(code))
   plane0.name="Reserve_"+code
+  if not extra.is_empty():
+   plane0.material_override=west
+   if extra[1]!=11:
+    var visor=bank.instance(extra[0]+"_glass",plane0,Vector3.ZERO,.0,Vector3.ONE,2)
+    visor.material_override=glazing
+    visor.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    visor.visible=false
+    plane0.set_meta("visor",visor)
+   plane0.set_instance_shader_parameter("scheme_id",float(extra[1]))
+   plane0.set_meta("airframe_label",extra[2])
   if parked:
    plane0.position=Vector3(spec[0],0.,spec[1])
    plane0.rotation.y=spec[2]
@@ -308,7 +360,8 @@ func apron_stripes():
  for obj in planes:
   if not str(obj[0].name).begins_with("Reserve_") or not obj[0].visible:continue
   var tr=obj[0].transform
-  for x in [-39.,39.]:
+  var limit=41. if obj[1]=="a388" else 39.
+  for x in [-limit,limit]:
    edge.append(tr*Transform3D(Basis.from_scale(Vector3(.17,.022,83.)),Vector3(x,.046,31.)))
   parts.append(tr*Transform3D(Basis.from_scale(Vector3(.21,.024,79.)),Vector3(0,.054,33.)))
   parts.append(tr*Transform3D(Basis.from_scale(Vector3(8.,.024,.27)),Vector3(0,.056,5.)))
@@ -476,6 +529,9 @@ func update(eye:Vector3,seconds:float,force=false):
   var lod=0 if r<183. else 1 if r<532. else 2
   if lod!=item[2]:
    m.mesh=bank.model(item[1]+"_"+str(lod))
+   if m.has_meta("visor"):
+    m.get_meta("visor").visible=lod==0
+    m.set_instance_shader_parameter("open_glass",1. if lod==0 else .0)
    item[2]=lod
   m.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_ON if r<413. else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
