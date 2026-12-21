@@ -151,9 +151,10 @@ func office(w,tenant,variant):
  var kind=(tenant+variant)%3
  var metal=BRASS if w.role!=2 else SILVER
  var trim=LACQUER[variant]
- var center=Vector3(-3.985,0.,-w.inner-2.302)
+ var center=w.reception
  var rear=center+Vector3(0.,0.,-1.671 if w.large else -1.219)
  emblem(w,rear+Vector3(1.488,w.ht*.5+.191,.112),metal)
+ partitions(w)
  workbench(w,variant)
  conference(w)
  # Reception portal and the independently lit reveal along its sides.
@@ -184,14 +185,80 @@ func office(w,tenant,variant):
  box(p+Vector3(0.,.997,-.05),Vector3(4.191,.063,.173),metal,METAL)
  strip(p+Vector3(0.,.964,-.104),Vector3(4.01,.012,.047),"ffe5b0",1.69)
  # Set off the waiting area with a low woven inset and a pendant.
- var rug=Vector3(4.485,.023,-w.inner-1.953)
- box(rug,Vector3(3.114,.012,2.666),RUGS[variant],FABRIC)
+ var wait_yaw=w.lounge.basis.get_euler().y
+ var rug=w.lounge*Vector3(.0,.023,.536)
+ box(rug,Vector3(3.114,.012,2.121),RUGS[variant],FABRIC,wait_yaw)
  for s in [-1.,1.]:
   for k in 2:
-   box(rug+Vector3(0.,.008,(1.19+k*.05)*s),Vector3(2.951,.003,.021),w.brand,FABRIC)
-   box(rug+Vector3((1.4+k*.046)*s,.008,0.),Vector3(.023,.003,2.567),w.brand,FABRIC)
- ceiling_light(Vector3(4.481,w.ht,-w.inner-2.34),kind,w.brand)
+   box(rug+w.lounge.basis.z*(.952+k*.05)*s+Vector3.UP*.008,Vector3(2.951,.003,.021),w.brand,FABRIC,wait_yaw)
+   box(rug+w.lounge.basis.x*(1.4+k*.046)*s+Vector3.UP*.008,Vector3(.023,.003,2.061),w.brand,FABRIC,wait_yaw)
+ ceiling_light(w.lounge*Vector3(0.,w.ht,1.087),kind,w.brand)
  bake()
+
+# Slatted lounge dividers, industry-specific suspended lighting and soft
+# panels attach to the actual furniture frames, never to the room origin.
+func partitions(w):
+ var wait:Transform3D=w.lounge
+ var face=wait.basis.get_euler().y
+ if w.role==0 or w.role==3:
+  var pos=wait*Vector3(0.,0.,-.59)
+  for j in 15:
+   var x=(j-7)*.167
+   var height=w.ht if w.role==0 else 1.69+.423*cos(j*.443)
+   var p=pos+wait.basis.x*x
+   box(p+Vector3.UP*(height*.5),Vector3(.078,height,.147),w.wood,WOOD,face+.315)
+   box(p+Vector3.UP*(height-.068),Vector3(.081,.074,.15),BRASS,METAL,face+.315)
+  if w.role==3:
+   box(pos+Vector3.UP*.57,Vector3(2.418,1.14,.058),w.brand,FABRIC,face)
+  else:
+   strip(pos+Vector3.UP*(w.ht-.121)+wait.basis.z*.105,Vector3(2.441,.024,.046),"ffdb9e",1.3,face)
+ elif w.role==1:
+  # A display rack at the side of the waiting bench, kept within its
+  # solid end panel to leave the entrance clear.
+  var at=wait*Vector3(-1.155,.0,-.186)
+  for j in 3:
+   var pt=at+Vector3.UP*(.742+j*.374)
+   box(pt,Vector3(.224,.036,.455),w.wood,WOOD,face)
+   for k in 5:
+    var point=pt+wait.basis.z*(k-2)*.074
+    box(point+Vector3.UP*.167,Vector3(.198,.296,.061),INKS[(j+k)%6],PANEL,face)
+    box(point+Vector3.UP*.212-wait.basis.x*.101,Vector3(.008,.067,.048),PAPER,PANEL,face)
+  for s in [-1.,1.]:
+   var p=at+wait.basis.z*s*.228
+   rod(p+Vector3.UP*.661,p+Vector3.UP*1.854,.019,BRASS)
+ for bay in w.banks:
+  if bay.project:continue
+  var t:Transform3D=bay.pose
+  var az:float=bay.yaw
+  var n=3 if w.large else 2
+  var length=n*bay.pitch
+  if w.role==3:
+   # Felt wings at the end of each pod separate the consultation bays.
+   for end in [-1.,1.]:
+    var at=t*Vector3(end*(length*.5+.029),.0,.0)
+    box(at+Vector3.UP*.691,Vector3(.058,1.382,1.508),w.brand,FABRIC,az)
+    for k in range(-4,5):
+     box(at+t.basis.z*.167*k+Vector3.UP*.621,Vector3(.068,1.197,.029),w.wood,WOOD,az)
+    box(at+Vector3.UP*1.402,Vector3(.072,.042,1.517),BRASS,METAL,az)
+  if w.role==2:
+   # Long cool-white task lights pick out the rows of trading desks.
+   var lens=t.origin+Vector3.UP*2.276
+   for s in [-1.,1.]:
+    var hook=lens+t.basis.x*s*(length*.5-.17)
+    rod(hook,hook+Vector3.UP*(w.ht-2.276),.013,CHARCOAL)
+   box(lens,Vector3(length,.113,.273),CHARCOAL,METAL,az)
+   strip(lens-Vector3.UP*.059,Vector3(length-.08,.018,.228),"d9f4ff",1.62,az)
+  elif w.role==1 and bay.row:
+   for k in n:
+    var x=(k-(n-1)*.5)*bay.pitch
+    var at=t*Vector3(x,1.383,.0)
+    for s in [-1.,1.]:
+     post(at+t.basis.x*s*.483-Vector3.UP*.224,.016,.322,BRASS)
+    box(at,Vector3(1.091,.36,.094),w.wood,WOOD,az)
+    for j in 8:
+     var pt=at+t.basis.x*(j-3.5)*.119
+     box(pt,Vector3(.112,.31,.151),INKS[j%6],PANEL,az)
+     box(pt+Vector3.UP*.044,Vector3(.082,.118,.156),PAPER,PANEL,az)
 
 func emblem(w,c,metal):
  # Full-height niche on the public face of reception. Keep the company
@@ -234,43 +301,47 @@ func emblem(w,c,metal):
 
 func workbench(w,variant):
  var n=3 if w.large else 2
- var span=n*1.534
- var c=Vector3(-4.264 if w.large else -3.68,0.,-w.inner-(5.961 if w.large else 6.009))
+ var desk=w.banks[0]
+ var pitch:float=desk.pitch
+ var az:float=desk.yaw
+ var span=n*pitch
+ var t:Transform3D=desk.pose
+ var c=t.origin
  var y=2.223
  # The new elements all sit on the centre divider or hang above a desk.
  if w.role==2:
   # Continuous row of dual-sided research terminals above the keyboard
   # stations. Both sides are readable, even when the room is entered aft.
-  box(c+Vector3.UP*1.45,Vector3(span-.128,.047,.077),BLACK,METAL)
+  box(c+Vector3.UP*1.45,Vector3(span-.128,.047,.077),BLACK,METAL,az)
   for j in n:
-   var pt=c+Vector3((j-(n-1)*.5)*1.534,1.689,0.)
+   var pt=t*Vector3((j-(n-1)*.5)*pitch,1.689,0.)
    post(pt-Vector3.UP*.346,.032,.469,SILVER)
-   box(pt,Vector3(1.243,.497,.087),BLACK,METAL)
+   box(pt,Vector3(1.243,.497,.087),BLACK,METAL,az)
    for side in [-1.,1.]:
     var yaw=.0 if side>0 else PI
     preload("res://scripts/display_finish.gd").lcd(w,pt+Vector3(0.,.0,side*.049),yaw,1.203,.451,11,(variant+j+int(side>0.))%6)
   return
  for s in [-1.,1.]:
-  var joint=c+Vector3((span*.5-.297)*s,y,0.)
+  var joint=t*Vector3((span*.5-.297)*s,y,0.)
   rod(joint,Vector3(joint.x,w.ht,joint.z),.012,BLACK)
-  box(joint,Vector3(.084,.067,1.329),CHARCOAL,METAL)
-  strip(c+Vector3(0.,y-.041,s*.566),Vector3(span-.352,.035,.076),"ffefcb",1.55)
+  box(joint,Vector3(.084,.067,1.329),CHARCOAL,METAL,az)
+  strip(t*Vector3(0.,y-.041,s*.566),Vector3(span-.352,.035,.076),"ffefcb",1.55,az)
  if w.role==0:
   for j in 7:
-   var p=c+Vector3(.0,y+.061,(j-3)*.194)
-   box(p,Vector3(span-.115,.104,.082),w.wood,WOOD)
+   var p=t*Vector3(.0,y+.061,(j-3)*.194)
+   box(p,Vector3(span-.115,.104,.082),w.wood,WOOD,az)
   for s in [-1.,1.]:
-   var pt=c+Vector3((span*.5-.114)*s,.779,.0)
+   var pt=t*Vector3((span*.5-.113)*s,.779,.172*s)
    post(pt+Vector3.UP*.134,.095,.268,w.brand,METAL)
    for j in 4:
-    post(pt+Vector3((j%2-.5)*.057,.233,(j/2-.5)*.057),.026,.459+.083*sin(j*1.76),PAPER,PANEL)
+    post(pt+t.basis*Vector3((j%2-.5)*.057,.233,(j/2-.5)*.057),.026,.459+.083*sin(j*1.76),PAPER,PANEL)
  else:
-  box(c+Vector3.UP*(y+.069),Vector3(span-.132,.073,1.14),w.wood,WOOD)
+  box(c+Vector3.UP*(y+.069),Vector3(span-.132,.073,1.14),w.wood,WOOD,az)
   for j in n:
-   var pt=c+Vector3((j-(n-1)*.5)*1.534,1.637,0.)
+   var pt=t*Vector3((j-(n-1)*.5)*pitch,1.637,0.)
    if w.role==1:
     rod(pt+Vector3.UP*.28,pt+Vector3.UP*.623,.013,BRASS)
-    box(pt,Vector3(1.121,.682,.057),w.brand,FABRIC)
+    box(pt,Vector3(1.121,.682,.057),w.brand,FABRIC,az)
     for side in [-1.,1.]:
      for k in 2:
       var sheet=pt+Vector3((k-.5)*.503,0.,.034*side)
@@ -278,13 +349,13 @@ func workbench(w,variant):
       box(sheet+Vector3(0.,.293,.014*side),Vector3(.067,.045,.022),BRASS)
    else:
     for k in 5:
-     var p=pt+Vector3((k-2)*.191,.246,0.)
-     box(p,Vector3(.155,.695-.066*(k%3),.241),[w.brand,RUGS[variant],w.wood][k%3],FABRIC)
+     var p=pt+t.basis*Vector3((k-2)*.191,.246,0.)
+     box(p,Vector3(.155,.695-.066*(k%3),.241),[w.brand,RUGS[variant],w.wood][k%3],FABRIC,az)
 
 # Acoustic fins over the long axis, aligned to the two existing pendants.
 # Leave the fixture stems and the glazing clear even on compact floors.
 func acoustic(w,t,yaw):
- var half=2.38 if w.large else 1.905
+ var half=w.board_length*.5
  for edge in [-1.,1.]:
   var corner=t*Vector3(0.,-.775,edge*1.991)
   box(corner,Vector3(half*2.+.84,.007,.062),w.brand,FABRIC,yaw)
@@ -318,15 +389,43 @@ func acoustic(w,t,yaw):
    if w.role==1:
     var hook=center+Vector3.UP*.038
     rod(hook,hook-Vector3.UP*.169,.014,BRASS)
+ # One continuous rounded client table, a review table with a removable
+ # architectural model, a proofing surface or a recessed trading console.
+ if w.role==3:
+  for s in [-1.,1.]:
+   var c=t*Vector3(s*(half-.541),-.057,0.)
+   post(c,w.board_width*.5,.106,"825b39" if w.studio==3 else "765742",WOOD)
+   post(c-Vector3.UP*.027,w.board_width*.5+.005,.011,BRASS)
+ elif w.role==0:
+  var base=t*Vector3(1.214,.026,.0)
+  box(base,Vector3(1.02,.052,.506),"45666d",PANEL,yaw)
+  for j in 6:
+   var h=.135+.314*pow(sin(j*.966),2.)
+   var at=base+t.basis.x*(j-2.5)*.146
+   box(at+Vector3.UP*(.026+h*.5),Vector3(.121,h,.188),PAPER,PANEL,yaw)
+   for k in floori(h/.06):
+    box(at+Vector3.UP*(.053+.06*k),Vector3(.123,.016,.191),"acc4c6",PANEL,yaw)
+ elif w.role==1:
+  for s in [-1.,1.]:
+   var at=t*Vector3(s*(half-.347),.008,.0)
+   box(at,Vector3(.546,.016,.73),PAPER,PANEL,yaw)
+   w.print_proof(at+Vector3.UP*.013,.505,yaw,3,int(s>0))
+ else:
+  for j in 4:
+   var at=t*Vector3(.683+j*.274,.006,.0)
+   box(at,Vector3(.249,.011,.226),BLACK,METAL,yaw)
+   for s in [-1.,1.]:
+    box(at+Vector3(0.,.008,s*.051),Vector3(.169,.007,.017),SILVER,METAL,yaw)
  # Narrow inset at the table edge, leaving the original papers visible.
  for s in [-1.,1.]:
-  box(t*Vector3(0.,.002,s*.662),Vector3(2.*half-.12,.004,.014),BRASS if w.role!=2 else SILVER,METAL,yaw)
+  box(t*Vector3(0.,.002,s*(w.board_width*.5-.044)),Vector3(2.*half-(1.135 if w.role==3 else .12),.004,.014),BRASS if w.role!=2 else SILVER,METAL,yaw)
 
 func conference(w):
  # A low confidence monitor shares this suite's presentation state, never
  # another wing's. Its base and the conference puck use the free table axis.
- var yaw=PI*.5 if w.role%2 else .0
- var t=Transform3D(Basis(Vector3.UP,yaw),Vector3(-w.outer+w.deep*.471,.795,-w.inner-w.deep*.5))
+ var t:Transform3D=w.meeting_frame
+ t.origin.y=.795
+ var yaw=t.basis.get_euler().y
  acoustic(w,t,yaw)
  var at=t*Vector3(-.696,.0,0.)
  box(at+Vector3.UP*.017,Vector3(.384,.034,.225),BLACK,METAL,yaw)

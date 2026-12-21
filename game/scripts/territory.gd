@@ -9,6 +9,7 @@ const Z_COUNT=4177
 const ROW_BYTES=3025
 const PITCH=1152.
 const PATH="res://world/territory/"
+var grade=preload("res://scripts/suburb_foundation.gd").new()
 var roof_plant=preload("res://scripts/roof_plant.gd").new()
 var levels:PackedByteArray
 var land:PackedByteArray
@@ -218,6 +219,7 @@ func upper(x:float,z:float,baseline=-5000.,ref=-5000.)->float:
    best=deck
    delta=absf(ref-deck)
  return best
+var woods=preload("res://scripts/woodland.gd").new()
 var grove_horizon=4050.
 func tree_patch(city,k:int):
  var v=forest_table[k]
@@ -236,6 +238,8 @@ func tree_patch(city,k:int):
    count-=1
    for t in 16:buf[16*at+t]=buf[16*count+t]
   buf.resize(count*16)
+ var corner=Vector2(ORIGIN_X+(k%NX)*PITCH,ORIGIN_Z+floori(float(k)/NX)*PITCH)
+ woods.remember(k,corner,PITCH,buf)
  mm.instance_count=count
  if count>0:mm.buffer=buf
  var node=MultiMeshInstance3D.new()
@@ -261,7 +265,9 @@ func put(city,key:String,k:int):
    node.visible=true
   else:
    node=city.static_mesh(PATH+key+".hkm",city.surface_root,layer,shade)
-   if kind=="b":roof_plant.install(node,key)
+   if kind=="b":
+    roof_plant.install(node,key)
+    node.set_instance_shader_parameter("hillside_lot",1.)
  node.name="HK_"+key
  node.visibility_range_end=ranges[kind]+1100.+(2900. if kind in ["f","b","c"] else .0)
  node.visibility_range_end_margin=160.
@@ -272,6 +278,7 @@ func put(city,key:String,k:int):
   var alt=("r" if kind=="t" else "t")+str(k)
   if active.has(alt):drop(alt)
 func drop(key):
+ if key.begins_with("f"):woods.forget(int(key.substr(1)))
  var obj=active[key]
  active.erase(key)
  if key.left(1) in ["t","r","b","d"]:
@@ -303,6 +310,7 @@ func refresh(city,p0:Vector3,force:bool):
  var new_cell=Vector2i((p/256.).floor())
  var full=grain!=city.world_lod
  if new_cell!=centre or force or full:
+  grade.follow(city,new_cell)
   requests+=1
   centre=new_cell
   grain=city.world_lod
@@ -363,5 +371,6 @@ func refresh(city,p0:Vector3,force:bool):
   if (not force or next[0]>4220.) and Time.get_ticks_usec()-started_us>room_time:break
   queue.pop_back()
   put(city,next[1],next[2])
+ woods.update(city,p0,grain)
  stream_time=Time.get_ticks_usec()-started_us
  started=true

@@ -382,7 +382,7 @@ static func json_file(path:String):
  var body=raw.slice(4).decompress(raw.decode_u32(0),FileAccess.COMPRESSION_DEFLATE)
  return JSON.parse_string(body.get_string_from_utf8())
 
-func mesh_from(path:String) -> ArrayMesh:
+func mesh_from(path:String,region=null) -> ArrayMesh:
  var raw=FileAccess.get_file_as_bytes(path)
  var mesh=ArrayMesh.new()
  var stem=path.get_file().get_basename() if path.begins_with("res://models/") else ""
@@ -416,6 +416,9 @@ func mesh_from(path:String) -> ArrayMesh:
   arr[Mesh.ARRAY_INDEX]=buf.slice(offset,offset+ni*4).to_int32_array()
   offset+=ni*4
   var levels=streams.lookup(stem,idx,v,ni)
+  preload("res://scripts/tree_canopy.gd").refine(stem,key,arr,levels)
+  if region!=null and path.begins_with("res://world/territory/d") and key in ["road","walk"]:
+   if preload("res://scripts/pavement_grade.gd").conform(path,key,arr,region):levels={}
   if path==preload("res://scripts/suburb_partner/lhp_passage.gd").TILE:
    if preload("res://scripts/suburb_partner/lhp_passage.gd").open_bay(arr):levels={}
   mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr,[],levels)

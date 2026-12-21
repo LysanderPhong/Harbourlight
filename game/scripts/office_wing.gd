@@ -57,6 +57,12 @@ func place(k,tenant,edge,structure,ring,height,level):
  conf_x=-inner
  entry_x=.0
 
+func identity_type():
+ var letters=preload("res://scripts/shop_letters.gd")
+ if role==1 or studio==4:return letters.written(company[0])
+ if role==2:return letters.literary()
+ return FONT
+
 func subtitle():return company[1]
 func section():return str(floor_no)+"0"+str(index+1)+"    "+company[0]
 func brief():return company.slice(4,7)
@@ -75,6 +81,7 @@ func build():
 
  deck(.0,Vector4(3.2,3.84,ht,.29),"f8e5ce")
  surface.set_shader_parameter("hall",b.tex("kingway_r.png"))
+ arrange()
  shell()
  storefront()
  meeting()
@@ -200,27 +207,29 @@ func storefront():
   strip(p+Vector3.UP*(ht-.044),Vector3(3.88,.021,.073),PAPER,2.023)
   lamp(p+Vector3.UP*(ht-.347),"ffe1ba",1.176,5.474)
  # Entry sightline remains open. Reception sits to the left of the route.
- var c=Vector3(-3.985,.0,-inner-2.302)
+ var c=reception
  block(c+Vector3.UP*.506,Vector3(3.69,1.013,.829),wood,WOOD)
  box(c+Vector3.UP*1.026,Vector3(3.791,.087,.926),["dfc49f","423f3c","c5c9c7","cfa87a","dbc8ad","b79b72","b0977f","434d51"][studio],MARBLE)
  for k in 41:
   box(c+Vector3((k-20)*.088,.517,.426),Vector3(.018,.895,.03),BRASS,METAL)
  box(c+Vector3(.0,.53,.457),Vector3(2.481,.482,.055),brand,PANEL)
- text3(company[0],c+Vector3(.0,.546,.491),.249,PAPER,.0,2.278)
+ text3(company[0],c+Vector3(.0,.546,.491),.249,PAPER,.0,2.278,true,identity_type())
  strip(c+Vector3(.0,.13,.448),Vector3(3.69,.026,.026),"ffd79e",2.191)
  monitor(c+Vector3(-.988,1.07,.057),PI,.489,9,1)
  magazines(c+Vector3(.931,1.076,.043),-.172)
  visitor("chi" if index%2==0 else "ho",c+Vector3(0.,.0,-.871),.0,"host")
  var at=c+Vector3(.0,ht*.5,-1.671 if large else -1.219)
  block(at,Vector3(4.659,ht,.161),brand,[WOOD,PANEL,MARBLE,WOOD,PANEL,WOOD,MARBLE,METAL][studio])
- text3(company[0],at+Vector3(-.493,.658,.094),.333,WHITE,.0,2.943)
+ text3(company[0],at+Vector3(-.493,.658,.094),.333,WHITE,.0,2.943,true,identity_type())
  text3(subtitle(),at+Vector3(-.493,.288,.096),.134,"e7cca6",.0,2.981)
  strip(at+Vector3(.0,ht*.5-.119,.187),Vector3(4.482,.044,.151),PAPER,1.86)
  lamp(c+Vector3(.0,ht-.286,-.611),"ffdbaf",1.293,4.46,true)
  plant(c+Vector3(-2.241,.0,-.542),1.471,wood)
- salon(Vector3(4.541,.0,-inner-1.243),PI,3,brand,wood)
- table_low(Vector3(4.481,.0,-inner-2.34),.879,"c7ac8c")
- plant(Vector3(6.446,.0,-inner-1.159),1.417,wood)
+ if role==0 or role==3:
+  hull(lounge*Vector3(.0,.81,-.59),Vector3(2.426,1.62,.164),lounge.basis.get_euler().y)
+ salon(lounge.origin,lounge.basis.get_euler().y,3,brand,wood)
+ table_low(lounge*Vector3(.0,.0,1.087),.879,"c7ac8c")
+ plant(Vector3(6.699 if role==0 else 6.446,.0,-inner-1.159),1.417,wood)
 
 func slide(q:Vector3,dt:float):
  var near=absf(q.x)<2.174 and absf(q.z+inner)<2.76
@@ -234,16 +243,19 @@ func meeting():
   var n=(deep-2.2)*.5
   divider(Vector3(conf_x,.0,cz+s*(1.1+n*.5)),n,PI*.5)
  text3("會議室   /   BOARDROOM",Vector3(conf_x+.12,1.689,cz+2.31),.119,PAPER,PI*.5,2.18)
- var p=Vector3(-outer+deep*.471,.0,cz)
- var len0=4.76 if large else 3.81
- var yaw=PI*.5 if role%2==1 else .0
- var t=Transform3D(Basis(Vector3.UP,yaw),p)
- block(p+Vector3.UP*.739,Vector3(len0,.111,1.413),["b5956e","62453e","333d47","825b39","b39370","a37c53","443b36","765742"][studio],WOOD,yaw)
+ var t=meeting_frame
+ var p=t.origin
+ var yaw=t.basis.get_euler().y
+ var len0=board_length-1.082 if role==3 else board_length
+ if role==3:
+  for s in [-1.,1.]:
+   hull(t*Vector3(s*(len0*.5+.334),.739,.0),Vector3(.677,.111,1.29),yaw)
+ block(p+Vector3.UP*.739,Vector3(len0,.111,board_width),["b5956e","62453e","333d47","825b39","b39370","a37c53","443b36","765742"][studio],WOOD,yaw)
  for s in [-1.,1.]:
-  box(t*Vector3(s*1.318,.38,.0),Vector3(.179,.72,1.16),CHARCOAL,METAL,yaw)
+  box(t*Vector3(s*minf(1.318,len0*.385),.38,.0),Vector3(.179,.72,1.16),CHARCOAL,METAL,yaw)
   var count0=5 if large else 4
   for j in count0:
-   var chair=t*Vector3((j-(count0-1)*.5)*.871,.0,s*1.241)
+   var chair=t*Vector3((j-(count0-1)*.5)*.871,.0,s*(board_width*.5+.534))
    desk_chair(chair,yaw+(PI if s>0 else .0),true)
    if j==0 and s<0. and role in [1,3]:visitor("lin",chair,yaw,"meeting",2,true)
   for i in [-1.,1.]:
@@ -306,37 +318,101 @@ func pantry():
    post(at,.223,.172,BRASS,METAL)
    post(at-Vector3.UP*.093,.209,.025,PAPER,PANEL,1.87)
  lamp(center+Vector3(-1.28,2.536,.0),"ffdda6",1.664,4.88)
+# Keep the same number and ordering of chairs, desks and screens as the
+# baked suite. A single frame moves each group, including seated occupants,
+# screen quads and collision shapes. Depth is measured from the storefront.
+var banks=[]
+var reception:Vector3
+var lounge:Transform3D
+var meeting_frame:Transform3D
+var board_length:float
+var board_width:float
+
+func arrange():
+ reception=Vector3(-3.985,.0,-inner-(1.695 if large else 1.774))
+ var wait_x=[5.49,3.89,4.54,2.862][role]
+ var wait_z=[1.953,1.29,1.243,1.951][role]
+ var face=[-PI*.5,PI,PI,PI*.5][role]
+ lounge=Transform3D(Basis(Vector3.UP,face),Vector3(wait_x,.0,-inner-wait_z))
+ var center=Vector3(-outer+deep*.471,.0,-inner-deep*.5)
+ var az=[.0,PI*.5,.0,PI*.5][role]
+ meeting_frame=Transform3D(Basis(Vector3.UP,az),center)
+ board_length=4.76 if large else 3.81
+ board_width=[1.87,1.52,1.413,1.684][role]
+ for side in [-1,1]:
+  for row in (2 if large else 1):
+   var x=side*(4.264 if large else 3.68)
+   var z=6.05+maxf(0.,deep-8.226)*.387
+   var angle=.0
+   var pitch=1.534
+   var project=side>0 and row==0 and role!=2
+   if large:z=6.106+row*4.024
+   if project:
+    # Accessible from the pantry and the aisle. The model, proofs and
+    # sample stools need different amounts of standing room.
+    x=[4.337,4.693,0.,3.788][role] if large else 3.693
+    z=[5.381,5.71,0.,5.11][role] if large else z-.611
+   elif role==0:
+    # Longitudinal drafting spine, facing banks of designers.
+    angle=PI*.5
+    pitch=1.252 if large else 1.469
+    z=6.18+row*3.917 if large else z
+    x=side*(4.341 if large else 4.213)
+   elif role==1:
+    # Proof readers turn towards the print island. Copy desks run
+    # crosswise next to the newsroom and its overhead page rail.
+    if large and row:
+     angle=side*PI*.5
+     pitch=1.29
+     z=9.899
+     x=side*4.471
+    elif not large:x=-3.432
+   elif role==2:
+    # Four parallel trading benches with a wide central spine.
+    x=side*((4.061 if row else 4.46) if large else 3.25)
+    if large:z=6.09+row*4.016
+   else:
+    # Small consulting teams, paired on a shallow chevron.
+    angle=(.158 if large else .135)*(1 if row else -1)*side
+    pitch=1.374 if large else 1.467
+    if large:
+     z=6.21+row*3.899
+     x=side*(3.904 if row else 4.653)
+   var pose=Transform3D(Basis(Vector3.UP,angle),Vector3(x,.0,-inner-z))
+   banks.append({"pose":pose,"yaw":angle,"pitch":pitch,"project":project,"side":side,"row":row})
+
 func desks():
  var n=3 if large else 2
- for s in [-1.,1.]:
-  var cx=s*(4.264 if large else 3.68)
-  for j in (2 if large else 1):
-   var z=-inner-(5.961+j*4.044 if large else 6.009)
-   var p=Vector3(cx,.0,z)
-   # All alternatives fit the same work bay. Retain both cross-aisles.
-   if s>0. and j==0 and role!=2:
-    project_bench(p,4.18 if large else 3.06)
-    continue
-   var length=n*1.534
-   block(p+Vector3.UP*.742,Vector3(length,.074,1.552),"ddd4c6" if role!=0 else "a0825f",WOOD)
-   for end in [-1.,1.]:
-    for dz in [-.675,.675]:
-     box(p+Vector3(end*(length*.5-.085),.352,dz),Vector3(.054,.709,.068),CHARCOAL,METAL)
-   box(p+Vector3.UP*.864,Vector3(length,.603,.047),brand,FABRIC)
-   for row in [-1.,1.]:
-    var yaw=0. if row==1. else PI
-    var basis0=Basis(Vector3.UP,yaw)
-    for k in n:
-     var place=p+Vector3((k-(n-1)*.5)*1.534,.779,row*.23)
-     var screen_no=posmod(k+2*j+int(row>0)+index,5)
-     monitor(place,yaw,.575,SCREENS[role],screen_no)
-     if role==2:monitor(place+basis0.x*.566,yaw,.49,11,(screen_no+2)%6)
-     else:magazines(place-basis0.x*.491+basis0.z*.207,.137+yaw,3)
-     var seat=Vector3(place.x,.0,z+row*1.199)
-     desk_chair(seat,yaw+PI)
-     if k==(index+j)%n and row==s:
-      visitor(["ho","lin","chi","wan"][posmod(index+j+int(row>0.),4)],seat,yaw+PI,"type",k,true)
-     if k==0:post(place+basis0*Vector3(-.504,.063,.49),.046,.124,WHITE,PANEL)
+ for bay in banks:
+  var t:Transform3D=bay.pose
+  var p=t.origin
+  var pitch:float=bay.pitch
+  var az:float=bay.yaw
+  var j:int=bay.row
+  if bay.project:
+   project_bench(p,4.18 if large else 3.06)
+   continue
+  var length=n*pitch
+  block(p+Vector3.UP*.742,Vector3(length,.074,1.552),"ddd4c6" if role!=0 else "a0825f",WOOD,az)
+  for end in [-1.,1.]:
+   for dz in [-.675,.675]:
+    box(t*Vector3(end*(length*.5-.085),.352,dz),Vector3(.054,.709,.068),CHARCOAL,METAL,az)
+  box(p+Vector3.UP*.864,Vector3(length,.603,.047),brand,FABRIC,az)
+  for row in [-1.,1.]:
+   var yaw=az+(.0 if row==1. else PI)
+   var axis=Basis(Vector3.UP,yaw)
+   for k in n:
+    var x=(k-(n-1)*.5)*pitch
+    var place=t*Vector3(x,.779,row*.23)
+    var screen_no=posmod(k+2*j+int(row>0)+index,5)
+    monitor(place-axis.x*(.176 if role==2 else .0),yaw,.575,SCREENS[role],screen_no)
+    if role==2:monitor(place+axis.x*.39,yaw,.49,11,(screen_no+2)%6)
+    else:magazines(place-axis.x*.466+axis.z*.207,.137+yaw,3)
+    var seat=t*Vector3(x,.0,row*1.199)
+    desk_chair(seat,yaw+PI)
+    if k==(index+j)%n and row==bay.side:
+     visitor(["ho","lin","chi","wan"][posmod(index+j+int(row>0.),4)],seat,yaw+PI,"type",k,true)
+    if k==0:post(place+axis*Vector3(-.504,.063,.46),.046,.124,WHITE,PANEL)
 
 # Paper proofs use room illumination and the same artwork as the workstations.
 func print_proof(p:Vector3,w:float,angle:float,kind:int,page_no:int):

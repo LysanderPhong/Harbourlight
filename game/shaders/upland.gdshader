@@ -4,6 +4,7 @@ render_mode cull_disabled, specular_disabled, diffuse_lambert_wrap;
 #include "res://shaders/sunline.gdshaderinc"
 uniform sampler2D variation : filter_linear_mipmap, repeat_enable;
 uniform sampler2D broadleaf : filter_linear_mipmap, repeat_disable;
+uniform vec4 woodland=vec4(0.);
 uniform float amber=0.;
 uniform float night=0.;
 uniform float showers=.0;
@@ -59,7 +60,10 @@ void vertex(){
  // The same per-tree seed drives all five cards.
  float reach=grove_horizon-390.*id;
  fringe=smoothstep(reach-744.,reach,d);
- VERTEX*=1.-fringe*fringe;
+ // Real meshes occupy near woodland. Let the distant stand emerge
+ // behind them over a 48 m overlap, including trees near sector seams.
+ float stand=woodland.w>0.?smoothstep(woodland.w-48.,woodland.w-8.,distance(centre,woodland.xyz)):1.;
+ VERTEX*=(1.-fringe*fringe)*stand;
  world=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
  across=normalize(mat3(MODEL_MATRIX)*vec3(cos(UV2.y),.0,-sin(UV2.y)));
  species=vec3(id,fract(dot(centre.xz,vec2(.1234,.9325))),INSTANCE_CUSTOM.w);
@@ -77,7 +81,10 @@ void fragment(){
  float scale=max(length(dx),length(dy));
  float lod=clamp(log2(max(.001,scale*512.))-.486,.0,4.34);
  vec4 field=textureLod(broadleaf,coord,lod);
- ALPHA=field.a;
+ // Ragged margins and small crown openings at middle distance.
+ float fade_detail=1.-smoothstep(230.,740.,distance(world,CAMERA_POSITION_WORLD));
+ float fleck=texture(variation,world.xz*.13+world.y*vec2(.114,.08)).g;
+ ALPHA=field.a-(.084+.25*fleck)*fade_detail;
  ALPHA_SCISSOR_THRESHOLD=mix(.422,.278,mature)+.079*smoothstep(3.2,4.3,lod)+.51*fringe;
  vec3 r=normalize(across);
  vec2 projected=field.rg*2.-1.;

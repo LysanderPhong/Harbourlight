@@ -180,7 +180,7 @@ func prepare(b):
  var high_signs=static_mesh("res://world/CentralHeights.hkm",surface_root,2,false)
  high_signs.visibility_range_end=4916.
  high_signs.visibility_range_end_margin=328.
- preload("res://scripts/foothills.gd").populate(surface_root,b)
+ preload("res://scripts/foothills.gd").populate(surface_root,b,region.woods)
  stops=JSON.parse_string(FileAccess.get_file_as_string("res://world/visits.hkd"))
  metro.setup(self)
  trams=JSON.parse_string(FileAccess.get_file_as_string("res://world/trams.hkd"))
@@ -308,7 +308,7 @@ func static_mesh(path:String,parent:Node3D,layer:int=1,shadows=true) -> MeshInst
  if road_meshes.has(path):p.mesh=road_meshes[path]
  elif wire_meshes.has(path):p.mesh=wire_meshes[path]
  else:
-  var m=library.mesh_from(path)
+  var m=library.mesh_from(path,region)
   if path.begins_with("res://world/paving/") or path.begins_with("res://world/ridge/"):road_meshes[path]=m
   elif path.begins_with("res://world/wires/"):wire_meshes[path]=m
   p.mesh=m
