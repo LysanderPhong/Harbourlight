@@ -64,6 +64,7 @@ var canopy_y=.0
 var wayfinding=[]
 var clockfaces=[]
 var rostrum=.0
+var details
 
 func dimensions(row:Array,building:Array,ground:float):
  tag=int(row[0])
@@ -135,6 +136,12 @@ func build():
  lobby_title=e.suites.entry_name.get_slice(" · ",0)
  logo=lobby_title.replace("大堂","").left(26)
  light_color="e1f1ff" if style in [1,5] else ("e5f5de" if style==3 else "fff0d6")
+ upper=high>7.642 and wide>10.432 and depth>12.571
+ # Existing baked halls must preserve their exact primitive sequence.
+ if tag not in LANDMARKS and not FileAccess.file_exists("res://world/illumination/"+trace_layout+".hkd"):
+  details=preload("res://scripts/atrium_details.gd").new()
+  details.configure(self)
+  theme=accent
  floor_no=clampi(roundi(floors*(.48+.052*posmod(tag,8))),1,floors)
  num_options=mini(3,floors)
  for j in num_options:
@@ -146,14 +153,13 @@ func build():
  if floors<=3:
   for j in num_options:options[j][1]=j+1
   floor_no=options[0][1]
- detail="G    /    "+str(s[5])+"    ·    "+str(count_lifts)+" 部电梯"
+ detail="G    /    "+str(details.title if details else s[5])+"    ·    "+str(count_lifts)+" 部电梯"
  radius=116.
  deck(.0,Vector4(clampf(wide*.514,2.73,6.),5.62,minf(high,7.78),.967),light_color)
  surface.set_shader_parameter("hall",b.tex("stone_lobby_r.png" if style!=2 else "hotel_lobby_r.png"))
  plan_id=posmod(tag>>1,4)
  g.air.env.ambient_light_color=Color("d3e1eb" if style in [1,3,5] else "e9e1d9")
  g.air.env.ambient_light_energy=.315
- upper=high>7.642 and wide>10.432 and depth>12.571
  gallery_y=clampf(high*.473,4.051,5.678)
  if upper:
   cream=["cfccc7","c1d0d2","d8c6a8","deddd2","dcd4c6","cdc7b8"][style]
@@ -162,7 +168,7 @@ func build():
    accent="987855"
    dark="1b292e"
  sunlight=daylight()
- polish(.0,.333 if upper else .294)
+ polish(.0,details.gloss if details else (.333 if upper else .294))
  shell()
  facade()
  ceiling()
@@ -182,6 +188,9 @@ func build():
  tilt=-.059
 
 func shell():
+ if details and not upper:
+  details.shell(self)
+  return
  var w=wide
  var d=depth
  var h=high
@@ -282,6 +291,9 @@ func ceiling():
   elif tag==148554945 or style in [2,5]:linear_atrium()
   elif tag==295407372 or style==4:coffered_atrium()
   else:crown()
+  return
+ if details:
+  details.ceiling(self)
   return
  if style in [1,3,5]:
   var count_x=clampi(roundi(wd*.68),3,12)
@@ -387,7 +399,9 @@ func elevator_lobby():
  for s in [-1.,1.]:
   var space=w-span
   block(Vector3(s*(w+span)*.5,h*.5,z-1.49),Vector3(space,h,3.),cream if style!=2 else accent,MARBLE if style!=2 else WOOD)
-  if space>.78:
+  if details and space>.78:
+   details.lift_wing(self,s,span,space)
+  elif space>.78:
    for j in 4:
     var dx=s*(span+space*(.14+j*.193))
     box(Vector3(dx,h*.5,z+.106),Vector3(.093,h,.23),accent,METAL)
@@ -398,9 +412,11 @@ func elevator_lobby():
  if high-cap>.434 and not upper:
   var ht=minf((h-cap)*.381,1.338)
   var y=cap+(h-cap)*.421
-  box(Vector3(.0,y,z+.115),Vector3(bank_width-.3,ht*1.719,.141),dark,WOOD if style==2 else METAL)
-  text3(logo,Vector3(.0,y+ht*.091,z+.223),ht*.713,"ffe1a4" if style in [0,2,4] else WHITE,.0,bank_width-.512)
-  text3("L  O  B  B  Y       /       L  I  F  T  S",Vector3(.0,y-ht*.457,z+.224),ht*.217,WHITE,.0,bank_width-.617)
+  if details:details.lift_header(self,y,ht)
+  else:
+   box(Vector3(.0,y,z+.115),Vector3(bank_width-.3,ht*1.719,.141),dark,WOOD if style==2 else METAL)
+   text3(logo,Vector3(.0,y+ht*.091,z+.223),ht*.713,"ffe1a4" if style in [0,2,4] else WHITE,.0,bank_width-.512)
+   text3("L  O  B  B  Y       /       L  I  F  T  S",Vector3(.0,y-ht*.457,z+.224),ht*.217,WHITE,.0,bank_width-.617)
  for j in count_lifts:
   var x=3.42*(j-(count_lifts-1.)*.5)
   var label=String.chr(65+j)
@@ -440,6 +456,7 @@ func elevator_lobby():
     strip(Vector3(x-.421,cy,z+.332),Vector3(.012,.571,.009),tone,1.322)
     text3(CNAME[business],Vector3(x+.501,cy+.113,z+.334),.217,WHITE,.0,1.659)
     text3(ENAME[business],Vector3(x+.501,cy-.171,z+.334),.128,"cadde5",.0,1.659,false)
+   elif details and cap>3.48:details.lift_directory(self,j,x,cap)
    else:text3("↑    G – "+str(floors)+" F",Vector3(x,3.118+(cap-3.116)*.482,z+.301),.201,WHITE,.0,1.891)
   var screen=text3("G",Vector3(x,2.773,z+.166),.179,JADE,.0,.74)
   text3(label,Vector3(x-1.411,1.79,z+.076),.375,PAPER)
@@ -470,6 +487,9 @@ func sculpture(at:Vector3):
  post(at+Vector3.UP*.348,.64,.697,dark,MARBLE)
  hull(at+Vector3.UP*1.166,Vector3(1.33,2.31,1.33))
  post(at+Vector3.UP*.706,.543,.038,AMBER,BASIC,1.518)
+ if details and not upper:
+  details.sculpture(self,at)
+  return
  for i in 39:
   var p=TAU*i/39.
   var t=p+TAU/39.
@@ -1189,7 +1209,7 @@ func concierge_round(p:Vector3,yaw:float,w:float):
   if j%4==1:hull(pos+Vector3.UP*.522,Vector3(length0*4.23,1.054,.482),sc)
   var pendant=centre+b0.z*(r+.126)+Vector3.UP*(h-.237+.219*sin(phi*6.13))
   post(pendant,.046,.317,PAPER,BASIC,1.778)
-  rod(pendant+Vector3.UP*.172,Vector3(pendant.x,high-.013,pendant.z),.009,BRASS)
+  rod(pendant+Vector3.UP*(.14 if details else .172),Vector3(pendant.x,high-.013,pendant.z),.009,BRASS)
  var signpost=p+a*Vector3(.0,.633,1.054)
  box(signpost,Vector3(1.416,.386,.097),dark,METAL,yaw)
  text3("接 待 處   /   Reception",signpost+a.z*.069,.105,PAPER,yaw,1.307)
@@ -1298,7 +1318,9 @@ func coffered_atrium():
    for k in range(-3,4):
     box(p+Vector3(k*dx*.092,-.104,.0),Vector3(.117,.118,dz-1.511),accent,METAL)
    if abs(i)==2:continue
+   if details and p.z<=bank_z+2.94:continue
    var d=minf(3.741,(h-gallery_y)*.61)
+   if details and i==0:d=minf(d,(h-gallery_y)*.291)
    var c=p-Vector3.UP*d
    var wt=1.32 if i==0 else .921
    for s in [-1.,1.]:
@@ -1356,13 +1378,14 @@ func wings(side:float,mid:float):
    post(q+Vector3.UP*1.21,.139,.137,"285752",METAL)
    post(q+Vector3.UP*1.136,.123,.019,"ffcf8d",BASIC,2.72)
    box(q+Vector3(side*.218,.88,.091),Vector3(.24,.035,.3),PAPER,PANEL,.13)
-  strip(a+Vector3.UP*(finish-.12),Vector3(.173,.065,length),PAPER,2.8)
+  if details:details.study_light(self,a,finish-.12,length)
+  else:strip(a+Vector3.UP*(finish-.12),Vector3(.173,.065,length),PAPER,2.8)
   if wide>6.:salon(eye,-side*PI*.5,2,textile,dark,"lin")
   lamp(a+Vector3.UP*1.86,"ffd798",1.33,3.95,false)
  elif layout==2:
   # Winter garden: low enclosed planter, radial bench and suspended halo.
   var r=minf(1.48,minf(offset-1.91,wide-offset-.28))
-  var h=minf(finish-.49,4.91)
+  var h=minf(finish-(.779 if details else .49),4.91)
   grove(eye,h,rock,2,wide>4.78)
   for i in 36:
    var phi=TAU*i/36.
@@ -1405,5 +1428,7 @@ func wings(side:float,mid:float):
   if depth-z>span*.5+2.08:
    directory(Vector3(dx,.0,depth-1.22),-side*1.24)
    plant(Vector3(-dx,.0,depth-1.22),1.41,dark)
+ if details and wide>=13.8 and depth>=7.8:
+  details.office_islands(self,side,z)
  if wide>8. and span>=5.77:
   circulate("wing",[Vector3(.91,.028,z+1.63),Vector3(.91,.028,bank_z+1.82),Vector3(-.91,.028,bank_z+1.82),Vector3(-.91,.028,z+1.63)],.181,1.14,4)

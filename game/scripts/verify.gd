@@ -947,6 +947,13 @@ func interior_checks(g):
    floor0.tick(.016)
    tap(KEY_F)
    check(floor0.in_boardroom() and w0.slide_index==1 and floor0.wings[1].slide_index==0,"independent meeting display "+str(tag))
+   if DisplayServer.get_name()!="headless":
+    for wing in floor0.wings:
+     var linked=wing.presenter_screens.size()==wing.slides.size() and wing.board_screens.size()==wing.slides.size()
+     if linked:
+      for i in wing.slides.size():
+       linked=linked and wing.presenter_screens[i].visible==(i==wing.slide_index) and wing.board_screens[i].visible==(i==wing.slide_index)
+     check(linked,"matched presentation screens "+wing.section())
    g.player.position=e.ORIGIN+Vector3.UP*.033
    floor0.tick(.016)
    tap(KEY_E)
@@ -1390,6 +1397,15 @@ func verify_retail(g,e,code,first_tag,amount):
    e.at_door(.02)
   check(e.current>=0 and e.suites.tag==tag,"enter "+str(i),[e.current,e.suites.name_key])
   plans[e.suites.tenant]=true
+  var slug=e.suites.name_key if e.suites.active() else e.b.PLACES[e.current]
+  var styles=preload("res://scripts/shop_interior.gd")
+  var branch=1 if code=="TUC" else 2
+  var node=e.room.get_node_or_null("Fit_"+slug+"_"+str(branch))
+  var valid=node!=null and styles.STORES.has(slug) and e.b.mats.has(slug)
+  if valid:
+   var swatch=styles.FITS[styles.STORES[slug][branch]]
+   valid=node.primitives>0 and e.b.mats[slug].get_shader_parameter("shop_scheme")==swatch[0]
+  check(valid,"location finish "+code+" "+slug)
   if i==0 and is_instance_valid(e.threshold) and e.threshold.running:
    verify_shop_window(g,e,code)
   if e.current>=0:

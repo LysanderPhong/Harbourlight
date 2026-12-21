@@ -4,6 +4,7 @@ const Wing=preload("res://scripts/office_wing.gd")
 const Lookout=preload("res://scripts/office_view.gd")
 const LETTERS=["A","B","C","D"]
 const LABELS=["建築設計","編輯部","金融研究","顧問服務","品牌設計","出版策劃","資產管理","工程顧問"]
+var gallery
 var wings=[]
 var windows=[]
 var edge=24.
@@ -32,14 +33,15 @@ func build():
  start=Vector3(.0,.047,.666)
  tilt=-.019
  radius=123.
+ gallery=preload("res://scripts/office_gallery.gd").new(tag,top)
  var first=maxi(0,["kingway","gazette","highmark"].find(e.suites.name_key))
  var variant=posmod((tag>>4)+top,2)
  var offset=1 if variant==0 else 2
  tenants=[first,(first+offset)%3+4,(first+3-offset)%3,3+variant*4]
  deck(.0,Vector4(3.,4.,clear,.54),"f9e4ca")
  surface.set_shader_parameter("hall",b.tex("stone_lobby_r.png"))
- box(Vector3(0,-.113,0),Vector3(edge*2.,.226,edge*2.),"968e80",FLOOR)
- box(Vector3(0,clear+.09,0),Vector3(2.*edge,.18,2.*edge),"dbd9d2",PANEL)
+ box(Vector3(0,-.113,0),Vector3(edge*2.,.226,edge*2.),gallery.tone[0],FLOOR)
+ box(Vector3(0,clear+.09,0),Vector3(2.*edge,.18,2.*edge),gallery.tone[6],PANEL)
  for k in 4:
   var angle=-k*PI*.5
   var wing=Wing.new()
@@ -62,14 +64,14 @@ func build():
   for sign_s in [-1.,1.]:
    var off=sign_s*(core+1.53)
    box(tf*Vector3(off,.004,-ring*.5),Vector3(.039,.008,ring),"9c8761",METAL,-k*PI*.5)
-   strip(tf*Vector3(sign_s*1.548,clear-.025,-ring*.5),Vector3(.056,.04,ring),PAPER,1.548,-k*PI*.5)
+   strip(tf*Vector3(sign_s*1.548,clear-.025,-(ring+1.89)*.5),Vector3(.056,.04,ring-1.89),gallery.tone[5],1.548,-k*PI*.5)
   var descriptor=LETTERS[k]+"   /   "+str(top)+"0"+str(k+1)
   var ats=tf*Vector3(.0,clear-.337,-core+.39)
   box(ats,Vector3(3.34,.443,.094),"182629",METAL,-k*PI*.5)
   text3("↑   "+descriptor+"    "+LABELS[tenants[k]],ats+tf.z*.055,.182,PAPER,-k*PI*.5,3.02)
   for s in [-1.,1.]:rod(ats+tf.x*s*1.454,ats+tf.x*s*1.454+Vector3.UP*.34,.013,BLACK)
   lamp(tf*Vector3(.0,clear-.371,-core*.6),"ffe1bd",1.253,6.47)
- lamp(Vector3(.0,clear-.46,.0),"f9e2bf",1.56,5.73)
+ gallery.cross_hall(self)
  sun=daylight(true)
  sun.rotation=Basis.looking_at(Vector3(-.42,-.229,.91).normalized(),Vector3.UP).get_euler()
  if not windows.is_empty():
@@ -84,10 +86,10 @@ func service_core(i:float,j:float):
  var width=core-hall
  var mid=(hall+core)*.5
  var c=Vector3(mid*i,clear*.5,mid*j)
- block(c,Vector3(width,clear,width),"8b7864",MARBLE)
+ block(c,Vector3(width,clear,width),gallery.tone[1],MARBLE)
  var face=-i*PI*.5
  var num=2 if width>5. else 1
- var metal="938674" if top%2 else "758087"
+ var metal=gallery.tone[3]
  for index in num:
   var at=Vector3((hall-.086)*i,.0,(mid+(index-(num-1)*.5)*2.58)*j)
   box(at+Vector3.UP*1.208,Vector3(1.819,2.416,.168),"252628",METAL,face)
@@ -101,11 +103,8 @@ func service_core(i:float,j:float):
   strip(at+Vector3(-i*.192,clear-.061,.0),Vector3(1.92,.028,.048),PAPER,2.,face)
  var dir=PI if j>0. else .0
  var panel_pt=Vector3(i*mid,1.466,j*(hall-.046))
- box(panel_pt,Vector3(width-.06,2.889,.074),"524339",WOOD,dir)
- var lead=panel_pt-Vector3(.0,.0,.07*j)
- text3(str(top)+" F",lead+Vector3.UP*.561,.415,"f7d498",dir,1.487)
- for n in 4:
-  text3(LETTERS[n]+"   /   "+str(top)+"0"+str(n+1)+"    "+LABELS[tenants[n]],lead+Vector3.UP*(.155-n*.247),.119,WHITE,dir,width*.846)
+ box(panel_pt,Vector3(width-.06,2.889,.074),gallery.tone[7],WOOD,dir)
+ gallery.core_face(self,i,j,mid,width)
  var end_pt=Vector3(mid*i,1.242,(core+.04)*j)
  var out_dir=0. if j>0 else PI
  box(end_pt,Vector3(1.39,2.487,.076),"474541",WOOD,out_dir)
@@ -114,7 +113,7 @@ func service_core(i:float,j:float):
  for p in [Vector3(i*(core+1.6),clear-.481,j*mid),Vector3(i*mid,clear-.481,j*(core+1.6))]:
   lamp(p,"f7e6d5",1.074,5.16)
  var line_pt=Vector3(i*(core+.06),1.394,j*mid)
- box(line_pt,Vector3(.11,2.782,width-.133),"645243",WOOD)
+ box(line_pt,Vector3(.11,2.782,width-.133),gallery.tone[7],WOOD)
  for n in 13:
   box(line_pt+Vector3(i*.071,.0,(n-6)*width/13.),Vector3(.024,2.756,.034),BRASS,METAL)
  plant(Vector3(i*(core+.69),0.,j*(core+.64)),1.338,"66625b")
