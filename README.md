@@ -1,14 +1,38 @@
 # 暮港 / Harbourlight
 
-[![香港国际机场一号客运大楼 · 离港大厅](docs/terminal-one.png)](docs/terminal-one.png)
-
-| [![空中俯瞰港岛 · 国泰 CX 105](docs/cathay-cx105.png)](docs/cathay-cx105.png) | [![中环海滨 · 黄昏的摩天轮](docs/central-wheel.png)](docs/central-wheel.png) |
-|:---:|:---:|
-| 空中俯瞰港岛 · 国泰 CX 105 | 中环海滨 · 黄昏的摩天轮 |
+《暮港》是一款以香港为舞台的单人离线城市漫游游戏。从飞机舷窗里找出中环的摩天轮，落地后再沿着海滨，走到刚才看见的地方。
 
 **[下载 Windows x64 试玩版 · 0.9.9.3](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.3/Harbourlight-0.9.9.3-Windows-x64.7z)**　·　[下载页面](https://github.com/LysanderPhong/Harbourlight/releases/tag/v0.9.9.3)　·　[SHA-256 校验值](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.3/SHA256SUMS.txt)
 
-《暮港》是一款以香港为舞台的单人离线城市漫游游戏。你可以沿着电车轨道走过港岛街市，坐上双层电车，到上层看招牌和街角从窗边掠过。想换个角度看香港，也可以去赤鱲角机场，挑一个靠窗座位，从空中认出刚刚走过的海滨。
+## 从赤鱲角飞往启德
+
+在香港国际机场，抬头看离港屏，挑一班喜欢的飞机。近机位的玻璃廊桥一直通向舱门，远机位则要坐一程接驳巴士。等巴士停稳，沿登机梯上去，回头还能看到刚刚穿过的停机坪。
+
+| [![香港国际机场 · 一号客运大楼](docs/terminal-one.png)](docs/terminal-one.png) | [![离港大厅 · 旅客视角](docs/departure-hall.png)](docs/departure-hall.png) |
+|:---:|:---:|
+| 香港国际机场 · 一号客运大楼 | 离港大厅 · 旅客视角 |
+
+环港航班把两座机场连在一起。靠窗坐，看港岛的高楼从机翼下掠过。换到机外跟拍，维港两岸就能一起收入画面。飞往游戏重现的启德机场时，留意红白格子山和转弯后迎面而来的跑道。
+
+| [![国泰航空 · 飞越港岛](docs/cathay-cx105.png)](docs/cathay-cx105.png) | [![环港航线 · 空中俯瞰](docs/harbour-above.png)](docs/harbour-above.png) |
+|:---:|:---:|
+| 国泰航空 · 飞越港岛 | 环港航线 · 空中俯瞰 |
+
+## 中环 · 从街口走到海滨
+
+在楼群之间，先听见叮叮声，再看见双层电车驶过路口。沿街往海边走，玻璃幕墙之间的天空慢慢敞开。黄昏时站在摩天轮旁回头看，夕阳正落在写字楼之间。
+
+| [![中环 · 街头视角](docs/hong-kong-tram.png)](docs/hong-kong-tram.png) | [![中环海滨 · 黄昏的摩天轮](docs/central-wheel.png)](docs/central-wheel.png) |
+|:---:|:---:|
+| 中环 · 街头视角 | 中环海滨 · 黄昏的摩天轮 |
+
+## 港铁 MTR · 从中环到东涌
+
+中环站和香港站之间有一段可以亲自走完的换乘通道。循指示走到香港站，在东涌线月台候车。车门打开后进车厢坐下，换个座位看看对面的乘客。到东涌站，从 A 出口回到街上，继续往山脚走。
+
+| [![香港站 · 东涌线月台](docs/mtr-hong-kong.png)](docs/mtr-hong-kong.png) | [![列车内 · 乘客视角](docs/mtr-carriage.png)](docs/mtr-carriage.png) |
+|:---:|:---:|
+| 香港站 · 东涌线月台 | 列车内 · 乘客视角 |
 
 ## 今天想怎么玩？
 
@@ -51,15 +75,19 @@ Windows 64 位玩家只需下载上方的 **.7z 试玩包**。无需登录 GitHu
 | 徒步动作 | 鼠标左键挥拳，**G** 清除当前目标 |
 | 遇到卡位 | **R** 脱困，**Home** 返回中环 |
 
-| [![香港街头 · 双层电车](docs/hong-kong-tram.png)](docs/hong-kong-tram.png) | [![维多利亚港 · 中环天际线](docs/victoria-harbour-dusk.png)](docs/victoria-harbour-dusk.png) |
+| [![中环海滨 · 摩天轮下](docs/central-street.png)](docs/central-street.png) | [![维多利亚港 · 中环天际线](docs/victoria-harbour-dusk.png)](docs/victoria-harbour-dusk.png) |
 |:---:|:---:|
-| 香港街头 · 双层电车 | 维多利亚港 · 中环天际线 |
+| 中环海滨 · 摩天轮下 | 维多利亚港 · 中环天际线 |
 
 ## 搭电车和港铁
 
 **叮叮车**　按 **U** 打开线路图，点击车站，按 **Tab** 切换起点和终点。第一次可以选石塘咀到跑马地，按回车前往车站，搭 T4 到西港城，再换乘 T2。乘车时按 **V** 切换上下层。
 
 **港铁**　按 **I** 查看线路图。走进车站，按 **E** 乘车，在车上按 **V** 换座。想离开站台时按 **Q**。喜欢逛街的话，可以在元朗下车，沿街看看店铺和骑楼。
+
+| [![港铁路线规划 · 中环至东涌](docs/mtr-route.png)](docs/mtr-route.png) | [![抵达东涌站](docs/mtr-tung-chung.png)](docs/mtr-tung-chung.png) |
+|:---:|:---:|
+| 港铁路线规划 · 中环至东涌 | 抵达东涌站 |
 
 **乘客与驾驶**　乘客体验中按 **空格 / E / Enter** 结束当前行程。用 **F** 登上可驾驶的营运电车后，车辆会自动行驶，按 **W / S** 接管驾驶，按 **F** 下车。
 
