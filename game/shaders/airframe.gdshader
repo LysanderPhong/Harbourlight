@@ -792,6 +792,12 @@ void fragment(){
    rgb=mix(rgb,vec3(.002,.225,.067),title_ink(word_br,crop_br,qbr));
   }
   if(edition>=21.)rgb=kai_body(z,b,arc,side,full,false);
+  if(edition==21.){
+   float station=model==1?5.02:4.22;
+   float mark_y=b-(model==1?.431:.713)+1.012;
+   vec2 symbol=vec2(.5+(station-z)/1.391,.5-mark_y/1.397);
+   rgb=mix(rgb,vec3(.99),printmark(symbol,vec4(6.,6.,241.,287.)).a);
+  }
   float facing=sat(.5+.5*local_n.y);
   darken+=.105*(1.-facing)*sat(1.-abs(z/full-.46)*8.);
   darken+=.126*sat(-local_n.y)+.082*sat(-local_n.y)*band(z-32.,9.,10.);

@@ -417,6 +417,10 @@ func mesh_from(path:String,region=null) -> ArrayMesh:
   arr[Mesh.ARRAY_INDEX]=buf.slice(offset,offset+ni*4).to_int32_array()
   offset+=ni*4
   var levels=streams.lookup(stem,idx,v,ni)
+  if key=="aero_nb" and stem in ["a20n_0","a20n_1","a20n_2","a21n_0","a21n_1","a21n_2"]:
+   var gear=preload("res://scripts/hkia_t1/narrow_gear.gd").new()
+   gear.rebuild(arr,4 if stem.begins_with("a20n") else 5,int(stem.right(1)))
+   levels={}
   if path=="res://world/territory/b1586.hkm" and key in ["facade","roof"]:
    preload("res://scripts/hkia_t1/t2_airside.gd").clear_lots(arr)
    levels={}

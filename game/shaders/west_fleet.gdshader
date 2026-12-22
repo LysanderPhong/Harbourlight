@@ -215,12 +215,14 @@ void fragment(){
     col=mix(col,seal.rgb,inside(q)*seal.a);
    }else{
     float l=h-.54*smoothstep(.71,.94,t);
-    col=mix(col,navy,band(l-.04,.371,aa));
-    col=mix(col,red,band(l+.683,.264,aa));
-    col=mix(col,navy,ink(side>.0?0:1,label(vec2(side*(z-8.94),h-1.49),vec2(7.77,1.21))));
+    col=mix(col,navy,band(l-.247,.217,aa));
+    col=mix(col,red,band(l+.244,.219,aa));
+    vec2 stencil=label(vec2(side*(z-57.65),l-.241),vec2(3.12,.244));
+    col=mix(col,white,inside(stencil)*texture(kai_sheet,(vec2(1008.,481.)+clamp(stencil,.0,1.)*vec2(408.,72.))/vec2(1536.,1024.)).a);
+    col=mix(col,navy,ink(side>.0?0:1,label(vec2(side*(z-11.93),h-1.553),vec2(8.28,1.24))));
    }
    // Both titles read left-to-right. The newer cut has raised C/A capitals.
-   vec2 mark=label(vec2(side*(z-(id==3?19.74:18.96)),h-(id==3?1.46:1.48)),vec2(id==3?11.72:13.13,id==3?.785:1.2));
+   vec2 mark=label(vec2(side*(z-(id==3?23.47:18.96)),h-(id==3?1.492:1.48)),vec2(id==3?12.04:13.13,id==3?.711:1.2));
    if(id==2){
     mark.x-=.004*(mark.y-.5);
     if((mark.x>.084 && mark.x<.429)||mark.x>.541)mark.y=(mark.y-.192)/.808;

@@ -17,24 +17,22 @@ vec3 kai_body(float z,float b,float arc,float side,float len,bool small){
  float level=arc-window;
  if(row<.5){
   // 1994 scheme. Titles below the windows, entirely between L1/R1 and L2/R2.
-  vec3 green=vec3(.003,.088,.102);
+  vec3 green=vec3(.002,.097,.091);
   float floor0=-2.24+.27*smoothstep(.66,.94,z/len);
   c=mix(ivory,vec3(.492,.626,.685),smoothstep(floor0-.05,floor0,h0)*(1.-smoothstep(-.43,-.37,h0)));
   float nose=len>69.?5.83:5.03;
   float lip=h0+.085*(1.-smoothstep(.0,3.8,z));
   if(z<nose){
-   c=mix(c,green,smoothstep(-1.58,-1.54,lip)*(1.-smoothstep(-.48,-.43,lip)));
-   c=mix(c,red,1.-smoothstep(.032,.059,abs(lip+1.58)));
-   vec2 q=vec2(.5+(z-nose+.74)/1.39,.5-(lip+1.)/1.15);
-   if(min(q.x,q.y)>.0&&max(q.x,q.y)<1.){
-    float wing=abs(q.y-.66)-.56*(q.x-.09);
-    c=mix(c,ivory,(1.-smoothstep(.01,.04,wing))*smoothstep(-.07,.01,wing+.36*(1.1-q.y)));
-   }
+   c=mix(c,green,smoothstep(-1.74,-1.7,lip)*(1.-smoothstep(-.434,-.386,lip)));
+   c=mix(c,red,1.-smoothstep(.032,.059,abs(lip+1.74)));
   }
-  vec2 title=vec2(.5+side*(12.04-z)/(len>69.?8.68:9.57),.5-(level+1.033)/.96);
-  float upright=(title.x<.081||abs(title.x-.572)<.029)?1.:.842;
-  title.y=(title.y-1.)/upright+1.;
+  vec2 title=vec2(.5+side*((len>69.?11.93:11.79)-z)/(len>69.?8.81:10.02),.5-(level+1.07)/1.082);
   c=mix(c,green,kai_mark(title,vec4(9.,8.,1518.,144.)));
+  if(len>69.){
+   vec2 fleet=vec2(.5+side*(9.99-z)/3.57,.5-(level+1.806)/.301);
+   vec2 reg=vec2(.5+side*(61.38-z)/1.59,.5-(h0-1.016)/.344);
+   c=mix(c,vec3(.008,.013,.017),max(kai_mark(fleet,vec4(11.,481.,591.,72.)),kai_mark(reg,vec4(673.,481.,330.,72.))));
+  }
  }else if(row<1.5){
   float line=h0-.028*max(z-44.,.0);
   c=mix(c,navy,1.-smoothstep(.28,.315,abs(line-.055)));
@@ -46,8 +44,8 @@ vec3 kai_body(float z,float b,float arc,float side,float len,bool small){
  }else{
   vec3 wine=vec3(.421,.002,.018);
   c=mix(ivory,vec3(.538,.652,.713),smoothstep(-2.32*h,-2.26*h,h0)*(1.-smoothstep(-.428*h,-.373*h,h0)));
-  vec2 en=vec2(.5+side*((small?13.15:19.08)-z)/(small?8.23:10.44),.5-(level-(small?.726:.826))/(small?.586:.649));
-  vec2 cn=vec2(.5+side*((small?7.39:11.13)-z)/(small?2.81:4.29),.5-(level-(small?.726:.826))/(small?.66:.716));
+  vec2 en=vec2(.5+side*((small?14.03:19.87)-z)/(small?9.12:10.82),.5-(level-(small?.726:.826))/(small?.586:.649));
+  vec2 cn=vec2(.5+side*((small?7.46:11.26)-z)/(small?2.91:4.31),.5-(level-(small?.726:.826))/(small?.66:.716));
   c=mix(c,wine,max(kai_mark(en,vec4(9.,328.,1518.,144.)),kai_mark(cn,vec4(690.,554.,730.,183.))));
   vec2 crest=vec2(.5+side*((small?3.94:4.32)-z)/(small?.978:1.18),.5-(h0+.17)/(small?1.192:1.55));
   c=mix(c,wine,kai_mark(crest,vec4(1375.,851.,133.,151.)));

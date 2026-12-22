@@ -10,7 +10,7 @@ const HULL=[
 const TIP=[
  Vector3(32.397,9.364,44.618),Vector3(32.4,7.728,49.107),Vector3(30.165,7.973,41.603),
  Vector3(30.06,7.977,43.36),Vector3(17.9,6.973,22.428),Vector3(17.9,6.973,26.739),
- Vector3(32.22,8.305,50.77),Vector3(30.15,7.967,42.67),Vector3(39.875,7.625,51.41)]
+ Vector3(32.22,8.09,50.86),Vector3(30.15,7.967,42.67),Vector3(39.875,7.68,51.08)]
 # Flight deck ceiling stations, matched to flightdeck geometry / hood height.
 const DECK=[Vector2(7.39,3.81),Vector2(7.17,3.07),Vector2(6.77,3.07),
  Vector2(6.7,3.53),Vector2(4.84,2.64),Vector2(4.88,2.55),

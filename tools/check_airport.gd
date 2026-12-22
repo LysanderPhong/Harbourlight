@@ -38,6 +38,7 @@ func run():
  if not failed:
   check_terminal()
   check_west_apron()
+  check_gear_and_tips()
   check_boarding()
   check_t2()
   check_satellite()
@@ -440,3 +441,34 @@ func check_kai_tak():
   check(gap>3. and is_finite(gap),"Kai taxi separation "+str(pair[0]),gap)
  field.traffic(field.THR,57.,false)
  check(field.outbound.visible and field.jets.back().visible,"Kai Tak runway released")
+
+func check_gear_and_tips():
+ # Inspect indexed faces only. Unused source vertices survive a mesh upgrade.
+ for model in ["a20n","a21n","b744","a388"]:
+  for tier in 3:
+   var key=model+"_"+str(tier)
+   var mesh=g.bank.model(key).surface_get_arrays(0)
+   var points=mesh[Mesh.ARRAY_VERTEX]
+   var tags=mesh[Mesh.ARRAY_TEX_UV2]
+   var coords=mesh[Mesh.ARRAY_TEX_UV]
+   var stray=0
+   var panels=0
+   var tyres=0
+   var start=INF
+   var finish=-INF
+   var small=model in ["a20n","a21n"]
+   for i in mesh[Mesh.ARRAY_INDEX]:
+    var v=points[i]
+    var part=roundi(tags[i].x)
+    if small:
+     if part==2 and v.y<.78 and absf(v.z-17.71)<.17:stray+=1
+     if part==12 and coords[i].x< -2. and coords[i].x> -4.:panels+=1
+     if part==13:tyres+=1
+    elif part==3 and v.y>(8.055 if model=="b744" else 8.89):
+     start=minf(start,v.z)
+     finish=maxf(finish,v.z)
+   if small:
+    check(stray==0 and panels>0 and tyres>0,key+" folding gear",[stray,panels,tyres])
+   else:
+    var target=1.24 if model=="b744" else .37
+    check(absf(finish-start-target)<.1,key+" tip chord",finish-start)

@@ -146,8 +146,18 @@ void vertex(){
 	}
 	// Rotate the fan about its local axle before translating the full assembly.
  if(engine_part){
+  // Retain the nacelle datum. Broaden the existing fairing about its spar
+  // and blend the upper joint into the wing, also on the two coarser LODs.
+  float mount_z=body.z-(model==4?12.96:17.46);
+  bool pylon=feature==2 && abs(span-4.85)<.21 && mount_z>-.03 && mount_z<4.02 && body.y>2.18 && body.y<3.25;
+  float join=pylon?smoothstep(2.55,3.1,body.y):0.;
+  if(pylon){
+   VERTEX.x+=sign(body.x)*(span-4.85)*(.47+.43*join);
+   VERTEX.y+=.124*join-.046*(1.-join);
+   VERTEX.z-=.38*(1.-smoothstep(.33,1.71,mount_z));
+  }
   float root=smoothstep(4.2,17.9,4.85);
-  VERTEX.y+=drive.y+(aloft+drive.z+sign(body.x)*drive.w*.034)*root*root*1.45;
+  VERTEX.y+=drive.y*(1.-join)+(aloft+drive.z+sign(body.x)*drive.w*.034)*root*root*1.45;
  }
  local_n=NORMAL;
 	wn=normalize(MODEL_NORMAL_MATRIX*NORMAL);
@@ -597,14 +607,46 @@ void fragment(){
 	}else if(part==12){
 		rgb=mix(pow(COLOR.rgb,vec3(2.2)),vec3(.33,.35,.37),.5);
 		metal=.66;spec=.345;cc=.28;
+  if(UV.x< -4.){
+   float r=UV.y;
+   float phase=body.z<14.?nose_leg.y:truck.z;
+   float angle=atan(body.y-(body.z<14.?.38:.56),body.z-(body.z<14.?5.07:17.71)+.00001)+phase;
+   float spokes=smoothstep(.29,.72,cos(angle*10.))*band(r-.362,.056,.024);
+   float bolts=smoothstep(.51,.87,cos(angle*12.))*band(r-.249,.019,.015);
+   rgb=vec3(.52,.544,.55)*(.74+.244*band(r-.443,.026,.013)-.66*spokes+.34*bolts-.47*band(r-.143,.027,.022));
+   spec=.41;metal=.54;
+  }else if(UV.x< -2.){
+   rgb=pow(COLOR.rgb,vec3(2.2));
+   float h=body.y;
+   float z0=body.z-(body.z<14.?5.07:17.71);
+   float seam=band(abs(z0)-.248,.009,.009)*band(h-1.876,.37,.029);
+   rgb*=1.-.18*seam;
+   metal=.27;spec=.371;
+  }
 	}else if(part==13){
-		rgb=vec3(.055,.058,.063);
-		spec=.722;metal=.0;cc=.0;
-		rgb*=.81+.23*grain;
-		rgb*=1.-.533*band(tile(UV.y,.059),.006,aa);
+  vec3 axle=vec3(body.z<14.?.25:3.795,body.z<14.?.38:.56,body.z<14.?5.07:17.71);
+  vec2 point=(body.yz-axle.yz)/axle.y;
+  float r=length(point);
+  float shoulder=abs(UV.y);
+  float phase=body.z<14.?nose_leg.y:truck.z;
+  float speed=body.z<14.?nose_leg.z:truck.w;
+  float t=UV.x-phase;
+  float aa0=clamp(fwidth(UV.y),.004,.26);
+  float grooves=min(abs(shoulder-.51),abs(shoulder-.173));
+  float cuts=(1.-smoothstep(.032,.051+aa0,grooves))*(1.-smoothstep(.09,.24,aa0));
+  float rib=band(r-.599,.012,.018)+band(r-.844,.011,.021);
+  float mark=band(r-.725,.063,.027)*smoothstep(.92,.98,cos(t*31.))*(1.-speed);
+  rgb=vec3(.038,.04,.043)*(.87+.13*grain+.36*rib+.85*mark+.49*smoothstep(.83,.99,r)-.76*cuts);
+  spec=.645+.247*cuts;metal=.013;cc=.0;
 	}else{
 		// fairings, pylons, flap-track canoes, aerials
 		rgb=vec3(.78,.81,.83);
+  float bracket=body.z-(model==4?12.96:17.46);
+  if(part==2 && abs(abs(body.x)-4.85)<.21 && bracket>-.03 && bracket<4.02 && body.y>2.18 && body.y<3.25){
+   float seam=band(bracket-1.44,.017,.016)+band(body.y-2.644,.013,.012);
+   rgb=mix(vec3(.244,.299,.334),vec3(.633,.673,.71),smoothstep(2.32,2.84,body.y));
+   rgb*=1.-.39*seam-.24*smoothstep(2.89,3.15,body.y);
+  }
 		darken+=.08*(1.-sat(.5+.5*local_n.y));
 		rgb*=1.-darken;
 		metal=.22;spec=.30;
