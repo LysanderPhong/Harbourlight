@@ -4,7 +4,13 @@ uniform sampler2D ca_titles:source_color,filter_linear_mipmap_anisotropic,repeat
 uniform sampler2D airchina:source_color,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform sampler2D tails:source_color,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform sampler2D pacific:source_color,filter_linear_mipmap_anisotropic,repeat_disable;
-uniform sampler2D sunset:source_color,filter_linear_mipmap,repeat_enable;
+uniform sampler2D sky_tex:source_color,filter_linear_mipmap,repeat_enable;
+uniform float sky_yaw=.26;
+uniform float gain=.83;
+uniform float night=.22;
+uniform float warmth=1.;
+uniform float showers=0.;
+#include "res://shaders/gold.gdshaderinc"
 uniform sampler2D operating_logos:source_color,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform sampler2D fleet_fins:source_color,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform sampler2D EK_arabic:filter_linear_mipmap_anisotropic,repeat_disable;
@@ -271,7 +277,6 @@ void fragment(){
   glass=max(edge(win,aa),edge(wind,aa)*smoothstep(.042,.082,frame));
   col=mix(col,mix(vec3(.005,.009,.016),vec3(.041,.087,.134),smoothstep(-.38,.36,dy)),glass);
   if(abs(b)<.31 && fract(sin(floor(z/pitch)*24.67)*354.4)>.69)col=mix(col,vec3(.15,.176,.205),glass*smoothstep(.015,.074,b));
-  rough=mix(.279,.105,glass);
   if(wind<.0){
    float gleam=smoothstep(-.15,.42,dy);
    col=mix(col,vec3(.108,.211,.263),glass*gleam*.53);
@@ -280,7 +285,6 @@ void fragment(){
  }else if(tag==6){
   vec3 fin_axis=normalize(mat3(VIEW_MATRIX)*axis);
   NORMAL=normalize(mix(NORMAL,fin_axis*(body.x<0.?-1.:1.),.75));
-  rough=.39; metal=.037;
   float v=UV.y;
   col=white;
   float z0=jumbo?64.47:classic?58.77:superjet?65.05:55.72;
@@ -383,24 +387,106 @@ void fragment(){
    vec2 logo_uv=label(vec2(side*(l-2.06),y-(x>21.?4.13:3.06)),vec2(1.62,1.66));
    col=mix(col,vec3(.611,.34,.06),inside(logo_uv)*texture(EK_calligraphy,clamp(logo_uv,.0,1.)).a);
   }
-  rough=.212;
  }else if(tag==3||tag==4){
-  col=mix(vec3(.51,.548,.57),vec3(.779,.814,.829),smoothstep(.04,.21,UV.x));
-  col*=1.-.22*band(UV.x-.76,.002,.003)-.073*band(UV.x-.15,.003,.004);
+  // Keep the wing box, slats and trailing surfaces distinct in direct sun.
+  float chord=UV.x;
+  float span=UV.y;
+  float dc=max(.0006,fwidth(chord)*.57);
+  float ds=max(.0004,fwidth(span)*.57);
+  float hinge=tag==3?.73:.675;
+  float box=smoothstep(.135,.15,chord)*(1.-smoothstep(hinge-.015,hinge,chord));
+  col=mix(vec3(.54,.588,.628),vec3(.314,.359,.397),box*.81);
+  float cut=max(band(chord-hinge,.0031,dc),band(chord-.143,.0019,dc));
+  float bay=abs(fract(span*(tag==3?10.:5.)+.14)-.5);
+  float slots=band(bay,.008,ds*(tag==3?10.:5.))*(1.-box);
+  col*=1.-.47*cut-.27*slots-.085*band(chord-.59,.0016,dc);
   if(tag==3 && x>(jumbo?31.48:classic?29.:superjet?39.65:29.))col=id==6?red:id==4||id==1?navy:white;
  }else if(tag==13){rough=.87;metal=.0;}
- else if(tag==5||tag==11||tag==12){metal=.61;rough=.315;}
+ else if(tag==11){metal=.61;rough=.315;}
  else if(tag==8){EMISSION=col*2.2;}
- vec3 n=normalize(wn);
- vec3 p=(INV_VIEW_MATRIX*vec4(VERTEX,1.)).xyz;
- vec3 eye=normalize(CAMERA_POSITION_WORLD-p);
- vec3 reflected=reflect(-eye,n);
- vec2 env=vec2(.5+atan(reflected.x,reflected.z)/6.283185,acos(clamp(reflected.y,-1.,1.))/3.141593);
- float fres=pow(1.-abs(clamp(dot(n,eye),-1.,1.)),3.);
- vec3 shine=textureLod(sunset,env,2.8).rgb;
- if(tag!=13)EMISSION+=shine*(.027*fres+.064*glass+.013*metal);
+ // View-dependent top coat. Use the sky rotation shared by the harbour
+ // and glazing. Keep the lower hemisphere darker than the open sky.
+ bool skin=tag==1 || tag==6 || tag==7;
+ bool foil=tag==3 || tag==4;
+ float coat=.0;
+ float coat_blur=.22;
+ if(skin || foil || tag==5 || tag==12){
+  vec3 n=tag==6?normalize(mat3(INV_VIEW_MATRIX)*NORMAL):normalize(wn);
+  vec3 eye=mat3(INV_VIEW_MATRIX)*VIEW;
+  if(dot(eye,n)<.0)n=-n;
+  float facing=clamp(dot(eye,n),.0,1.);
+  vec3 ray=reflect(-eye,n);
+  float rim=pow(1.-facing,3.);
+  float up=clamp(ray.y,.0,.99999);
+  vec2 env=vec2(.5+(atan(ray.x,ray.z)-sky_yaw)*.15915494,acos(up)*.31830989);
+  // The lip is polished alloy. Only the very front of the wing is bare.
+  float alloy=tag==5?1.:tag==12?.62:.0;
+  if(foil)alloy=1.-smoothstep(.014,.034,UV.x);
+  float diffuse_sky=smoothstep(-.21,.16,ray.y);
+  float aa_ray=clamp(fwidth(ray.y),.002,.42);
+  float horizon=exp2(-abs(ray.y-.056)*18.);
+  float altitude=clamp(ray.y*.5+.5,.0,1.);
+  float visibility=gain*(1.-.59*showers);
+  float lod=mix(foil?3.35:2.45,1.55,max(alloy,glass));
+  // At sunset the visible sky uses the HDR mountain dome. Sample its
+  // broad radiance only, without repeating the cloud scattering pass.
+  vec3 sky;
+  if(amber>.5){
+   vec3 dome=normalize(vec3(ray.x,max(.001,ray.y),ray.z));
+   sky=min(textureLod(mountain_sky,skydome(dome),lod).rgb,vec3(2.4));
+   sky*=mix(vec3(.59,.76,.92),vec3(1.,.89,.72),smoothstep(.5,1.,dot(ray,solar)));
+  }else sky=textureLod(sky_tex,env,lod).rgb;
+  vec3 haze=mix(vec3(.69,.81,1.),vec3(1.,.815,.601),warmth);
+  vec3 ground=mix(vec3(.24,.23,.218),vec3(.095,.166,.226),aloft);
+  vec3 field=mix(ground,sky*1.16+vec3(.062,.089,.13),diffuse_sky);
+  field+=haze*horizon*(.63+.44*warmth);
+  // A thin, filtered highlight from the luminous upper edge of the sky.
+  // It travels with the reflected direction rather than a painted stripe.
+  float cloud=ray.y-.62-.093*ray.x+.054*ray.z;
+  float spread=.065+.64*aa_ray;
+  float edge_light=exp2(-cloud*cloud/(spread*spread))*.065/spread;
+  field+=mix(vec3(.64,.83,1.),haze,.33)*edge_light*(1.16+.38*min(1.,photopic(sky)));
+  float sun=clamp(dot(ray,solar),.0,1.);
+  vec3 light=mix(vec3(.96,.976,1.),vec3(1.,.71,.39),warmth);
+  field+=light*(1.-night)*(1.-showers)*(1.15*pow(sun,22.)+3.6*pow(sun,170.));
+  field*=visibility*(1.-.73*night*night);
+  float lacquer=skin?1.-glass:.0;
+  float finish=foil?.52:tag==6?.38:1.;
+  float gleam=(.136+.255*rim)*finish;
+  // Retain dark lettering under the clearcoat; windows and alloy are separate.
+  float luma=dot(col,vec3(.21,.72,.07));
+  float chroma=max(col.r,max(col.g,col.b))-min(col.r,min(col.g,col.b));
+  gleam*=(.33+.67*smoothstep(.015,.51,luma))*(1.-.33*chroma);
+  gleam=mix(gleam,.096+.24*rim,glass);
+  gleam=mix(gleam,.53+.31*rim,alloy);
+  // Curved pale fuselages lose their form under uniform ambient light.
+  // Reduce diffuse bounce on surfaces facing the apron or the water.
+  float wrap=smoothstep(-.86,.68,n.y);
+  float form=.38+.47*wrap+.032*altitude;
+  float pigment=smoothstep(.06,.68,luma);
+  col*=mix(1.,form,lacquer*(.53+.47*pigment));
+  if(tag==1 || tag==7){
+   // Aircraft skin panels and cowl joints are flush. Fade under one pixel.
+   float station=tag==1?1.065:1.32;
+   float line=(fract((z+.115)/station+.5)-.5)*station;
+   float resolve=1.-smoothstep(.018,.105,aa);
+   float joint=band(line,.004,aa)*resolve;
+   col*=1.-.165*joint*lacquer;
+   gleam*=1.+.058*resolve*cos(z*6.283185/station)-.31*joint;
+  }
+  if(foil)col*=.93;
+  col=mix(col,vec3(.56,.598,.63),alloy);
+  metal=mix(foil?.17:.025,.88,alloy);
+  rough=mix(foil?.32:tag==6?.247:.188,.116,glass);
+  rough=mix(rough,.177,alloy);
+  coat=mix((tag==6?.32:.69)*lacquer,.29,alloy);
+  coat_blur=tag==6?.265:.204;
+  EMISSION+=field*gleam;
+ }
  ALBEDO=col;
  ROUGHNESS=rough;
  METALLIC=metal;
- SPECULAR=tag==6?.22:.45;
+ SPECULAR=.43;
+ CLEARCOAT=coat;
+ CLEARCOAT_ROUGHNESS=coat_blur;
 }

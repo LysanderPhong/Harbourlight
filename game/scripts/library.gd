@@ -58,6 +58,7 @@ func _init():
  create("flightdeck",preload("res://shaders/flightdeck.gdshader"),{})
  create("aero",preload("res://shaders/airframe.gdshader"),{"ca_titles":tex("ca_titles.png"),"airchina":load("res://art/air_china_wordmark.svg"),"emblems":tex("pac_detail054.png"),"pacific":tex("pacific.png"),"marques":tex("airmarks.png"),"tails":tex("air_fins.png"),"wordmarks":tex("air_titles.png"),"noise_map":tex("flow.png"),"sunset":tex("evening.jpg")})
  create("aero_nb",preload("res://shaders/airframe_nb.gdshader"),{"emblems":tex("pac_detail054.png"),"wordmarks":tex("air_titles.png"),"noise_map":tex("flow.png"),"sunset":tex("evening.jpg")})
+ create("west_airframe",preload("res://shaders/west_fleet.gdshader"),{"sky_tex":tex("amber.jpg")})
  create("coach",preload("res://shaders/coach.gdshader"),glazing)
  create("windscreen",preload("res://shaders/windscreen.gdshader"),glazing)
  for skin in ["coach","windscreen"]:mats[skin].set_shader_parameter("caps",tex("wetcap.png"))
