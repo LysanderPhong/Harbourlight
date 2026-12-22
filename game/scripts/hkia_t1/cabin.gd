@@ -294,6 +294,8 @@ func prepare_cabin_style():
  surface.set_shader_parameter("to_cabin",global_transform.translated_local(origin).affine_inverse())
  surface.set_shader_parameter("grade",drop/15.5)
  surface.set_shader_parameter("narrow_liner",not is_widebody())
+ surface.set_shader_parameter("upper_level",deck_rise() if twin() else .0)
+ surface.set_shader_parameter("upper_span",upper_width() if twin() else .0)
  surface.set_shader_parameter("collection",float(chairs.theme))
  surface.set_shader_parameter("divider",b.mats.aero.get_shader_parameter("festival_ink"))
  surface.set_shader_parameter("mood_color",Color(mood_tint))
@@ -613,6 +615,7 @@ func windows(s,end,cross_at):
    if (model==4 and absf(local_z-14.9)<1.33) or (model==5 and (absf(local_z-13.69)<.84 or absf(local_z-25.0)<1.28)):opened=false
   box(w,Vector3(.066,.631,.469),SHELL,TILE,0.,0. if opened else .01)
   if opened:
+   if s>0.:chairs.windows.append(Vector2(z,h))
    if airborne and s>0.:sightlines.append(Vector2(z,h))
    reveal(s,z,h)
    box(w+Vector3(s*.05,0,0),Vector3(.009,.532,.379),"a8c8d2",GLASS)

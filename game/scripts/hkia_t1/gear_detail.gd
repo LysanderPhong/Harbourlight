@@ -18,17 +18,27 @@ var model=0
 # A dished end cap over each exposed hub. Positions come from the rim
 # extents in the source mesh. UV is the local rotating brake-face plane.
 func hub_face(p,s,r,front):
- var facing=Vector3.RIGHT*s
- var kind=1. if front else 2.
- batch.set_uv2(Vector2(.0,kind))
+ # Section coordinates are radius and axial relief as fractions of
+ # rim radius. Build a dished web, bearing boss and returned rim lip.
+ var section=[Vector2(.0,.182),Vector2(.214,.182),Vector2(.293,.048),Vector2(.78,.014),Vector2(.91,.086),Vector2(1.,.0)]
+ batch.set_uv2(Vector2(.0,1. if front else 2.))
  batch.set_color(POLISHED)
- for i in 32:
-  var a=Vector2.from_angle(i*TAU/32.)
-  var b=Vector2.from_angle((i+1)*TAU/32.)
-  for uv in [Vector2.ZERO,b,a] if s>0. else [Vector2.ZERO,a,b]:
-   batch.set_uv(uv)
-   batch.set_normal(facing)
-   batch.add_vertex(p+Vector3(.0,uv.x,uv.y)*r)
+ var spoke=PackedVector2Array()
+ for i in 25:spoke.append(Vector2.from_angle(i*TAU/24.))
+ for j in range(1,section.size()):
+  var inner=section[j-1]
+  var outer=section[j]
+  var slope=(outer.y-inner.y)/(outer.x-inner.x)
+  var order=[0,1,3,0,3,2] if s<0. else [0,3,1,0,2,3]
+  for i in 24:
+   for v in (3 if j==1 else 6):
+    var k=order[v]
+    var q=inner if k%2==0 else outer
+    var dir=spoke[i+(k>>1)]
+    var uv=dir*q.x
+    batch.set_uv(uv)
+    batch.set_normal(Vector3(s,-dir.x*slope,-dir.y*slope).normalized())
+    batch.add_vertex(p+Vector3(s*q.y,uv.x,uv.y)*r)
  batch.set_uv(Vector2.ZERO)
  batch.set_uv2(Vector2.ZERO)
 
@@ -86,6 +96,17 @@ func leg(x,y,z,top,size0,rows):
   rod(anchor,bend,.023*size0,RUBBER)
   rod(bend,hub+span*.32*s,.025*size0,RUBBER)
  rod(knee-span*.168,knee+span*.168,.077*size0,HINGE)
+ # Fork bosses, exposed stub axles and line clamps stay inside each
+ # truck's own hinge group and share the leg's compression transform.
+ for s in [-1.,1.]:
+  rod(knee+span*.143*s,knee+span*.187*s,.091*size0,POLISHED)
+  var union=hub+up*.48-aft*.312+span*.14*s
+  rod(union-up*.034,union+up*.034,.048*size0,HINGE)
+  rod(hub+span*.075*s,hub+span*.276*s,.097*size0,POLISHED)
+  if front:
+   var socket=hub+span*.167*s
+   rod(socket,hub+up*.716+span*.114*s,.075*size0,PAINT)
+   rod(socket,hub+span*.249*s,.125*size0,HINGE)
  if rows>1:
   var reach=.785*(rows-1)
   rod(hub-Vector3.BACK*reach,hub+Vector3.BACK*reach,.174,HINGE)
@@ -120,6 +141,7 @@ func make(jet,m):
  mat.shader=preload("res://shaders/oleo.gdshader")
  mat.set_shader_parameter("family",m)
  batch.set_material(mat)
+ batch.index()
  detail.mesh=batch.commit()
  detail.extra_cull_margin=6.
  jet.add_child(detail)

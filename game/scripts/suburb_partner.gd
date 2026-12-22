@@ -3,6 +3,7 @@ extends Node3D
 const CODES=["TUC","YUL","SHT"]
 const Stalls=preload("res://scripts/suburb_partner/street_stalls.gd")
 const Errands=preload("res://scripts/suburb_partner/errands.gd")
+var press=preload("res://scripts/suburb_partner/press.gd").new()
 var caller
 const Trip=preload("res://scripts/suburb_partner/day_trip.gd")
 var trip
@@ -67,10 +68,12 @@ func update_area(g,pos:Vector3,force:bool=false) -> void:
   var gate=m.gate_id(int(m.codes[active]))
   caller=Errands.new()
   caller.meet(kit,g,active,m.arrival_point(gate),m.doors[gate].yaw)
+  press.build(kit,g,active,m.arrival_point(gate),m.doors[gate].yaw)
  else:entries[active].new().build(kit)
  kit.finish()
 
 func clear_area():
+ press.leave()
  trip=null
  caller=null
  stall=null
@@ -86,7 +89,9 @@ func tick(g,dt:float) -> void:
  if timer<=0.:update_area(g,g.player.position)
  if trip:trip.tick(g,dt)
  if stall:stall.tick(g,dt)
- if caller:caller.tick(g,dt)
+ if caller:
+  caller.tick(g,dt)
+  press.tick(g,dt)
  if kit!=null and not kit.decks.is_empty() and g.explore.current<0 and not g.cars.driving:
   kit.follow(g)
 
@@ -96,7 +101,10 @@ func street_y(x:float,z:float,ref:float,original:float) -> float:
 func nearby(g):
  if not enabled or kit==null or g.explore.current>=0 or g.cars.driving:return ""
  if trip and trip.nearby(g.player.position):return "outing"
- if stall:return active if stall.nearby(g) else ""
+ if stall and stall.nearby(g):return active
+ var event=press.near(g)
+ if event!="":return event
+ if stall:return ""
  var p=g.player.position
  for id in kit.spots:
   var q=p-kit.spots[id]
@@ -105,12 +113,16 @@ func nearby(g):
  return ""
 
 func hint(g) -> String:
- if caller:return caller.hint(g) if nearby(g)!="" else ""
+ var local_key=nearby(g)
+ if local_key in ["desk","frame"]:return press.hint(g,local_key)
+ if caller:return caller.hint(g) if local_key!="" else ""
  if stall:
-  var key=nearby(g)
+  var key=local_key
   if key=="outing":return trip.hint()
-  return stall.hint(g) if key!="" else ""
- match nearby(g):
+  if key=="brief":return "查看采访单  ·  "+press.brief(g)
+  if key=="":return ""
+  return stall.hint(g)
+ match local_key:
   "TUC":return "重看东涌印记" if memory.has("TUC") else "盖下东涌旅途印记"
   "info":return "查看昂坪方向步行图"
   "YUL":return "再尝一块老婆饼" if memory.has("YUL") else "拿取试食老婆饼"
@@ -120,6 +132,12 @@ func hint(g) -> String:
 func interact(g) -> bool:
  var key=nearby(g)
  if key=="":return false
+ if key=="brief":
+  g.notice(press.brief(g),3.)
+  return true
+ if key in ["desk","frame"]:
+  press.act(g,key)
+  return true
  if key=="outing":
   trip.visit(g,memory)
   return true
@@ -144,6 +162,7 @@ func progress() -> Dictionary:
 func restore(data:Dictionary) -> void:
  memory.clear()
  Errands.restore(memory,data)
+ press.restore(data,memory)
  for code in Trip.SPOTS:
   var name0="visit_"+code
   if typeof(data.get(name0))==TYPE_BOOL and data[name0]:memory[name0]=true

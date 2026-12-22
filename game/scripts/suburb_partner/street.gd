@@ -114,6 +114,10 @@ func material(kind):
  var m=StandardMaterial3D.new()
  m.vertex_color_use_as_albedo=true
  m.roughness=.62
+ if kind=="newsprint":
+  m.roughness=.98
+  m.metallic_specular=.08
+  m.diffuse_mode=BaseMaterial3D.DIFFUSE_LAMBERT
  if kind=="contact":
   m.roughness=1.
   m.metallic_specular=0.

@@ -11,7 +11,7 @@ static func build(hall):
   var thin=dims.min_axis_index()
   var a=t.basis[(thin+1)%3]
   var b=t.basis[(thin+2)%3]
-  if a.length_squared()<3.24 or b.length_squared()<3.24 or a.length_squared()*b.length_squared()<45.:continue
+  if a.length_squared()<1.2 or b.length_squared()<1.2 or a.length_squared()*b.length_squared()<12.:continue
   a*=.494
   b*=.494
   var i=vertices.size()

@@ -25,9 +25,12 @@ uniform sampler2D inserts : source_color,filter_linear_mipmap_anisotropic,repeat
 varying flat int kind;
 varying vec3 p;
 varying flat float variation;
+uniform vec3 cove_tint : source_color = vec3(1.);
+varying flat vec2 window_light;
 void vertex(){
  kind=int(UV2.x+.5);
  variation=mod(INSTANCE_CUSTOM.x,2.);
+ window_light=vec2(INSTANCE_CUSTOM.w>.5?1.:-1.,fract(INSTANCE_CUSTOM.w)/.39);
  float load0=INSTANCE_CUSTOM.x>1.5?1.0:0.0;
  if(INSTANCE_ID==seated_index)load0=load_factor;
  else if(INSTANCE_ID==released_index)load0=recovery;
@@ -229,6 +232,33 @@ void fragment(){
   sheen=hide?.053:.164;
   spec=hide?.44:.26;
   if(hide)coat=.098;
+  // Thread direction follows the cushion, not the camera. Fade relief
+  // before a repeat projects below two pixels to avoid distant shimmer.
+  if(kind==1 || kind==2 || kind==20){
+   vec2 panel=kind==1?p.xz:p.xy;
+   float hand=sign(panel.x);
+   vec2 bias=vec2(panel.x,panel.y+.27*abs(panel.x));
+   float wale=bias.y*(premium&&!value_service?21.:53.);
+   float edge=1.-smoothstep(.091,.158,dx);
+   float band=1.-smoothstep(.15,.49,fwidth(wale));
+   float profile=sin(wale*6.28318)*band*edge;
+   float cushion=kind==20?.29:1.;
+   vec3 across=normalize(local_ray);
+   vec3 along=kind==1?normalize(cross(local_ray,local_up)):local_up;
+   vec3 slope=(along+hand*.27*across)*profile;
+   float seam_x=dx-(kind==20?.104:.145);
+   float welt=exp(-abs(seam_x)*127.)*(1.-smoothstep(.005,.024,fwidth(seam_x)));
+   slope+=across*(hand*2.2*sign(seam_x)*welt);
+   n=normalize(n+(slope-dot(slope,n)*n)*(.085*cushion));
+   rough=clamp(rough-.052*profile*cushion-.041*welt,.31,.89);
+   color*=1.-.21*welt+.033*cushion*profile;
+   if(kind==2 && premium && !value_service){
+    vec2 pleat=vec2(bias.y,bias.y-.54*abs(panel.x))*17.;
+    vec2 stitch=abs(fract(pleat)-.5);
+    float seam=1.-smoothstep(.0,.084,min(stitch.x,stitch.y));
+    color*=1.-.25*seam*edge*band;
+   }
+  }
   float side=1.-smoothstep(.105,.19,dx);
   if(kind==1)seams*=1.-.52*smoothstep(.0,.12,p.z)*side;
   if(kind==28||kind==2){
@@ -268,7 +298,16 @@ void fragment(){
  float rail=exp(-abs(ry-.76)*25.)*smoothstep(.18,.69,rx);
  float side_light=exp(-abs(ry-.135)*8.)*smoothstep(.64,.935,rx);
  vec3 highlights=(rail*vec3(1.,.89,.731)+side_light*vec3(.63,.821,1.))*(.19+.52*grazing);
- float fill=.134+.16*smoothstep(-.68,.91,up);
+ // Cooler, directional bounce beside open windows. Use warmer
+ // overhead light near the aisle and keep the seat underside in shade.
+ float rim_light=smoothstep(-.43,.92,dot(n,local_ray)*window_light.x);
+ float sun=window_light.y*rim_light*smoothstep(.34,1.05,p.y);
+ float top=smoothstep(-.68,.91,up);
+ vec3 fill=vec3(.104,.101,.096)+vec3(.176,.158,.133)*top;
+ fill+=cove_tint*(.056*top+.033*smoothstep(.77,1.38,p.y));
+ fill+=vec3(.245,.308,.388)*sun;
+ highlights+=vec3(.19,.235,.29)*side_light*window_light.y;
+ if(cloth || hide)fill+=vec3(.095,.089,.078)*grazing*(.4+top);
  ao*=clamp(seams,.19,1.);
  ALBEDO=color*ao*.88;
  NORMAL=n;

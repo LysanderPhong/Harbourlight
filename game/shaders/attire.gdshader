@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled,diffuse_burley,specular_schlick_ggx;
+// Shared by the costume and face. Slot 5 belongs to eye fixation.
+instance uniform vec4 resident_detail : instance_index(6) = vec4(0.0);
 // The colour, exposure relief and original pattern are independent. The
 // source textures are authored for seven different garment layouts.
 uniform sampler2D textile:source_color,filter_linear_mipmap_anisotropic,repeat_disable;
@@ -99,6 +101,11 @@ void fragment() {
   strength=.685;
   sheen=.014;
  }
+ // Satin catches a narrower highlight on the ridge of each fold.
+ float ridge=smoothstep(.51,.83,tailor.a);
+ float wet=max(damp,resident_detail.x);
+ rough+=.062*resident_detail.z-.109*ridge;
+ cloth*=vec3(1.)+resident_detail.y*vec3(.105,.024,-.089);
  float shade=tailor.b;
  float valley=clamp((.48-tailor.a)*.647,.0,.171);
  vec2 perturb=(normal0.xy-.5)*original*.79+(tailor.rg-.5)*strength;
@@ -106,9 +113,9 @@ void fragment() {
  NORMAL_MAP=vec3(clamp(.5+perturb+warp,vec2(.081),vec2(.919)),1.);
  NORMAL_MAP_DEPTH=.912;
  float threads=mix(.77,1.,ao)*mix(.69,1.,shade);
- ALBEDO=clamp(cloth*brightness*(1.-.162*damp)*threads*(1.+.051*height-valley),vec3(.0027),vec3(.971));
- SPECULAR=.233+.245*sheen;
- ROUGHNESS=clamp(rough+local.r*.09-.26*damp,.396,.925);
+ ALBEDO=clamp(cloth*brightness*(1.-.162*wet)*threads*(1.+.051*height-valley),vec3(.0027),vec3(.971));
+ SPECULAR=.233+.245*sheen+.064*ridge+.065*wet;
+ ROUGHNESS=clamp(rough+local.r*.09-.26*wet,.396,.925);
  RIM=.153+sheen*.29;
  RIM_TINT=.824;
  AO=clamp(ao*shade,.214,1.);

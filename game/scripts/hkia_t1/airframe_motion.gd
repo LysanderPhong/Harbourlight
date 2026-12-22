@@ -41,7 +41,7 @@ func reset():
  prev_roll=.0
  prev_pitch=.0
 
-func drive(tr,dt,bank,pitch,ground,thrust,rev,speed,gear,flex,clearance):
+func drive(tr,dt,bank,pitch,ground,thrust,rev,speed,gear,flex,clearance,steering=.0):
  var jet=tr.jet
  var m=tr.model
  var t=tr.clock
@@ -59,8 +59,21 @@ func drive(tr,dt,bank,pitch,ground,thrust,rev,speed,gear,flex,clearance):
  # Two separate damped responses, referenced to wheel contact, not FPS.
  var contact=clampf(pulse,.0,3.)
  var front=clampf(pulse-tr.DEROT[m],.0,2.)
- var sink=sin(contact*6.45)*exp(-contact*3.28)*(.245 if m>=6 else .191)
- var dip=sin(front*8.25)*exp(-front*4.3)*.104
+ # Long struts on heavier aircraft settle more slowly. The phase
+ # is tied to contact time so frame-rate and skips do not change stroke.
+ var response_scale=sqrt(3.46/rate)
+ var stroke_time=contact*response_scale
+ var sink=sin(stroke_time*6.45)*exp(-stroke_time*3.28)*(.245 if m>=6 else .191)
+ var dip=sin(front*8.25*response_scale)*exp(-front*4.3*response_scale)*.104
+ # Brake load transfers forward once all axles carry weight. Ease it
+ # out at taxi speed. Rotation around the main truck preserves contact.
+ var braking=smoothstep(.0,1.12,front)*(1.-smoothstep(tr.land-5.,tr.land,t))
+ var transfer=.026*braking*(.55+.45*rev)
+ # Weight coming onto the nose is taken OFF the main struts. Account
+ # for the overhang forward of the nose axle at the model origin.
+ var wheelbase=tr.LEVER[m]-Detail.FRONT[m]
+ sink-=transfer*(tr.LEVER[m]/wheelbase-.36)
+ dip+=transfer
  var roll=smoothstep(6.,76.,speed)
  var noise=(sin(t*9.55)+.46*sin(t*16.1+.34)+.23*sin(t*26.6))*.55
  var gust=(sin(t*1.22)+.51*sin(t*2.57+.81)+.25*sin(t*4.75))*.57
@@ -106,11 +119,13 @@ func drive(tr,dt,bank,pitch,ground,thrust,rev,speed,gear,flex,clearance):
  var front_load=gear*(1.-smoothstep(.0,.13,front_clear))*clampf(.68+dip*3.,.0,1.)
  var loads=round(main_load*255.)*256.+round(front_load*255.)
  var nose=Vector4(extension-sink-dip,nose_wheel,nose_spin*smoothstep(.6,19.,speed),loads)
+ jet.set_instance_shader_parameter("steer_angle",steering)
  jet.set_instance_shader_parameter("truck",bogie)
  jet.set_instance_shader_parameter("nose_leg",nose)
  if not is_instance_valid(links):links=Detail.new().make(jet,m)
  links.visible=gear>=.015
  if links.visible:
+  links.set_instance_shader_parameter("steer_angle",steering)
   links.set_instance_shader_parameter("gear",gear)
   links.set_instance_shader_parameter("truck",bogie)
   links.set_instance_shader_parameter("nose_leg",nose)
@@ -120,7 +135,12 @@ func drive(tr,dt,bank,pitch,ground,thrust,rev,speed,gear,flex,clearance):
   var anchor=jet.transform*Vector3(0,0,tr.LEVER[m])
   jet.basis=jet.basis*Basis(Vector3.RIGHT,-dip/arm)
   jet.position=anchor-jet.basis.z*tr.LEVER[m]
- var joints=(.0045*noise+.002*sin(t*speed*.032))*roll*float(ground)
+ # A wheel crosses a joint at its actual longitudinal position.
+ var main_z=jet.position+jet.basis.z*tr.LEVER[m]
+ var nose_z=jet.position+jet.basis.z*Detail.FRONT[m]
+ var main_phase=TAU*main_z.x/7.5
+ var nose_phase=TAU*nose_z.x/7.5
+ var joints=(.0028*noise+.0034*cos(main_phase)+.0019*cos(nose_phase)*front_load)*roll*float(ground)
  impulse=Vector2(joints-.034*sin(contact*10.)*exp(-contact*3.9)-.019*sin(front*13.)*exp(-front*5.),.032*sink-.047*dip)
  if DisplayServer.get_name()!="headless":
   runway_contact(tr,pulse,clearance,front_clear)

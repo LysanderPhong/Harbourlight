@@ -2,6 +2,7 @@ instance uniform vec4 drive=vec4(0.);
 instance uniform vec4 control=vec4(0.);
 instance uniform vec4 nose_leg=vec4(0.);
 instance uniform vec4 truck=vec4(0.);
+instance uniform float steer_angle=0.;
 
 // Hinge lines in the surveyed chord/span UV channel. Do not move the
 // stabiliser root, shared leading edge or navigation lights independently.
@@ -62,6 +63,15 @@ void fold_gear(inout vec3 p, inout vec3 n, int family, float down) {
   float patch=1.-smoothstep(.0,depth,max(.0,p.y));
   p.y*=1.-.91*force*patch;
   n=normalize(mix(n,vec3(0.,-1.,0.),.55*patch*force*max(0.,-n.y)));
+ }
+ // Nose wheel fork swivels around the measured axle, independently of
+ // the retraction hinge. Blend out on the fixed upper cylinder.
+ if(nose && abs(steer_angle)>.0001){
+  float axle=family==0?4.63:family==1?5.89:family==2?6.67:family==3?5.41:family<=5?5.07:family==6?7.75:family==7?6.67:4.97;
+  float yaw=steer_angle*(1.-smoothstep(1.09,pivot_y,p.y));
+  mat2 swivel=mat2(vec2(cos(yaw),-sin(yaw)),vec2(sin(yaw),cos(yaw)));
+  p.xz=vec2(0.,axle)+swivel*(p.xz-vec2(0.,axle));
+  n.xz=swivel*n.xz;
  }
  float blend=1.-smoothstep(nose?1.08:1.41,pivot_y,p.y);
  float lever=family==0?33.29:family==1?37.11:family==2?31.55:family==3?31.24:family==4?17.71:family==5?21.97:family==6?33.35:family==7?32.55:36.85;

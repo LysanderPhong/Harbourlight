@@ -178,6 +178,9 @@ func setup(scene):
  if trace_layout=="metro_air" or annex:
   preload("res://scripts/hkia_t1/hall_visibility.gd").build(self)
   preload("res://scripts/hkia_t1/hall_visibility.gd").signs(self)
+  # Only solid groups are occluders. The reflective floor has its
+  # own bucket, so it cannot obscure the reflected view from below.
+  if mirror_pass:mirror_pass.use_occlusion_culling=true
  bake()
  g.cam.far=radius
 
@@ -431,6 +434,8 @@ func person(style:String,at:Vector3,yaw:float,sit=false,hobby=""):
  if hobby!="":human.journey_read(b,hobby,at.y,human.phase_offset)
  return human
 
+var static_near=PackedInt32Array()
+var static_eye=Vector3.INF
 var anim_tick=0
 var anim_saved=PackedFloat32Array()
 func stationary_passengers(dt:float):
@@ -442,10 +447,16 @@ func stationary_passengers(dt:float):
  var planes=g.cam.get_frustum() if airport else []
  anim_tick+=1
  if anim_saved.size()!=e.occupants.size():anim_saved.resize(e.occupants.size())
- for i in e.occupants.size():
+ var eye=g.cam.global_position if airport else Vector3.ZERO
+ if airport and (primed_people!=e.occupants.size() or eye.distance_squared_to(static_eye)>16. or anim_tick%32==0):
+  static_eye=eye
+  static_near.clear()
+  for j in e.occupants.size():
+   if j>=primed_people or e.occupants[j].global_position.distance_squared_to(eye)<24025.:static_near.append(j)
+ for i in (static_near if airport else range(e.occupants.size())):
   var n=e.occupants[i]
   if not n.visible:continue
-  var r=n.global_position.distance_squared_to(g.cam.global_position) if airport else n.position.distance_squared_to(q)
+  var r=n.global_position.distance_squared_to(eye) if airport else n.position.distance_squared_to(q)
   if airport and r>22500.:
    # Distant travellers beyond the reach of the floor mirror retain their
    # last seated/standing pose. Still solve once on entry, before the first view.

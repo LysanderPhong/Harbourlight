@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled,diffuse_burley,specular_schlick_ggx;
+// Shared by the costume and face. Slot 5 belongs to eye fixation.
+instance uniform vec4 resident_detail : instance_index(6) = vec4(0.0);
 uniform sampler2D cotton:source_color,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform sampler2D fold:hint_normal,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform sampler2D shade:hint_default_white,filter_linear_mipmap,repeat_disable;
@@ -34,7 +36,8 @@ void fragment(){
   float warp=cos(rnd.x*6.283)*sin(rnd.y*6.283);
   float fine=warp*(1.-smoothstep(.13,1.1,length(fwidth(rnd))));
   pigment=dye*(.693+.169*detail.y+.223*detail.x+.108*fine);
-  float band=base*tape*stripes;
+  float band=base*tape*mix(stripes,.29+.18*resident_detail.z,abs(resident_detail.z));
+  pigment*=vec3(1.)+resident_detail.y*vec3(.12,.04,-.094);
   pigment=mix(pigment,pigment*vec3(.41,.43,.48),.74*band);
   if(simple<.5){
    float edge=1.-smoothstep(.008,.021,w-.456);
@@ -46,8 +49,9 @@ void fragment(){
   // Broad light on texturing; inverse view transform keeps a subtle
   // upward fill on the lit shoulder in shadowed or indoor conditions.
   pigment*=.955+.093*clamp((mat3(INV_VIEW_MATRIX)*NORMAL).y,.0,1.);
-  SPECULAR=.176;
-  ROUGHNESS=.813;
+  float ridge=smoothstep(.49,.78,cut.a);
+  SPECULAR=.202+.054*ridge+.061*resident_detail.x;
+  ROUGHNESS=.764+.057*resident_detail.z-.086*ridge-.212*resident_detail.x;
   RIM=.14;
   RIM_TINT=.871;
  }else{
@@ -55,7 +59,7 @@ void fragment(){
   SPECULAR=.232;
   ROUGHNESS=.69;
  }
- ALBEDO=pigment*(.749+.251*cut.b)*(1.-.478*max(.0,.5-cut.a));
+ ALBEDO=pigment*(1.-.156*resident_detail.x)*(.749+.251*cut.b)*(1.-.478*max(.0,.5-cut.a));
  AO=ao*cut.b;
  AO_LIGHT_AFFECT=.373;
  NORMAL_MAP=vec3(clamp(crease.xy+(cut.rg-.5)*.948,vec2(.064),vec2(.936)),1.);

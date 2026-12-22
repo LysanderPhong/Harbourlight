@@ -1,6 +1,7 @@
 extends Node
 const FlightAudio=preload("res://scripts/hkia_t1/flight_audio.gd")
 const Announcements=preload("res://scripts/hkia_t1/announcements.gd")
+var spatial=preload('res://scripts/local_sound.gd').new()
 var loops={}
 var terminal_quiet_rail=false
 var terminal_sector=""
@@ -93,6 +94,7 @@ func build():
    sample.loop_end=sample.data.size()/2
    sample.loop_mode=AudioStreamWAV.LOOP_FORWARD
   bank[name_id]=sample
+ spatial.install(self)
  build_melee_bank()
  if flight_audio==null:
   flight_audio=FlightAudio.new()
@@ -460,6 +462,7 @@ func tick(g,dt):
  var factor=1. if free else .53
  if voice!=null and voice.speaking():factor*=.72
  terminal_mix(g,dt,factor*amb)
+ spatial.tick(self,g,dt,factor*amb)
  if g.flying_hkg():
   var tr=g.explore.interior.trip
   for key in loops:
@@ -537,6 +540,7 @@ func foot_signal(g,dt:float,eye:Vector3,active_now:bool,driving:bool):
   kerb.play(fposmod(state-26.67,kerb.stream.get_length()) if clip=="late" else .0)
 
 func quiet():
+ if is_instance_valid(spatial.motor):spatial.shutdown()
  awake=false
  if flight_audio!=null:
   flight_audio.shutdown()

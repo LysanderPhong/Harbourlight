@@ -299,4 +299,5 @@ func serve(g,memory):
    if memory.has(key+"0") or memory.has(key+"1"):count+=1
   var label="再訪" if known else "蓋印"
   g.notice(label+"  ·  "+site[2]+"    "+site[6+choice]+"    街角小店  "+str(count)+" / "+str(SITES.size()),3.8)
+  g.districts.press.sample(g,self,choice)
   reset_order()

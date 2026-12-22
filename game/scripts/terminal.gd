@@ -1673,7 +1673,7 @@ func footfall(dt:float):
  # cells touched by that square, in original order for deterministic yields.
  const R=2.6
  const CELL=2.*R
- for a in attendants:
+ for a in near_routes:
   if not a.has("label"):continue
   var gap=here-a.actor.position
   if gap.length_squared()>22500. or absf(gap.y)>6.:
@@ -1746,17 +1746,49 @@ func footfall(dt:float):
   if a.needs<.122:a.idle+=.086
   else:a.idle=.0
 
+# Active travellers are always sampled on their original clock. The
+# remaining routes use a time wheel, with immediate promotion on warps.
 var crowd_epoch=0
+var near_routes=[]
+var away_routes=[]
+var crowd_center=Vector3.INF
+var refresh_crowd=.0
+var crowd_time=.0
+func route_set(here:Vector3,dt:float):
+ crowd_time+=dt
+ refresh_crowd-=dt
+ if refresh_crowd<=.0 or here.distance_squared_to(crowd_center)>36. or dt>.11:
+  crowd_center=here
+  refresh_crowd=.42
+  near_routes.clear()
+  away_routes.clear()
+  for j in 17:away_routes.append([])
+  for a in attendants:
+   if not a.has("label"):
+    near_routes.append(a)
+    continue
+   var gap=here-a.actor.position
+   if a.actor.visible or (gap.length_squared()<21400. and absf(gap.y)<13.) or dt>.11:
+    near_routes.append(a)
+   else:
+    away_routes[a.index%17].append(a)
+    a.needs=1.
+    a.flow=1.
+    a.drift=Vector3.ZERO
+    a.idle=.0
+ return near_routes+away_routes[crowd_epoch%17]
+
 func traffic(dt:float):
  if not flight_crowd:
   super.traffic(dt)
   return
- footfall(dt)
  crowd_epoch+=1
  var here=local()
+ var due=route_set(here,dt)
+ footfall(dt)
  var eye=g.cam.global_position-e.ORIGIN
  var rear=g.cam.global_basis.z
- for a in attendants:
+ for a in due:
   if not a.has("label"):
    # Platform commuters still walk, yield and trigger doors. Their poses
    # are only needed inside the enclosed rail hall and its approaches.
@@ -1766,20 +1798,17 @@ func traffic(dt:float):
     pose=g.cam.is_position_in_frustum(a.actor.global_position+Vector3.UP)
    move_guest(a,dt,false,pose)
    continue
-  # Distant route positions only change at their existing .293 s sample.
-  # Keep the interval accumulated, and wake immediately on room transfer.
   var actor=a.actor
-  if not actor.visible and a.first_sample==.0 and a.stopped+dt<.293 and (crowd_epoch+a.index)%4 and actor.position.distance_squared_to(here)>21316.:
-   a.stopped+=dt
-   continue
+  var elapsed_route=crowd_time-a.get("last_route",.0)
+  a.last_route=crowd_time
   var delta0=actor.position-here
   var gap=delta0.length_squared()
   var seen=absf(delta0.y)<5.64 and gap<17830.
   if seen!=actor.visible:
    actor.visible=seen
    if a.bag:a.bag.visible=seen
-  a.stopped+=dt
-  var interval=.293 if not seen else .085 if gap>2916. else .037 if gap>686. else .0
+  a.stopped+=elapsed_route
+  var interval=.27 if not seen else .085 if gap>2916. else .037 if gap>686. else .0
   if a.stopped<interval*(1.-a.first_sample):continue
   a.first_sample=.0
   var step0=a.stopped
@@ -1789,6 +1818,12 @@ func traffic(dt:float):
   a.way=fposmod(a.way+step0*speed,a.loop)
   a.offset=a.offset.lerp(a.drift,1.-exp(-6.811*step0))
   var next=interpolate_guest(a,a.way)
+  if not seen and gap>21316. and a.collider.collision_layer==0:
+   # Out of interaction range. Keep actual route position and gait,
+   # defer the two tangent samples until the next visible approach.
+   actor.position=next+a.offset
+   a.last_free=a.way
+   continue
   var facing=interpolate_guest(a,a.way+.49)-interpolate_guest(a,a.way-.123)
   actor.rotation.y=rotate_toward(actor.rotation.y,atan2(facing.x,facing.z),3.761*step0)
   next+=a.offset

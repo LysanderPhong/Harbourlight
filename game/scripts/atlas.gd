@@ -238,6 +238,14 @@ func draw_shops(ui,g,marker:Vector2,selected:int)->String:
    ui.ring(target.x,target.y,11.,ui.INK,4.)
    ui.ring(target.x,target.y,11.,ui.GOLD,2.5)
    taken.append(Rect2(target-Vector2(12.,12.),Vector2(24.,24.)))
+ var press=g.districts.press
+ var assignment=press.target(memory)
+ if metro.codes.has(assignment):
+  var pin=ui.to_map(metro.where(int(metro.codes[assignment])))
+  if area.grow(-18.).has_point(pin):
+   ui.ring(pin.x,pin.y,15.,ui.INK,5.)
+   ui.ring(pin.x,pin.y,15.,Color("65edcd"),2.7)
+   taken.append(Rect2(pin-Vector2(17.,17.),Vector2(34.,34.)))
  var visits=0
  var stamps=0
  for code in sites:
@@ -281,8 +289,10 @@ func draw_shops(ui,g,marker:Vector2,selected:int)->String:
   # Reuse the station's click target and travel rules, without a new input.
   ui.track(box,1000+id,"node")
  var trip=g.districts.Errands.route(g)
+ if assignment!="":
+  return "街坊晚报  %d/7    "%press.count(memory)+press.brief(g)+("    ·    "+trip if trip!="" else "")
  if trip!="":return trip+"    ·    摊位中央可取消"
- return "街角小店 %d/%d    印章 %d/%d    ·    托带回条 %d/14    ·    在摊位中央接单"%[visits,sites.size(),stamps,sites.size()*2,g.districts.Errands.total(memory)]
+ return "街角小店 %d/%d    印章 %d/%d    ·    托带回条 %d/14    ·    晚报 %d/7  旺角、尖沙咀、中环接稿"%[visits,sites.size(),stamps,sites.size()*2,g.districts.Errands.total(memory),press.count(memory)]
 
 func shop_details(g,id:int)->String:
  var metro=g.explore.metro

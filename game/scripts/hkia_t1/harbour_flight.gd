@@ -572,6 +572,7 @@ func tick(dt):
  var gvel=0.
  var vvel=0.
  var grounded=true
+ var steering=.0
  var pstage="taxi"
  var pname="滑行至跑道"
  var thrust_t=.22
@@ -588,6 +589,14 @@ func tick(dt):
   forward=fwd
   var ahead=(at(taxi,minf(d+18.,_taxi_len))-p).normalized()
   var turn=fwd.cross(ahead).y
+  # Estimate local path curvature over the wheelbase. Fade steering to
+  # centre smoothly through line-up. Also valid when seeking in the taxi.
+  var axle=LEVER[model]-actuators.Detail.FRONT[model]
+  var offset=clampf(axle*.67,10.,21.)
+  var from_curve=(p-at(taxi,d-offset)).normalized()
+  var to_curve=(at(taxi,d+offset)-p).normalized()
+  var delta_heading=from_curve.signed_angle_to(to_curve,Vector3.UP)
+  steering=clampf(atan(delta_heading*axle/offset),-.59,.59)*smoothstep(.0,offset,d)*smoothstep(.0,offset,_taxi_len-d)
   gvel=_taxi_v(tm)
   bank=clampf(turn*.08,-.006,.006)*clampf(gvel/11.,0.,1.)
   pitch=0.
@@ -647,11 +656,20 @@ func tick(dt):
   # its apex, with a longer response on heavy aircraft. No free-running sway.
   var inbound=(pos-at(path,d-half_window*1.65)).normalized()
   var outbound=(at(path,d+half_window*2.35)-at(path,d+half_window*.70)).normalized()
-  var yaw_delta=inbound.cross(outbound).y
+  # Spatial three-point filter keeps turn entry and release smooth
+  # through short curve segments, even at accelerated playback rates.
+  var late_in=(at(path,d+half_window*.45)-at(path,d-half_window*1.2)).normalized()
+  var late_out=(at(path,d+half_window*2.8)-at(path,d+half_window*1.15)).normalized()
+  var early_in=(at(path,d-half_window*.45)-at(path,d-half_window*2.1)).normalized()
+  var early_out=(at(path,d+half_window*1.9)-at(path,d+half_window*.25)).normalized()
+  var yaw_delta=.5*inbound.cross(outbound).y+.25*(early_in.cross(early_out).y+late_in.cross(late_out).y)
   var accel=yaw_delta*speed/(2.*RESPONSE[model])
   var entry=smoothstep(0.,9.,secs)
   var exit=1.-smoothstep(final_at-28.,final_at-8.,clock)
   bank=clampf(atan(accel/9.81),-.405,.405)*entry*exit
+  # Small attitude and power correction for lift lost in a bank.
+  var extra_load=1./cos(bank)-1.
+  pitch+=.094*extra_load
   h=maxf(0.,pos.y-Field.WORLD.y-sin(maxf(pitch,0.))*LEVER[model])
   gvel=_route_speed(d)
   vvel=gvel*sin(slope)
@@ -662,7 +680,7 @@ func tick(dt):
   elif clock<flap_at:pname="返航香港国际机场"
   elif clock<final_at-20.:pname="进近    HKG"
   else:pname="最后进近    HKG"
-  thrust_t=.84-.22*smoothstep(cruise,cruise+24.,clock)-.25*smoothstep(flap_at-12.,gear_down_at,clock)
+  thrust_t=.84+.45*extra_load-.22*smoothstep(cruise,cruise+24.,clock)-.25*smoothstep(flap_at-12.,gear_down_at,clock)
   shake_t=.007 if pstage=="cruise" else .014
  elif clock<approach:
   var tt=clock-final_at
@@ -752,7 +770,7 @@ func tick(dt):
  var flap=.41*smoothstep(take-18.,take-5.,clock)*(1.-smoothstep(cruise,cruise+24.,clock))
  flap+=smoothstep(flap_at,final_at-4.,clock)*(1.-smoothstep(land-3.,land+7.,clock))
  jet.set_instance_shader_parameter("high_lift",flap)
- actuators.drive(self,clock-_last_tick_clock,bank,pitch,grounded,thrust_t,rev_t,gvel,gv,flex,h)
+ actuators.drive(self,clock-_last_tick_clock,bank,pitch,grounded,thrust_t,rev_t,gvel,gv,flex,h,steering)
  var pp=.31+.69*clampf(thrust_t,.0,1.)
  jet.set_instance_shader_parameter("power",pp)
  stage=pstage
