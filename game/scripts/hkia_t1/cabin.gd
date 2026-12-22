@@ -497,6 +497,8 @@ func cabin():
  # L1 opening with a rigid door frame, no geometry across the threshold.
  for s in [-1.,1.]:
   box(origin+Vector3(-2.118,1.012,s*.838),Vector3(.39,2.13,.18),LINER,PANEL)
+ if not airborne:
+  box(origin+Vector3(-1.39,2.163,.0),Vector3(1.89,.087,1.87),SHELL,PANEL)
  box(origin+Vector3(-1.99,2.073,0),Vector3(.66,.137,1.86),SHELL,PANEL)
  box(origin+Vector3(-1.57,2.007,0),Vector3(.18,.282,1.85),SHELL,PANEL)
  door_sign(Vector3(-1.382,1.955,.0),PI*.5)
@@ -551,9 +553,11 @@ func curved_ceiling(end):
  var p2=Vector2(1.82,2.02)
  var p3=Vector2(2.259,1.549)
  var segs=30
- var z0=-.6
  var z1=end+.25
  for s in [-1.,1.]:
+  # Leave L1 open up to the door header. The low edge of the continuous
+  # cove sits at eye height and would otherwise cut across the vestibule.
+  var z0=.914 if s<0. and not airborne else -.6
   var prev_a=Vector3.ZERO
   var prev_b=Vector3.ZERO
   var prev_n=Vector3.ZERO

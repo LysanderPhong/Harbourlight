@@ -334,6 +334,16 @@ func check_cabin_clearance():
   var sill=Vector3(-2.77 if c.is_widebody() else -1.8,1.505,.0)
   var back=sill+Vector3(-2.68,.126,.31)
   check(c.trim_lens(sill,back).distance_to(back)<.01,"clear camera arm across L1 "+number)
+  # The ceiling is a separate visual mesh, outside the box sweep above.
+  var cove=c.get_node_or_null("CurvedCove")
+  var open_header=is_instance_valid(cove)
+  if open_header:
+   for vertex in cove.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]:
+    var v=vertex-c.origin
+    if v.x< -1. and v.y<1.91 and v.z<.86:
+     open_header=false
+     break
+  check(open_header,"L1 cove clears eye height "+number)
   var eye=Vector3(0.,1.36,.0)
   var side=c.trim_lens(eye,eye+Vector3.RIGHT*3.6)
   check(side.x>1. and side.x<2.83,"R1 wall "+number,side.x)
