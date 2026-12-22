@@ -65,6 +65,7 @@ vec3 detail_mark(vec3 col,vec2 point,vec4 tile){
  float in_mark=step(0.,min(point.x,point.y))*step(max(point.x,point.y),1.);
  return mix(col,data.rgb,data.a*in_mark);
 }
+#include "res://shaders/gear_linkage.gdshaderinc"
 void vertex(){
  body=VERTEX;
  cabin_eye=0.;
@@ -81,13 +82,7 @@ void vertex(){
   VERTEX.z-=gain*(1.-UV.x);
   body.z=VERTEX.z;
  }
- if(feature>=12){
-  float side=sign(VERTEX.x);
-  float retract=1.-gear;
-  VERTEX.y=mix(VERTEX.y,4.413,retract);
-  if(abs(VERTEX.x)>3.)VERTEX.x*=1.-.66*retract;
-  else VERTEX.z+=retract*1.3;
- }
+ if(feature==12 || feature==13)fold_gear(VERTEX,NORMAL,model,gear);
  float span=abs(body.x);
  // Feature 5 includes both engine metal and the metal inside the flap track
  // fairings. Classify by model-space station, before bending the wing.
@@ -499,6 +494,7 @@ vec3 fleet_color(vec3 rgb,int op,int part,int variant_id,float full,float y,floa
  return rgb;
 }
 void fragment(){
+ if(gear<.015 && (feature==12 || feature==13)) discard;
  if(presence<.9999){
   float sample_id=fract(52.982*fract(dot(floor(FRAGCOORD.xy),vec2(.06711056,.00583715))));
   if(sample_id>presence)discard;

@@ -29,8 +29,9 @@ var day_picks={}
 func xy():
  var q=local()
  return Vector2(q.x,q.z-MID)
+const T2Pier=preload("res://scripts/hkia_t1/t2_concourse.gd")
 func load_flights():
- schedule=JSON.parse_string(FileAccess.get_file_as_string("res://world/hkg_departures.hkd"))
+ schedule=T2Pier.timetable()
  for i in schedule.size():
   var f=schedule[i]
   if f[1]=="CX 135":flight_pick=i
@@ -185,6 +186,7 @@ func gate_for():
   var num=int(code)
   var normal=Vector2(0.,-signf(gate_at[code].y))
   if num<=12:normal=Vector2.RIGHT if num<=6 else Vector2.LEFT
+  if num>=301 and num<=304:normal=Vector2.LEFT
   if num>=201 and num<=230:normal=Vector2.RIGHT if num<=215 else Vector2.LEFT
   if absf(local().y-h)>.68:continue
   var reader=MAIN_GATES.has(code) and absf(delta.x)<.43 and delta.dot(normal)>=-.08
@@ -210,6 +212,7 @@ func land(at:Vector2,level:float,angle:float):
  g.fade_in(.37)
 func goal_station():
  var gate=int(traveller()[4])
+ if gate>=301 and gate<=304:return 1
  if gate>=201 and gate<=230:return 4
  if gate>=40 and gate<=80:return 3
  return 2
@@ -312,6 +315,9 @@ func new_zone():
  if apm.active:return "apm"
  var v=xy()
  if v.x>20. and local().y<h-3.54:return ""
+ if v.x< -270. and v.y>72. and not below():
+  var desk=gate_for()
+  return "scan"+desk if desk!="" else "concourse"
  var zone=apron_zone(v)
  if zone in ["train","bus_lift","bus_down","transfer"]:return zone
  if (v.x>119. and v.x<1260.) or v.x>1700.:
@@ -353,7 +359,7 @@ func travel_guide():
   if channel_two!="":
    tgt=Vector2(-391.,0.)
    task="接机大堂    ·    机场快线"
-  return ["T2    抵港规划演示",task,tgt-pos]
+  return ["T2    抵港大堂",task,tgt-pos]
  if terminal_zone() in ["station","dining","shops","store","coffee","t2meal","t2steps","t2kerb","t2guard","t2land"] or (below() and terminal_zone() not in ["takeoff","jetway"]):return []
  var pt=xy()
  var r=traveller()
@@ -402,6 +408,23 @@ func travel_guide():
   stage="L1 捷运返回 T1"
  elif terminal_zone().begins_with("scan"):
   return [ttl,"登机口 "+r[4]+"    ·    F3 直达",gate_at[r[4]]-pt]
+ elif gate>=301 and gate<=304:
+  dest=gate_at[r[4]]+Vector2.LEFT*1.95
+  stage="T2 客运廊    ·    "+r[4]+" 号口"
+  if not two:
+   dest=lifts[2] if pt.x>420. else lifts[1]
+   stage="L1 捷运前往 T2"
+  elif pt.x< -325. and pt.y<72.:
+   dest=Vector2(-381.,.0) if pt.x< -375. and absf(pt.y)>1. else Vector2(-324.,.0)
+   stage="沿中央通道前往安检"
+  elif pt.x< -313. and pt.y<72.:
+   dest=Vector2(-323.,2.17) if pt.x< -322.8 and absf(pt.y-2.17)>.22 else Vector2(-312.,2.17)
+   stage="通过安检通道"
+  elif pt.y<72.:
+   dest=Vector2(-284.,2.17 if pt.x< -288. else 78.)
+   stage="沿商店外侧进入 T2 客运廊"
+  elif pt.y<88.:dest=Vector2(-296.,90.)
+  elif absf(pt.y-dest.y)>3.:dest.x=-296.
  elif two:
   dest=lifts[0]
   stage="L1 捷运前往 T1"
@@ -1552,6 +1575,7 @@ func populate_terminal():
  journeys.append(["pierInbound",true,[[-367.,-1.5],[-316.,-1.5],[-316.,1.5],[-367.,1.5]],6,[[7,7]]])
  journeys.append(["pierUpper",false,[[53.,105.],[82.,105.],[82.,112.],[53.,112.]],6,[[6,6]]])
  var seq=0
+ T2Pier.flows(journeys)
  for plan0 in journeys:
   var lower=plan0[1]
   var sequence=[]
@@ -1802,7 +1826,8 @@ func apron_view():
  if apron:
   # No sightline from the enclosed station into the airfield.
   var a=local()
-  apron.visible=not apm.active and a.x> -260. and (a.x>18.8 or a.z>62. or a.z<B)
+  var pier_view=a.x< -150. and a.z>MID+38. and not below()
+  apron.visible=not apm.active and (pier_view or (a.x> -260. and (a.x>18.8 or a.z>62. or a.z<B)))
   if apron.visible:
    var original=a.x> -250. and a.x<754. and a.z> -480. and not (a.x>130. and a.x<172. and a.z<MID-21.)
    if skyline:skyline.visible=original
@@ -1849,7 +1874,7 @@ func fit(q:Vector3):
  if stands.cabin and stands.cabin.inside(local()):return stands.cabin.camera_fit(q,local())
  if apm.active:return apm.fit(self,q)
  # Irradiance surveys build the base hall without the pier extensions.
- for id in stands.extensions:
+ for id in stands.extensions+T2Pier.FLIGHTS.values():
   if not extra_ports.has(id):continue
   var tf=extra_ports[id]
   var at=tf.affine_inverse()*local()
@@ -1863,6 +1888,9 @@ func fit(q:Vector3):
   if absf(a.x+408.)<2.13 and a.y>=-21. and a.y<=-5.:
    return Vector3(clampf(q.x,-409.8,-406.2),clampf(q.y,local().y+.18,local().y+2.48),q.z)
   if below():return Vector3(clampf(q.x,-416.7,-277.3),clampf(q.y,h+LOWER+.16,h-1.91),clampf(q.z,MID-30.8,MID+30.8))
+  if a.y>72. or (a.y>67. and a.x> -292.):
+   var lo=-291.7 if minf(q.z-MID,a.y)<72. else -315.7
+   return Vector3(clampf(q.x,lo,-277.3),clampf(q.y,h+.16,h+9.),clampf(q.z,MID+61.,MID+399.7))
   var edge=-425.98 if a.x< -417. or absf(a.y)<3.6 else -416.7
   return Vector3(clampf(q.x,edge,-277.3),clampf(q.y,h+.16,h+7.6),clampf(q.z,MID-69.8,MID+69.8))
  if a.x>1700.:return Vector3(clampf(q.x,1706.15,1793.85),clampf(q.y,h+.16,h+8.),clampf(q.z,MID-356.7,MID+356.7))
@@ -2339,10 +2367,10 @@ func tick(dt:float):
    detail="一号客运大楼    /    L5    "+("入境大堂" if x>142. else "行李认领" if x>112. else "海关" if x>102. else "接机大堂 A")
   if k=="sky":detail="天际走廊   /   "+("L9    Sky Bridge" if local().z>=98. else "24     ↑    L9")
   if k=="sky" and local().z>294.:detail="L5    卫星客运廊    /    13 – 21" if local().z>335. else "↓    卫星客运廊    /    Satellite Concourse"
-  if t2_here():detail="二号客运大楼    /    "+("智能值机   P – W" if x< -332. else "安检与捷运")
+  if t2_here():detail="二号客运大楼    /    "+("智能值机   P – W" if x< -332. else "登机口 301 – 304" if xy().y>72. else "安检、捷运与 301 – 304 号口")
   if k in ["dining","t2meal"]:detail="二号客运大楼    /    美食广场"
   elif t2_here() and k in ["shops","store","coffee"]:detail="二号客运大楼    /    商店街"
-  elif t2_here() and below():detail="T2 抵港规划演示    /    "+("入境检查" if x> -314. else "行李认领" if x> -369. else "海关" if x> -376. else "接机大堂")
+  elif t2_here() and below():detail="T2 抵港大堂    /    "+("入境检查" if x> -314. else "行李认领" if x> -369. else "海关" if x> -376. else "接机大堂")
   elif k=="t2kerb":detail="二号客运大楼    /    巴士落客区"
   elif x>1700.:detail="T1 中场客运廊    /    201 – 230"
   elif xy().y< -480.:detail="L4   旅客专车    /    511 – 525"

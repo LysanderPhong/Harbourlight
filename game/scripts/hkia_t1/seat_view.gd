@@ -139,12 +139,12 @@ func select_seat(r:int,idx:int):
    if absf(p.x-selected.x)>1.85:continue
    var half=.35 if suite else (.271 if rows[j].premium else .217)
    near_boxes.append(AABB(p+Vector3(-half,.31,.107),Vector3(half*2.,.953,.348)).grow(CLEAR))
-   var top=1.401 if p==selected else 1.298
-   near_boxes.append(AABB(p+Vector3(-half,1.15,.063),Vector3(half*2.,top-1.15,.31)).grow(CLEAR))
+   var top=1.406 if suite else 1.26
+   near_boxes.append(AABB(p+Vector3(-half,1.15,.063),Vector3(half*2.,top-1.15,.397)).grow(CLEAR))
    if suite:
     near_boxes.append(AABB(p+Vector3(-half,.42,.305),Vector3(.7,1.0,.17)).grow(CLEAR))
     for s in [-1.,1.]:
-     near_boxes.append(AABB(p+Vector3(s*.322-.034,.48,-.031),Vector3(.068,.90,.422)).grow(CLEAR))
+     near_boxes.append(AABB(p+Vector3(s*.322-.047,.48,-.124),Vector3(.094,.90,.622)).grow(CLEAR))
 
 func motion(dt):
  if not seated and dt>0.:return

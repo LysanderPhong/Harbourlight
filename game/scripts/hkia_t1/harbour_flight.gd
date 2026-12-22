@@ -24,8 +24,11 @@ const TAIL_Z=[57.85,65.05,54.86,53.97,30.50,33.20,66.,58.,65.]
 # Takeoff: Vr (m/s), net accel, rotation seconds, max attitude, initial climb rate,
 # vertical-speed ramp, climb angle-of-attack.
 const TO_VR=[73.0,76.5,70.5,72.5,72.5,74.5,74.6,72.7,74.9]
-const TO_ACC=[2.55,2.72,2.50,2.62,2.65,2.55,2.76,2.54,2.79]
-const TO_ROT=[2.9,3.0,2.8,2.9,2.7,2.9,3.25,3.07,3.46]
+# Tuned net acceleration at a representative load, not aircraft performance data.
+const TO_ACC=[1.33,1.29,1.40,1.37,1.77,1.61,1.28,1.21,1.18]
+const TO_ROT=[3.9,4.25,3.95,4.,3.55,3.84,4.44,4.28,4.78]
+const RESPONSE=[3.4,3.85,3.5,3.36,2.7,2.88,4.05,3.93,4.32]
+const GEAR_TIME=[9.2,10.4,9.,9.6,7.2,7.6,11.4,10.6,12.1]
 const TO_PMAX=[0.172,0.142,0.160,0.138,0.160,0.150,.144,.155,.147]
 const TO_VS=[9.8,10.2,9.4,10.0,8.8,9.2,9.7,9.25,9.5]
 const TO_RAMP=[5.0,4.6,4.8,4.6,4.6,4.8,4.7,4.8,4.6]
@@ -36,18 +39,21 @@ const TD_PITCH=[0.101,0.092,0.098,0.088,0.098,0.094,.094,.101,.093]
 const DEROT=[3.14,3.33,3.05,3.12,2.83,2.95,3.36,3.32,3.59]
 const SETTLE=[.31,.38,.32,.34,.25,.28,.34,.35,.39]
 const LIFT_ATTITUDE=[.120,.111,.116,.108,.119,.114,.112,.116,.107]
-const ROLL_DECEL=[2.30,2.15,2.25,2.35,2.40,2.30,2.19,2.21,2.14]
-const TAXI_V=13.0
-const TAXI_ACC=4.2
-const TAXI_DEC=4.0
+const ROLL_DECEL=[1.69,1.66,1.67,1.74,1.85,1.80,1.62,1.63,1.59]
+const TAXI_V=11.5
+const TAXI_ACC=9.5
+const TAXI_DEC=7.
 const TAXI_TO_V=8.5
-const TAKEOFF_START_X=1800.0
+# Measured local stations from airside.hkm. Roll toward decreasing X.
+const THRESHOLD_X=4042.4
+const TAKEOFF_START_X=3780.0
 const RUNWAY_END_X=144.0
-const ROUTE_JOIN_Y=114.0
+const JOIN_X=-740.
 const CRUISE_V=132.0
-const FLARE_X=2240.0
-const TD_X=1840.0
-const FLARE_H=20.5
+const TD_X=3650.
+const FLARE_H=12.5
+const FLARE_X=TD_X+317.
+const GLIDE=.052408
 const V_LAND=7.5
 const TAXI_IN_T=14.0
 const SKIP_STOPS=7
@@ -231,18 +237,14 @@ func _plan_takeoff():
  _to_h=TO_VS[model]*_integ_smooth(s_end,TO_RAMP[model])
  rotate_at=take+t_rot
  liftoff_at=take+t_lift
- var pe=.15
- for i in 6:
-  var y=_to_h+sin(pe)*LEVER[model]
-  pe=atan2(ROUTE_JOIN_Y-y,886.05)+TO_AOA[model]
- _to_pitch=pe
- _to_y=_to_h+sin(pe)*LEVER[model]
  _to_vend=v_lift+a2*s_end
+ _to_pitch=atan2(TO_VS[model],_to_vend)+TO_AOA[model]
+ _to_y=_to_h+sin(_to_pitch)*LEVER[model]
 
 func _plan_landing():
  var v0=_flare_v0
  var v1=_flare_v1
- _flare_slope=atan2(38.-_flare_y,280.)
+ _flare_slope=atan(GLIDE)
  var sink0=v0*sin(_flare_slope)
  _flare_a1=sink0*_flare_t/FLARE_H
  var f1=.65*_flare_t/FLARE_H
@@ -285,11 +287,10 @@ func plan(origin):
   if dir==5:break
   prev=dir
   cell+=Vector2i((dir-1)%3-1,(dir-1)/3-1)
- points.append(local_air(2050.,0.,564.))
- points.append(local_air(2085.,0.,609.))
- points.append(local_air(2085.,0.,738.))
- points.append(local_air(2020.,0.,806.31))
- points.append(local_air(1832.,0.,806.31))
+ # Follow the parallel taxiway, then the end connector. The nose is
+ # 32 m ahead of the tracked point on the final straight.
+ for xz in [Vector2(2050.,564.),Vector2(2110.,615.),Vector2(3880.,615.),Vector2(3945.,639.),Vector2(3972.,699.),Vector2(3948.,772.),Vector2(3881.,806.31),Vector2(TAKEOFF_START_X+32.,806.31)]:
+  points.append(local_air(xz.x,.0,xz.y))
  curve(points,taxi)
  _taxi_len=taxi.get_baked_length()
  _taxi_d_acc=.5*TAXI_V*TAXI_ACC
@@ -301,19 +302,16 @@ func plan(origin):
  _build_route()
 
 func _build_route():
- # Flare starts at (FLARE_X, FLARE_H AGL); the glide slope into it is 3.3 deg.
- var p0=.045
- var y0=FLARE_H
- for i in 6:
-  y0=FLARE_H+sin(p0)*LEVER[model]
-  p0=-atan2(38.-y0,280.)+.102
- _flare_pitch0=p0
- _flare_y=y0
+ # Fit the glide to the main-wheel datum. The model origin is the nose.
+ _flare_pitch0=.102-atan(GLIDE)
+ _flare_y=FLARE_H+sin(_flare_pitch0)*LEVER[model]
  _flare_v0=VREF[model]
  _flare_v1=_flare_v0-.8
  _flare_t=2.*(FLARE_X-TD_X)/(_flare_v0+_flare_v1)
  _flare_a=(_flare_v1-_flare_v0)/_flare_t
- var route=[local_air(RUNWAY_END_X,_to_y,806.31),local_air(-740.,ROUTE_JOIN_Y,746.),Vector3(-21500,377,-3430),Vector3(-17600,665,-2160),Vector3(-9800,760,-720),Vector3(-4740,655,25),Vector3(-2380,471,209),Vector3(-800,416,236),Vector3(940,445,170),Vector3(3110,640,-720),Vector3(3810,801,-3000),Vector3(2080,942,-5650),Vector3(-5260,1020,-6830),Vector3(-15700,1080,-7100),Vector3(-24800,880,-4250),local_air(8060.,613.,-1050.),local_air(7290.,441.,806.31),local_air(5400.,268.,806.31),local_air(3520.,112.,806.31),local_air(3000.,68.,806.31),local_air(2520.,38.,806.31),local_air(FLARE_X,_flare_y,806.31)]
+ var route=[local_air(RUNWAY_END_X,_to_y,806.31),local_air(JOIN_X,_to_y+(RUNWAY_END_X-JOIN_X)*TO_VS[model]/_to_vend,806.31),Vector3(-21500,377,-3430),Vector3(-17600,665,-2160),Vector3(-9800,760,-720),Vector3(-4740,655,25),Vector3(-2380,471,209),Vector3(-800,416,236),Vector3(940,445,170),Vector3(3110,640,-720),Vector3(3810,801,-3000),Vector3(2080,942,-5650),Vector3(-5260,1020,-6830),Vector3(-15700,1080,-7100),Vector3(-24800,880,-4250),local_air(3670.,742.,-1750.),local_air(7340.,550.,-3480.),local_air(9310.,450.,-2960.),local_air(10100.,371.,-1250.),local_air(9540.,308.,219.)]
+ for x in [8000.,6650.,5350.,4540.,FLARE_X]:
+  route.append(local_air(x,_flare_y+(x-FLARE_X)*GLIDE,806.31))
  curve(route,path)
  _route_len=path.get_baked_length()
  # Time table for the varying speed profile (climb accel -> cruise -> decel to Vref).
@@ -394,7 +392,7 @@ func _takeoff_at(u:float)->Array:
 
 func lay_lane():
  if DisplayServer.get_name()=="headless":return
- var mask=Image.create(3200,1800,false,Image.FORMAT_L8)
+ var mask=Image.create(4608,1800,false,Image.FORMAT_L8)
  var inv=field.affine_inverse()
  # Stamp outer shoulders first, then the centre. Stop short of runway paint.
  for r in [21,18,15]:
@@ -560,7 +558,7 @@ func tick(dt):
   var ahead=(at(taxi,minf(d+18.,_taxi_len))-p).normalized()
   var turn=fwd.cross(ahead).y
   gvel=_taxi_v(tm)
-  bank=clampf(turn*4.2,-.045,.045)*clampf(gvel/11.,0.,1.)
+  bank=clampf(turn*.08,-.006,.006)*clampf(gvel/11.,0.,1.)
   pitch=0.
   h=0.
   grounded=true
@@ -585,15 +583,22 @@ func tick(dt):
   elif u<liftoff_at-take:pname="抬轮"
   elif u<_to_T-1.2:pname="离地爬升"
   else:pname="爬升"
-  thrust_t=.55+.45*smoothstep(0.,3.0,u)
+  thrust_t=.26+.74*smoothstep(0.,5.4,u)
   if not grounded:thrust_t=1.0-.16*smoothstep(liftoff_at-take,_to_T,u)
-  thrust_t+=.07*smoothstep(rotate_at-take,rotate_at-take+1.0,u) if grounded else 0.
-  shake_t=(.03+.08*clampf(gvel/82.,0.,1.))*clampf(u/1.5,0.,1.) if grounded else .012
+
+  shake_t=(.016+.037*clampf(gvel/82.,0.,1.))*clampf(u/1.5,0.,1.) if grounded else .008
  elif clock<final_at:
   var secs=clock-cruise
   var d=clampf(_route_s_at(secs),0.,_route_len)
   pos=at(path,d)
-  var pf=(at(path,minf(d+13.,_route_len))-at(path,maxf(d-13.,0.))).normalized()
+  # A centred look-ahead window is deterministic on skips and time scaling.
+  # Clamp symmetrically near the joins to keep the nose on the runway axis.
+  var speed=_route_speed(d)
+  var half_window=RESPONSE[model]*speed
+  var reach=maxf(25.,minf(half_window,minf(d,_route_len-d)))
+  var back=at(path,d-reach)
+  var ahead=at(path,d+reach)
+  var pf=(ahead-back).normalized()
   forward=pf
   var slope=asin(clampf(pf.y,-1.,1.))
   var aa=lerpf(TO_AOA[model],.100,smoothstep(_route_len-11500.,_route_len-120.,d))
@@ -606,11 +611,16 @@ func tick(dt):
   # pitch is the angle of attack; at the joins we compensate the path slope so the
   # total nose-up attitude equals the takeoff/flare attitude exactly.
   pitch=lerpf(_to_pitch-slope,aa,join)
-  pitch=lerpf(pitch,_flare_pitch0-slope,blend_out)+.0013*sin(clock*.71+.4)*join*(1.-blend_out)
-  var lead=(at(path,minf(d+180.,_route_len))-pos).normalized()
-  var ent=smoothstep(0.,5.5,secs)
-  var ex=1.-smoothstep(final_at-36.,final_at-6.,clock)
-  bank=(clampf(pf.cross(lead).y*2.7,-.40,.40)+.004*sin(clock*.43+.9))*ent*ex
+  pitch=lerpf(pitch,_flare_pitch0-slope,blend_out)
+  # Infer the turn from two overlapping chords. Roll into a turn before
+  # its apex, with a longer response on heavy aircraft. No free-running sway.
+  var inbound=(pos-at(path,d-half_window*1.65)).normalized()
+  var outbound=(at(path,d+half_window*2.35)-at(path,d+half_window*.70)).normalized()
+  var yaw_delta=inbound.cross(outbound).y
+  var accel=yaw_delta*speed/(2.*RESPONSE[model])
+  var entry=smoothstep(0.,9.,secs)
+  var exit=1.-smoothstep(final_at-28.,final_at-8.,clock)
+  bank=clampf(atan(accel/9.81),-.405,.405)*entry*exit
   h=maxf(0.,pos.y-Field.WORLD.y-sin(maxf(pitch,0.))*LEVER[model])
   gvel=_route_speed(d)
   vvel=gvel*sin(slope)
@@ -621,7 +631,7 @@ func tick(dt):
   elif clock<flap_at:pname="返航香港国际机场"
   elif clock<final_at-20.:pname="进近    HKG"
   else:pname="最后进近    HKG"
-  thrust_t=.78-.16*smoothstep(cruise,cruise+18.,clock)+.04*smoothstep(flap_at,flap_at+26.,clock)
+  thrust_t=.84-.22*smoothstep(cruise,cruise+24.,clock)-.25*smoothstep(flap_at-12.,gear_down_at,clock)
   shake_t=.007 if pstage=="cruise" else .014
  elif clock<approach:
   var tt=clock-final_at
@@ -635,13 +645,13 @@ func tick(dt):
   pitch=lerpf(_flare_pitch0,_td_pitch,flare_mix)
   pos=local_air(x,h+sin(pitch)*LEVER[model],806.31)
   forward=-field.basis.x
-  bank=.006*sin(clock*1.12+.6)
+  bank=0.
   gvel=_flare_v0+_flare_a*el
   vvel=-FLARE_H*(_flare_a1+2.*_flare_b*u+3.*_flare_c*u*u)/_flare_t
   grounded=false
   pstage="flare"
   pname="最后进近    ·    拉平"
-  thrust_t=.66+.05*smoothstep(.55,1.,u)
+  thrust_t=.37-.20*smoothstep(.0,.82,u)
   shake_t=.018
  elif clock<land:
   var tt=clock-approach
@@ -667,8 +677,8 @@ func tick(dt):
   grounded=true
   pstage="rollout"
   pname="接地    ·    反推" if tt<maxf(2.8,_stow_dt+.4) else "着陆滑跑"
-  thrust_t=.55+.42*smoothstep(.5,1.6,tt)
-  shake_t=.02+.09*clampf(gvel/72.,0.,1.)
+  thrust_t=.17+.61*rev_t+.07*smoothstep(_roll_t-3.,_roll_t,tt)
+  shake_t=.010+.041*clampf(gvel/72.,0.,1.)+.069*exp(-tt*4.)
  else:
   var tt=clock-land
   var tau=clampf(tt,0.,TAXI_IN_T)
@@ -688,15 +698,10 @@ func tick(dt):
   shake_t=.008*gvel/V_LAND
  var basis=Basis.looking_at(forward,Vector3.UP)*Basis(Vector3.RIGHT,pitch)*Basis(Vector3.BACK,bank)
  jet.transform=Transform3D(basis.orthonormalized(),pos)
- var alt_origin=maxf(0.,pos.y-Field.WORLD.y)
- # Gear: retract after positive climb; extend on the descent (hysteresis via phase).
- var gv=1.
- if clock>=take and clock<cruise:
-  gv=1.-smoothstep(15.,82.,alt_origin)
- elif clock>=cruise and clock<final_at:
-  if clock<pass_by:gv=1.-smoothstep(15.,82.,alt_origin)
-  else:gv=smoothstep(255.,115.,alt_origin)
- elif clock>=final_at:gv=1.
+ # Positive climb precedes retraction. Use the same clock as the gear cues.
+ var stroke=GEAR_TIME[model]
+ var gv=1.-smoothstep(liftoff_at+2.,liftoff_at+2.+stroke,clock)
+ gv+=smoothstep(gear_down_at,gear_down_at+stroke,clock)
  jet.set_instance_shader_parameter("gear",gv)
  # Wing load builds before rotation, unloads on touchdown and damps once.
  var flex=.68*smoothstep(rotate_at-4.5,liftoff_at+.84,clock)
@@ -709,16 +714,7 @@ func tick(dt):
  var flap=.41*smoothstep(take-18.,take-5.,clock)*(1.-smoothstep(cruise,cruise+24.,clock))
  flap+=smoothstep(flap_at,final_at-4.,clock)*(1.-smoothstep(land-3.,land+7.,clock))
  jet.set_instance_shader_parameter("high_lift",flap)
- var pp=.55
- match pstage:
-  "taxi":pp=.55
-  "takeoff":pp=1.
-  "climb":pp=lerpf(1.,.82,smoothstep(liftoff_at,cruise,clock))
-  "cruise":pp=lerpf(.82,.68,smoothstep(cruise,cruise+22.,clock))
-  "approach":pp=lerpf(.70,.82,smoothstep(flap_at,approach,clock))
-  "flare":pp=.84
-  "rollout":pp=1.
-  _:pp=.52
+ var pp=.31+.69*clampf(thrust_t,.0,1.)
  jet.set_instance_shader_parameter("power",pp)
  stage=pstage
  phase=pname

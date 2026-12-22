@@ -39,6 +39,8 @@ func run():
   check_terminal()
   check_west_apron()
   check_boarding()
+  check_t2()
+  check_cabin_clearance()
   var flights=preload("res://scripts/flights.gd")
   for code in ["CZ","CA"]:
    var rows=a.schedule.filter(func(row):return row[1].begins_with(code+" "))
@@ -180,4 +182,58 @@ func check_boarding():
    prev=level
   check(passed and is_equal_approx(prev,c.deck_rise()),"stairs "+row[1])
   st.close(a)
+ a.choose(old)
+
+func check_t2():
+ var old=a.flight_pick
+ var outside=g.city.airport.ground_routes
+ var remote=a.schedule.filter(func(r):return int(r[4])>=511)
+ check(remote.size()==18,"retained coach services",remote.size())
+ for i in 4:
+  var code=str(301+i)
+  var id=["UO 522","UO 598","UO 716","UO 822"][i]
+  var idx=a.schedule.find_custom(func(r):return r[1]==id)
+  check(idx>=0 and a.schedule[idx][4]==code and a.schedule[idx][9]=="T2","T2 roster "+code)
+  check(outside.schedule.any(func(r):return r[1]==id and r[4]==code),"airfield roster "+code)
+  if idx<0:continue
+  a.choose(idx)
+  check(a.goal_station()==1 and a.stands.model_id(a.traveller())==5,"APM and A321neo "+code)
+  check(a.gate_at.has(code) and a.stands.exits.has(code),"T2 contact "+code)
+  if not a.gate_at.has(code):continue
+  a.land(a.check_spot(idx),a.h,0.)
+  a.interact()
+  check(a.ticket==idx,"T2 check-in "+code)
+  a.land(Vector2(-318.,2.17),a.h,0.)
+  a.interact()
+  check(a.screened,"T2 screening "+code)
+  a.land(a.gate_at[code]+Vector2.LEFT*2.16,a.h,-PI*.5)
+  a.tick(.016)
+  check(a.terminal_zone()=="scan"+code,"gate reader "+code)
+  a.interact()
+  check(a.terminal_zone()=="takeoff","T2 cabin "+code)
+  a.action()
+ a.choose(old)
+
+func check_cabin_clearance():
+ var old=a.flight_pick
+ for number in ["CI 9165","NH 9380","UO 522","CX 105","MU 766","CA 794","LH 9341","HX 606","EY 9789"]:
+  var idx=a.schedule.find_custom(func(row):return row[1]==number)
+  if idx<0:
+   check(false,"missing flight "+number)
+   continue
+  a.choose(idx)
+  a.stands.board(a,a.traveller()[4])
+  var c=a.stands.cabin
+  var eye=Vector3(0.,1.36,.0)
+  var side=c.trim_lens(eye,eye+Vector3.RIGHT*3.6)
+  check(side.x>1. and side.x<2.83,"R1 wall "+number,side.x)
+  var valid=true
+  for point in [Vector3(1.13 if c.is_widebody() else .0,1.53,14.18),Vector3(1.09,c.deck_rise()+1.53,9.) if c.twin() else Vector3(.0,1.53,.0)]:
+   for i in 72:
+    var arm=Basis(Vector3.UP,TAU*i/36.)*Basis(Vector3.RIGHT,.86*cos(i*.31))*Vector3(0,0,2.87)
+    var pos=c.trim_lens(point,point+arm)
+    for box in c.lens_rows.get(floori(pos.z),[]):
+     if box.grow(-.094).has_point(pos):valid=false
+  check(valid,"camera sweep "+number)
+  a.stands.close(a)
  a.choose(old)

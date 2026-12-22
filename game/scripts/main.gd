@@ -1488,6 +1488,9 @@ func update_camera(dt):
   if driving:desired=dolly.clear_roof(cars,tgt,desired,dt,hard_cut)
   var mask=1 if driving else 5
   cam.position=dolly.update(get_world_3d().direct_space_state,tgt,desired,dt,mask,hard_cut,driving,cars,inside and explore.current==7)
+ if inside and explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station"):
+  var cabin=explore.interior.stands.cabin
+  if cabin and cabin.inside(explore.interior.local()):cabin.lens(cam,explore.interior.local(),first)
  if not driving and not first and cam.position.distance_to(tgt)<.846:
   avatar.visible=false
   shadow.visible=false

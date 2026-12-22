@@ -230,6 +230,7 @@ func model_id(row):
  # Midfield contact gates 201-227: UO flies the A321neo; HX/HB the A320neo.
  # These now get the real narrowbody exterior + the 2-2/3-3 single-aisle cabin.
  if row[1] in ["BR 892","BR 852"]:return 1
+ if gate>=301 and gate<=304:return 5
  if gate>=201 and gate<=227 and code in ["UO","HX","HB"]:
   return 5 if code=="UO" else 4
  # T1 contact stands and the four published 5J bus stands.
@@ -345,7 +346,7 @@ func open(t,key):
  cabin.link(t,key,tf,type)
 func nearby(t):
  var p=t.local()
- if absf(p.y-t.h)>1.65 or p.x<30.:return ""
+ if absf(p.y-t.h)>1.65 or (p.x<30. and p.x> -258.):return ""
  for key in exits:
   var tr=exits[key]
   if tr.origin.distance_squared_to(p)>25.:continue

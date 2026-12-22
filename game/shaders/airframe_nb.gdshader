@@ -101,6 +101,7 @@ bool white_crest(int op,bool fin){
 	return op==0||op==1||op==2||op==8||op==20||op==27||op==32||op==42||op==58||op==59||op==62||op==28||op==7||op==23||op==35||op==49||op==37||op==56||op==3||op==22||op==26||op==61;
 }
 
+#include "res://shaders/gear_linkage.gdshaderinc"
 void vertex(){
 	body=VERTEX;
  in_cabin=0.;
@@ -111,13 +112,7 @@ void vertex(){
 	feature=int(UV2.x+.5);
 	model=int(UV2.y+.5);
 	// --- gear retract: features 12/13 fold into the belly fairing -----------
-	if(feature>=12){
-		float retract=1.-gear;
-		float gy=model==4?2.62:2.66;
-		VERTEX.y=mix(VERTEX.y,gy,retract);
-		if(abs(VERTEX.x)>2.4)VERTEX.x*=1.-.72*retract;
-		else VERTEX.z+=retract*(model==4?1.25:1.4);
-	}
+	if(feature==12 || feature==13)fold_gear(VERTEX,NORMAL,model,gear);
 	// --- wing flex: A320neo family bends over the outer 14 m ----------------
 	float span=abs(body.x);
  bool wick=feature==2 && UV.x< -1.5;
@@ -241,6 +236,7 @@ vec3 nb_body(vec3 rgb,int scheme,float t,float b,float z,float aa,float sweep,ve
 }
 
 void fragment(){
+ if(gear<.015 && (feature==12 || feature==13)) discard;
 	// presence stipple (same ordered pattern as the legacy shader)
 	if(presence<.9999){
 		float sample_id=fract(52.982*fract(dot(floor(FRAGCOORD.xy),vec2(.06711056,.00583715))));

@@ -28,6 +28,7 @@ func build():
   "aisles":
    enclosure(32,124,48,128,15.15,2)
    gallery_roof(false)
+   preload("res://scripts/hkia_t1/t2_concourse.gd").new().constellation(self,false)
    for i in 5:counter(73.,56.+16.*i,"GHJKL"[i],false)
    way(pt(39.,4.4,69.),PI,"G  H  J  K  L     旅客登記","Check-in     •     Terminal 1")
    way(pt(100.,4.4,60.),0.,"A – F     ↓    離港檢查","Departures    /    Security")
@@ -48,7 +49,7 @@ func build():
      plant(q+Vector3(0,0,1.96),1.52)
    # Absorb the former airfield proxy behind an exterior arrivals kerb.
    box(pt(-452.5,-.487,0.),Vector3(71.,.843,288.),"6e7376",PANEL)
-   box(pt(-241.5,-.487,0.),Vector3(71.,.843,288.),"6e7376",PANEL)
+   box(pt(-241.5,-.487,-36.),Vector3(71.,.843,216.),"6e7376",PANEL)
    for side0 in [-1.,1.]:box(pt(-347.,-.487,108.*side0),Vector3(140.,.843,72.),"6e7376",PANEL)
    arrivals_two()
    for i in 4:
@@ -95,7 +96,8 @@ func build():
     for j in [-4.5,4.5]:post(f+Vector3(0,-2.,j),.117,2.44,INOX)
     if hall.boards:hall.boards.place(f-Vector3.RIGHT*.18,-PI*.5,9.81,4.11)
    way(pt(-391.,5.28,0.),PI*.5,"一號客運大樓    機場快綫","Terminal 1      Airport Express")
-   lift(-291.,-6.,"L1    旅客捷運系統","APM    /    All gates")
+   lift(-291.,-6.,"L1    旅客捷運系統","APM    /    T1   •   Midfield")
+   preload("res://scripts/hkia_t1/t2_concourse.gd").new().build(self)
   "mid":
    enclosure(1724,1776,-357,357,11.,0)
    lift(1750.,-6.,"L1   旅客捷運系統","APM    /    T1")
@@ -278,6 +280,7 @@ func enclosure(x0:float,x1:float,z0:float,z1:float,roof_y:float,gap:int):
    if gap==1 and s>0.:
     # Main hall curtain wall already borders both sides of this junction.
     box(pt(146.7,8.79,z1),Vector3(14.6,.821,.21),MILK,PANEL)
+   elif kind=="T2" and s>0.:glass(pt(-366.5,0.,72.),101.,roof_y,.0)
    elif kind=="bus" and s<0.:bus_frontage()
    else:glass(pt(x,0,z+length*s*.5),w,roof_y,.0)
   if kind in ["mid","east"]:

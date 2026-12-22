@@ -9,6 +9,45 @@ const DOOR=[6.874,6.683,5.87,6.311,5.04,5.00,9.47,5.87,6.4]
 const LEVEL=[5.865,5.708,5.076,5.081,3.71,3.75,4.99,5.16,5.34]
 var camera_solids:Array[AABB]=[]
 var airborne=false
+var recording=false
+var lens_rows={}
+var last_lens=Vector3.INF
+# Cabin coordinates. Only query bins and seat shells in the swept rows.
+func store_solid(box:AABB):
+ if airborne:
+  camera_solids.append(box)
+  return
+ var padded=box.grow(.118)
+ for row in range(floori(padded.position.z),floori(padded.end.z)+1):
+  if not lens_rows.has(row):lens_rows[row]=[]
+  lens_rows[row].append(padded)
+
+func trim_lens(start:Vector3,end:Vector3):
+ var held=end
+ for row in range(floori(minf(start.z,end.z)),floori(maxf(start.z,end.z))+1):
+  if not lens_rows.has(row):continue
+  for box in lens_rows[row]:
+   if box.has_point(start):
+    # An arm starting within the padding must not cross the actual shell.
+    var core=box.grow(-.062)
+    if core.intersects_segment(start,held)!=null:return start
+    continue
+   var hit=box.intersects_segment(start,held)
+   if hit!=null:held=start.move_toward(hit,maxf(.0,start.distance_to(hit)-.012))
+ return held
+
+func lens(cam,player,first):
+ var p=inverse*player-origin
+ if p.z< -1. or p.x<(-2.79 if is_widebody() else -1.78):return
+ var world=global_transform.translated_local(origin)
+ var desired=world.affine_inverse()*cam.global_position
+ # After the dolly spring, re-test the actual lens including near-plane corners.
+ var pivot=p+Vector3.UP*(1.61 if first else 1.505)
+ var eye=trim_lens(pivot,desired)
+ cam.global_position=world*eye
+ if not last_lens.is_finite() or last_lens.distance_squared_to(eye)>.12 or trim_lens(last_lens,eye).distance_squared_to(eye)>.000001:
+  cam.reset_physics_interpolation()
+ last_lens=eye
 const Upper=preload("res://scripts/hkia_t1/upper_deck.gd")
 var upper_windows:Array[Vector2]=[]
 var cut_open=false
@@ -118,9 +157,9 @@ func part(kind:int,p:Vector3,sz:Vector3,basis:Basis,code,finish:int,emission:flo
   if p.z-sz.z*.5<edge:
    sz.z=back-edge
    p.z=edge+sz.z*.5
- if airborne and p.y+sz.y*.5>origin.y+.74 and p.y-sz.y*.5<origin.y+(4.73 if twin() else 1.85) and (sz.y>.25 or sz.z>.7 or sz.x>.65):
+ if recording and p.y+sz.y*.5>origin.y+.62 and p.y-sz.y*.5<origin.y+(4.91 if twin() else 2.22) and (sz.y>.25 or sz.z>.41 or sz.x>.48):
   # Store in the moving cabin frame. Do not attach thousands of moving physics bodies.
-  camera_solids.append(Transform3D(basis,p-origin)*AABB(-sz*.5,sz))
+  store_solid(Transform3D(basis,p-origin)*AABB(-sz*.5,sz))
  super.part(kind,p,sz,basis,code,finish,emission)
 func hull(p:Vector3,sz:Vector3,yaw=.0):
  if airborne:return
@@ -357,6 +396,7 @@ func profile(s,z,len0,points,thickness,color,finish=PANEL):
 var reveals:SurfaceTool
 var smooth:SurfaceTool
 func cabin():
+ recording=true
  reveals=SurfaceTool.new()
  reveals.begin(Mesh.PRIMITIVE_TRIANGLES)
  bevel_panels=false
@@ -422,16 +462,21 @@ func cabin():
   curtain(s,aft-.1)
   bevel_panels=false
  cut_open=false
- if airborne:
-  for side in [-1.,1.]:
+ # R1 is closed on the ground too. Only L1 opens onto the jetway.
+ for side in [-1.,1.]:
+  if side>0. or airborne:
    box(origin+Vector3(side*2.253,1.08,-.035),Vector3(.074,2.19,1.94),LINER,PANEL)
+   hull(origin+Vector3(side*2.253,1.08,-.035),Vector3(.074,2.19,1.94))
    exit_door(side,0.)
+  # Join the curved shoulder to the front pressure bulkhead and door header.
+  box(origin+Vector3(side*1.44,2.126,-.19),Vector3(1.68,.18,1.58),SHELL,PANEL)
+  if side>0. or airborne:box(origin+Vector3(side*2.202,1.845,-.02),Vector3(.127,.556,1.93),LINER,PANEL)
  # L1 opening with a rigid door frame, no geometry across the threshold.
  for s in [-1.,1.]:
   box(origin+Vector3(-2.118,1.012,s*.838),Vector3(.39,2.13,.18),LINER,PANEL)
  box(origin+Vector3(-1.99,2.073,0),Vector3(.66,.137,1.86),SHELL,PANEL)
  box(origin+Vector3(-1.57,2.007,0),Vector3(.18,.282,1.85),SHELL,PANEL)
- panel(origin+Vector3(-1.41,1.995,0),.87,"出口   EXIT","Terminal",PI*.5,"ff694a",.22,"a42326")
+ door_sign(Vector3(-1.382,1.955,.0),PI*.5)
  # an entry mat at the door, with a pair of low-contrast brass binding lines
  bevel_panels=true
  part(0,origin+Vector3(-1.08,.004,.56),Vector3(1.62,.010,1.08),Basis.IDENTITY,pal.carpet2,FLOOR,0.)
@@ -468,6 +513,8 @@ func cabin():
   box(origin+Vector3(s*bx,1.806,(end-1.)*.5),Vector3(.052,.606,end-2.35),LINER,PANEL)
   box(origin+Vector3(s*(bx-.026),1.905,(end-1.)*.5),Vector3(.020,.028,end-2.45),pal.trim,METAL)
   strip(origin+Vector3(s*(bx-.038),1.508,(end-1.)*.5),Vector3(.024,.012,end-2.45),"fff0dc",.72)
+
+ recording=false
 
 # One continuous, smoothly shaded shoulder cove per side replaces the old
 # chain of flat ceiling strips. The cubic follows the A350 / Sky Interior
@@ -651,26 +698,34 @@ func curtain(s,z):
  part(0,p+Vector3(0,1.015,.006),Vector3(.286,.086,.080),Basis.IDENTITY,pal.band,FABRIC,0.)
  part(0,p+Vector3(0,.990,.052),Vector3(.052,.030,.022),Basis.IDENTITY,"b9b09a",METAL,0.)
 
+func door_sign(offset,yaw):
+ # Text and mesh must share the same scaled lateral datum.
+ var scale_x=shell_widen
+ shell_widen=1.
+ offset.x*=scale_x
+ panel(origin+offset,.73,"出口    EXIT","Emergency exit",yaw,"ff694a",.187,"962b27")
+ shell_widen=scale_x
+
 func exit_door(s,z):
  # Sidewall emergency exit: framed plug door with a tinted porthole, silver
  # handle, red arming lever and an illuminated EXIT placard.
  var p=origin+Vector3(s*2.205,0,z)
  part(0,p+Vector3(0,.81,0),Vector3(.098,1.68,1.045),Basis.IDENTITY,"575a57",PANEL,0.)
- part(0,p-Vector3(s*.042,.81,0),Vector3(.062,1.58,.955),Basis.IDENTITY,"cbc6b8",PANEL,0.)
- part(0,p-Vector3(s*.076,.818,0),Vector3(.018,1.52,.885),Basis.IDENTITY,"b8b2a3",PANEL,0.)
+ part(0,p+Vector3(-s*.042,.81,0),Vector3(.062,1.58,.955),Basis.IDENTITY,"cbc6b8",PANEL,0.)
+ part(0,p+Vector3(-s*.076,.818,0),Vector3(.018,1.52,.885),Basis.IDENTITY,"b8b2a3",PANEL,0.)
  # porthole: layered cylinders turned to face the cabin
  var axis=Basis(Vector3.BACK,PI*.5)
- part(1,p-Vector3(s*.082,1.305,0),Vector3(.244,.026,.244),axis,"8c8a81",METAL,0.)
- part(1,p-Vector3(s*.094,1.305,0),Vector3(.186,.018,.186),axis,"283b45",PANEL,0.)
- part(1,p-Vector3(s*.100,1.305,0),Vector3(.146,.014,.146),axis,"45616e",PANEL,0.)
+ part(1,p+Vector3(-s*.082,1.305,0),Vector3(.244,.026,.244),axis,"8c8a81",METAL,0.)
+ part(1,p+Vector3(-s*.094,1.305,0),Vector3(.186,.018,.186),axis,"283b45",PANEL,0.)
+ part(1,p+Vector3(-s*.100,1.305,0),Vector3(.146,.014,.146),axis,"45616e",PANEL,0.)
  # signage
- panel(p-Vector3(s*.066,1.492,0),.812,"紧急出口   EXIT","Emergency exit",-s*PI*.5,"c9473c",.205,"7f2723")
+ door_sign(Vector3(s*2.084,1.515,z),-s*PI*.5)
  # handle bar and red arming lever
- part(0,p-Vector3(s*.090,.868,-.02),Vector3(.036,.048,.320),Basis.IDENTITY,"a3a299",METAL,0.)
- for k in [-1.,1.]:part(0,p-Vector3(s*.068,.868,-.02+k*.145),Vector3(.030,.060,.040),Basis.IDENTITY,"555b59",METAL,0.)
- part(0,p-Vector3(s*.092,.774,.345),Vector3(.034,.038,.100),Basis.IDENTITY,"b23a31",METAL,0.)
- part(0,p-Vector3(s*.070,.774,.345),Vector3(.020,.020,.052),Basis.IDENTITY,"7c231d",PANEL,0.)
- part(0,p-Vector3(s*.074,.045,0),Vector3(.102,.060,1.000),Basis.IDENTITY,"696a63",METAL,0.)
+ part(0,p+Vector3(-s*.090,.868,-.02),Vector3(.036,.048,.320),Basis.IDENTITY,"a3a299",METAL,0.)
+ for k in [-1.,1.]:part(0,p+Vector3(-s*.068,.868,-.02+k*.145),Vector3(.030,.060,.040),Basis.IDENTITY,"555b59",METAL,0.)
+ part(0,p+Vector3(-s*.092,.774,.345),Vector3(.034,.038,.100),Basis.IDENTITY,"b23a31",METAL,0.)
+ part(0,p+Vector3(-s*.070,.774,.345),Vector3(.020,.020,.052),Basis.IDENTITY,"7c231d",PANEL,0.)
+ part(0,p+Vector3(-s*.074,.045,0),Vector3(.102,.060,1.000),Basis.IDENTITY,"696a63",METAL,0.)
 
 func forward_station():
  # The welcome credenza occupied the only cross-aisle route from L1 to H/K.

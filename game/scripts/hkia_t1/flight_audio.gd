@@ -13,6 +13,12 @@ const STEREO={"wind":true,"cabin":true}
 const EVENT_DB={"spool":-3.0,"gear_up":-7.5,"gear_down":-7.5,"spoiler":-5.0,"flap":-9.0,
  "touchdown":-1.0,"nosegear":-6.0,"reverser":-2.5,"chirp":-4.0,"stow":-8.0}
 const FX_COUNT=10
+# Fan pitch, hot-section pitch and spool-up time by the flight model index.
+const FAN=[.84,.76,.91,.87,1.02,.99,.88,.96,.79]
+const CORE=[.93,.87,.98,.94,1.04,1.02,.94,1.01,.89]
+const SPOOL=[1.74,1.97,1.52,1.61,1.16,1.24,1.87,1.62,2.12]
+var shaft=.0
+var filter:AudioEffectLowPassFilter
 var sound
 var loops={}
 var cur={}
@@ -54,12 +60,23 @@ func build(owner):
 
 func _ensure_mix_bus():
  var idx=AudioServer.get_bus_index("HarbourFlight")
- if idx>=0:return
+ filter=AudioEffectLowPassFilter.new()
+ filter.cutoff_hz=19000.
+ filter.resonance=.12
+ if idx>=0:
+  for slot in AudioServer.get_bus_effect_count(idx):
+   var existing=AudioServer.get_bus_effect(idx,slot)
+   if existing is AudioEffectLowPassFilter:
+    filter=existing
+    return
+  AudioServer.add_bus_effect(idx,filter,0)
+  return
  AudioServer.add_bus()
  idx=AudioServer.bus_count-1
  AudioServer.set_bus_name(idx,"HarbourFlight")
  AudioServer.set_bus_send(idx,"Master")
  AudioServer.set_bus_volume_db(idx,0.)
+ AudioServer.add_bus_effect(idx,filter)
  if ClassDB.class_exists("AudioEffectHardLimiter"):
   var lim=AudioEffectHardLimiter.new()
   lim.ceiling_db=-1.5
@@ -127,12 +144,12 @@ func shutdown():
 func _targets(tr):
  var gs=maxf(0.,float(tr.get("gs")))
  var agl=maxf(0.,float(tr.get("height")))
- var thrust=clampf(float(tr.get("thrust")),0.,1.2)
+ var thrust=shaft
  var rev=clampf(float(tr.get("rev")),0.,1.)
  var brk=clampf(float(tr.get("brk")),0.,1.)
  var st=str(tr.get("stage"))
  var ground=bool(tr.get("on_ground"))
- var vn=clampf(gs/135.,0.,1.15)
+ var mass=SPOOL[tr.model]*.5
  var t={}
  t.fan=.075+.36*pow(thrust,1.12)+(0.05 if rev>.15 else .0)
  t.core=.045+.40*pow(thrust,1.30)
@@ -146,16 +163,28 @@ func _targets(tr):
   t.rumble*=1.06
  elif st=="rollout":
   t.cabin+=.02
+ t.rumble*=.73+mass*.48
+ t.core*=.96-.19*mass
+ t.fan*=.93+.16*mass
+ if inside(tr):
+  t.cabin*=1.66
+  t.wind*=.57
+  t.core*=.51
+  t.fan*=.77
+  t.reverse*=.74
  return {"fan":t.fan*MIX,"core":t.core*MIX,"wind":t.wind*MIX,"rumble":t.rumble*MIX,"cabin":t.cabin*MIX,"reverse":t.reverse*MIX,"brake":t.brake*MIX}
+
+func inside(tr):
+ return tr.view!=0 or (tr.seats!=null and tr.seats.seated)
 
 func _pitch(tr):
  var gs=maxf(0.,float(tr.get("gs")))
- var thrust=clampf(float(tr.get("thrust")),0.,1.2)
+ var thrust=shaft
  var rev=clampf(float(tr.get("rev")),0.,1.)
  var th=clampf((thrust-.18)/.82,0.,1.)
- return {"fan":.56+.86*th+.05*rev,"core":.74+.42*th+.08*rev,"wind":.62+.55*clampf(gs/140.,0.,1.2),
+ return {"fan":FAN[tr.model]*(.67+.59*th+.034*rev),"core":CORE[tr.model]*(.77+.37*th+.043*rev),"wind":.62+.55*clampf(gs/140.,0.,1.2),
   "rumble":.46+.74*clampf(gs/80.,0.,1.2),"cabin":.97+.03*smoothstep(40.,120.,gs),
-  "reverse":.84+.27*clampf(gs/72.,0.,1.2),"brake":.78+.45*clampf(gs/70.,0.,1.)}
+  "reverse":FAN[tr.model]*(.9+.22*clampf(gs/72.,0.,1.2)),"brake":.78+.45*clampf(gs/70.,0.,1.)}
 
 func tick(g,tr,dt):
  if not built:return
@@ -173,7 +202,7 @@ func tick(g,tr,dt):
      loops[name].volume_linear=.0
      gain_log[name]=.0
      loops[name].stop()
-   active=false
+   if playing_layers()==0:stop()
   return
  var c=float(tr.clock)
  var jump=last_clock<-1e8 or c<last_clock-0.5 or c-last_clock>1.2
@@ -182,11 +211,16 @@ func tick(g,tr,dt):
   _reset_events()
   active=false
   clock_jumps+=1
+ var demand=maxf(tr.thrust,.87*tr.rev)
+ var tau=SPOOL[tr.model]*(1. if demand>shaft else 1.48)
+ shaft=demand if jump else lerpf(shaft,demand,1.-exp(-maxf(.0,c-last_clock)/tau))
+ var hz=2950. if inside(tr) else 18500.
+ filter.cutoff_hz=hz if jump else lerpf(filter.cutoff_hz,hz,1.-exp(-dt*6.))
  var tg=_targets(tr)
  var pt=_pitch(tr)
  var dtc=clampf(dt,0.,.25)
  var sp=1.-exp(-dtc*1.55)
- var so=1.-exp(-dtc*2.6)
+ var pitch_blend=1.-exp(-dtc*4.)
  var duck_now=.60 if (jump==false and sound!=null and sound.has_method("pa_speaking") and sound.pa_speaking()) else 1.0
  duck=1.0 if jump else lerpf(duck,duck_now,1.-exp(-dtc*5.))
  for name in LOOP_NAMES:
@@ -205,7 +239,7 @@ func tick(g,tr,dt):
   if out>.0006 or (not jump and p.playing and out>.00012):
    if not p.playing:p.play()
    p.volume_linear=out
-   p.pitch_scale=pt[name]
+   p.pitch_scale=pt[name] if jump else lerpf(p.pitch_scale,pt[name],pitch_blend)
   elif p.playing:
    p.volume_linear=out
    if out<.00012 and jump:p.stop()
@@ -227,13 +261,13 @@ func _events(tr,c:float,jump:bool):
  var wins=[
   ["spool",take-.25,take+2.6,1.0],
   ["flap",fl-0.1,fl+5.0,1.0],
-  ["gear_up",lift+1.0,lift+6.0,1.0],
+  ["gear_up",lift+2.0,lift+6.0,1.0],
   ["gear_down",gd-0.1,gd+6.0,1.0],
   ["touchdown",td+.02,td+1.2,1.0],
   ["spoiler",td+.22,td+1.6,1.0],
   ["chirp",td+.05,td+1.3,1.0],
   ["reverser",td+1.0,td+2.8,1.0],
-  ["nosegear",td+2.05,td+4.2,1.0],
+  ["nosegear",td+tr.DEROT[tr.model],td+5.1,1.0],
   ["stow",float(tr.get("stow_at"))-.05,float(tr.get("stow_at"))+2.2,1.0],
  ]
  for w in wins:
@@ -244,7 +278,7 @@ func _events(tr,c:float,jump:bool):
    continue
   if c>=float(w[1]):
    done[tag]=true
-   cue(tag)
+   cue(tag,.0,CORE[tr.model] if tag in ["spool","reverser","touchdown","gear_up","gear_down"] else 1.)
  # brake chirp: short squeal when brakes bite after the reverser is stowed
  var bstart=float(tr.get("brake_at"))
  if not done.has("chirp2") and c>=bstart and c<=bstart+2.0:

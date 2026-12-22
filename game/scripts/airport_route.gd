@@ -9,7 +9,7 @@ const MUTED = Color("#587592")
 const INK = Color("#09213D")
 const HERE=Color("65e5ce")
 const PLACES=["海天中转大楼","二号客运大楼","T1 东大堂","T1 西大堂","中场客运廊"]
-const LINKS=["仅开放月台","值机 · 商店 · 抵港","1–36 · 511–525","40–71 号登机口","201–230 号登机口"]
+const LINKS=["仅开放月台","值机 · 301–304 · 抵港","1–36 · 511–525","40–71 号登机口","201–230 号登机口"]
 
 func planner(u,t):
  var a=t.apm

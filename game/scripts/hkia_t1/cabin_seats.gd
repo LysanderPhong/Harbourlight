@@ -29,6 +29,14 @@ func place(c,p,premium,x,row,taken=false):
   if index>0 and x-layout[index-1]<.55:reach=(x-layout[index-1])*.5/w
  var light=float((row+roundi(absf(x)*8.))%5)*.25
  batches[style].append([Transform3D(b,p),Color(light+(2. if taken else .0),float(shared),reach,1. if x>0. else 0.)])
+ # Visual seat shells project beyond the thin walking collider. The lens
+ # needs the full upper back and privacy screens, without narrowing the aisle.
+ if not c.airborne:
+  var half=.352 if style=="suite" else .252 if premium else .211
+  var top=1.406 if style=="suite" else 1.256
+  c.store_solid(AABB(p-c.origin+Vector3(-half,.32,.075),Vector3(2.*half,top-.32,.391)))
+  if style=="suite":
+   for s in [-1.,1.]:c.store_solid(AABB(p-c.origin+Vector3(.33*s-.052,.39,-.124),Vector3(.104,.98,.656)))
  var near_aisle=(wide and (absf(absf(x)-1.44)<.02 or absf(absf(x)-.68)<.02)) or (not wide and absf(x)<.55)
  c.hull(p+Vector3(0,.62,.359),Vector3(.10 if near_aisle else .26,1.15,.077))
  if premium and wide:

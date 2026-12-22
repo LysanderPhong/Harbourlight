@@ -32,7 +32,7 @@ func install(f):
  for i in 8:box(Vector3(205.4+i*1.6,.043,-405.08),Vector3(.71,.012,2.65),WHITE,PANEL)
  terminal_front()
  west_parking()
- schedule=JSON.parse_string(FileAccess.get_file_as_string("res://world/hkg_departures.hkd"))
+ schedule=preload("res://scripts/hkia_t1/t2_concourse.gd").timetable()
  for row in schedule:
   if row[4] in Ops.GATES and not roster.has(row[4]):roster[row[4]]=row
  signs()

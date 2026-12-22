@@ -35,6 +35,7 @@ varying vec3 body;
 varying vec3 wn;
 varying flat vec3 axis;
 varying flat int tag;
+#include "res://shaders/gear_linkage.gdshaderinc"
 void vertex(){
  body=VERTEX;
  tag=int(UV2.x+.5);
@@ -43,15 +44,9 @@ void vertex(){
   vec3 eye=(inverse(MODEL_MATRIX)*vec4(CAMERA_POSITION_WORLD,1.)).xyz;
   inside_eye=float(abs(eye.x)<3.42 && eye.y>3.8 && eye.y<10.85 && eye.z>4.);
  }
- if(gear<.99999 && (tag==12 || tag==13 || (scheme_id>10.5 && tag>=14))){
-  float u=1.-gear;
-  bool front=body.z<14.;
-  float pivot=front?3.15:3.94;
-  float angle=u*1.53;
-  float travel=max(.0,pivot-body.y);
-  VERTEX.y+=travel*(1.-cos(angle))+.55*u;
-  if(front)VERTEX.z+=travel*sin(angle);
-  else VERTEX.x-=sign(body.x)*min(abs(body.x)*.604,travel*sin(angle));
+ if(tag==12 || tag==13 || (scheme_id>10.5 && tag>=14)){
+  int family=scheme_id<3.5?6:scheme_id<7.5?7:scheme_id<10.5?8:3;
+  fold_gear(VERTEX,NORMAL,family,gear);
  }
  // Apply the same wing displacement to the flap fairing and its metal spine.
  // Engine, pylon and fan share a single rigid mount at each span station.

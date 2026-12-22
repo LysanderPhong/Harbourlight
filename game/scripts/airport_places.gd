@@ -8,7 +8,7 @@ const ITEMS=[
  ["T2 離港大堂","Terminal 2",-394.,0.],
  ["T2 自助託運","Bag drop",-389.78,-24.],
  ["T2 美食廣場","Food court",-333.,33.6],
- ["T2 商店街","Shopping",-305.,30.],
+ ["T2 商店街 · 301 – 304","Shops   /   To gates",-284.,27.],
  ["東大堂","East Hall",151.,-45.],
  ["西大堂","West Hall",750.,0.],
  ["中場客運廊","Midfield",1746.,10.],
@@ -25,10 +25,10 @@ const ITEMS=[
  ["北機坪 · 工作車","North apron    /    F",210.,143.],
  ["機場快綫","Airport Express",16.3,0.],
  ["捷運 · 海天","APM SkyPier",0,2],
- ["T2 入境檢查","Planned arrivals",-299.,0.],
- ["T2 行李認領","Reclaim · Preview",-330.,0.],
- ["T2 海關","Customs · Preview",-366.5,-4.],
- ["T2 接機大堂","Meet · Preview",-380.,0.],
+ ["T2 入境檢查","Immigration",-299.,0.],
+ ["T2 行李認領","Baggage reclaim",-330.,0.],
+ ["T2 海關","Customs",-366.5,-4.],
+ ["T2 接機大堂","Meeting point",-380.,0.],
  ["T2 巴士落客區","Bus stop",-423.,0.],
  ["T2 抵港樓梯","Stairs",-408.,-24.],
  ["T1 入境檢查","Immigration",151.,21.6],
@@ -137,7 +137,7 @@ func click(g,n):
   if id!=3:yaw=PI*.5
  if id==32:level+=6.56
  if id==33:level+=9.36
- if id in [29,32,33,35]:yaw=PI
+ if id in [7,29,32,33,35]:yaw=PI
  if id==34:yaw=0.
  if id==3:yaw=1.57
  if id==9:yaw=-1.24
@@ -155,6 +155,7 @@ func click(g,n):
   p=t.gate_at[code]
   var normal=Vector2(0,-signf(p.y))
   if num<=12:normal=Vector2.RIGHT if num<=6 else Vector2.LEFT
+  if num>=301 and num<=304:normal=Vector2.LEFT
   if num>=201 and num<=230:normal=Vector2.RIGHT if num<=215 else Vector2.LEFT
   if num>=40 and num<=71 and p.x>754.:normal=normal.rotated(-normal.y*atan(.24))
   p+=normal*2.16
