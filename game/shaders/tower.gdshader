@@ -101,6 +101,7 @@ float rolled_width(float a,float span,float footprint){
  return clamp((I.y-I.x)/max(.002,2.*r),.0,1.);
 }
 #include "res://shaders/suburb_foundation.gdshaderinc"
+#include "res://shaders/night_room.gdshaderinc"
 void fragment(){
  vec3 delta=CAMERA_POSITION_WORLD-wpos;
  float dist=max(.001,length(delta));
@@ -307,7 +308,7 @@ void fragment(){
  }
  float ceiling=band(pixel.y-.787,.033,df.y/headroom);
  vec3 indoor=light_color*(.257+.31*pixel.y+.211*ceiling);
- float room_detail=max(near_detail,night*(1.-smoothstep(155.,345.,dist)));
+ float room_detail=near_detail*(1.-smoothstep(.58,.98,night));
  if(room_detail>.001&&cosine>.071&&v>.0){
   float graze_fade=smoothstep(.08,.32,cosine);
   vec2 slope=-vec2(dot(dir,across),dir.y)/max(.14,cosine);
@@ -351,85 +352,58 @@ void fragment(){
  SPECULAR=mix(.367,.26,pane);
  EMISSION=clamp(gleam*pane,vec3(.0),vec3(3.8));
  if(night>.58){
-  // Select occupancy and lamp colour independently. Bright apartments
-  // should not all be ice blue because a single hash crossed a threshold.
-  float hour=smoothstep(.61,1.,night);
-  float after=pow(hour,.64);
-  float close=smoothstep(45.,232.,dist);
-  vec2 key=vec2(floor(cell.x/(office?5.:2.)),cell.y)+floor(4217.*rn);
-  float finish=hash12(key+vec2(68.81,81.77));
-  float room=hash12(key+vec2(9.29,31.37));
-  float floor_tint=hash12(vec2(floor(993.*rn)+1.72,cell.y+118.));
+  float after=smoothstep(.58,.99,night);
+  // Different office tenants occupy several adjacent bays. Apartments
+  // have separate curtains even when two rooms share a light switch.
   float building=hash12(vec2(floor(1471.*rn),.72));
-  float night_temp=office?.24*finish+.293*floor_tint+.467*building:.69*finish+.31*floor_tint;
-  vec3 filament=vec3(1.,.407,.129);
-  vec3 pearl=vec3(1.,.761,.465);
-  vec3 coolwhite=vec3(.659,.841,1.);
-  vec3 lit_colour=mix(filament,pearl,smoothstep(.177,.568,night_temp));
-  lit_colour=mix(lit_colour,coolwhite,smoothstep(office?.502:.671,.854,night_temp));
-  // Light spills into an adjacent room, never past the mullion or the
-  // opaque spandrel. A bank of desks is often switched off together.
-  float inside_day=office?zone*.54+row*.41+.05*w:w*.61+zone*.31+.08*room;
-  float threshold=office?mix(.411,.505,hour):mix(.686,.588,hour);
-  threshold+=.156*(building-.5);
-  float on=smoothstep(threshold-.043,threshold+.064,inside_day);
-  float tenant_scale=.126+.74*room+.32*zone;
-  // Neighbouring floors share a lease, with occasional after-hours desks.
-  float lease_light=hash12(vec2(floor(993.*rn),floor(cell.y/3.)));
-  float evening_desk=office?mix(.44,1.03,smoothstep(.19,.68,lease_light)):.94;
-  float occupied=on*tenant_scale*evening_desk;
-  // Neighbouring suites share hours, but blinds, desk pools and partitions
-  // break up long bands. Average out individual bays below pixel scale.
-  float bay=hash12(vec2(floor(cell.x*.51),cell.y)+floor(217.*rn));
-  float desk_pool=mix(.26,1.19,smoothstep(.15,.76,room*.57+bay*.43));
-  float use_pool=mix(1.,desk_pool,after*smoothstep(61.,183.,dist)*(1.-smoothstep(850.,2200.,dist)));
-  occupied*=use_pool;
-  float open_blinds=1.-.761*blind;
-  float angular=smoothstep(.022,.48,cosine);
-  float transom=rolled_width((v-plinth)/pitch_y-.826,.081,max(.028,df.y*1.88/pitch_y));
-  float head=rolled_width((v-plinth)/pitch_y-.598,.677,max(.028,df.y*1.88/pitch_y));
-  float desk_area=office?.12+.691*head+transom*.441:.074+.49*head+transom*.211;
-  // Filter individual panes to their luminous area when floors occupy
-  // less than a pixel. One intensity is retained per tenancy and floor.
-  float smooth_line=smoothstep(.19,.64,df.x*.37+df.y*.711);
-  // Preserve dark floor slabs and mullions until the bay really is subpixel.
-  vec2 footprint=fwidth(st);
-  float unresolved_bay=smoothstep(.41,1.21,max(footprint.x,footprint.y));
-  float area=mix(pane*(1.-.94*spandrel),curtain?.424:.212,unresolved_bay);
-  float glare=(.337+.663*angular)*area*occupied*open_blinds;
-  float reflected_ceiling=desk_area*(.71+.421*row+.19*building);
-  float luminous=glare*reflected_ceiling;
-  if(lobby){
-   luminous=pane*(.146+.363*finish+.21*row)*(.72+.28*angular);
-   lit_colour=mix(filament,pearl,smoothstep(.22,.674,finish));
+  float count=lobby?4.:office?3.+floor(3.*building):2.;
+  vec2 key=vec2(floor(cell.x/count),cell.y)+floor(4217.*rn);
+  float lease=hash12(key+vec2(68.81,81.77));
+  float layout=hash12(key+vec2(9.29,31.37));
+  float shift=hash12(vec2(floor(993.*rn)+1.72,cell.y+118.));
+  float switch_on=office?.62*lease+.27*shift+.11*w:.56*lease+.44*w;
+  float threshold=(office?.514:.516)+.165*(building-.5);
+  float occ=lobby?.84:smoothstep(threshold-.061,threshold+.058,switch_on);
+  float kelvin0=office?.5*building+.3*shift+.2*layout:.6*layout+.23*building+.17*shift;
+  vec3 color_temp=mix(vec3(1.,.485,.22),vec3(1.,.84,.623),smoothstep(.1,.61,kelvin0));
+  color_temp=mix(color_temp,vec3(.609,.808,1.),smoothstep(office?.46:.68,office?.72:.86,kelvin0));
+  // Differentiate continuous UVs, never the wrapped local floor coordinate.
+  vec2 footprint=fwidth(UV)/measure;
+  float px=max(footprint.x,footprint.y);
+  float resolve=1.-smoothstep(.34,1.13,px);
+  float light_mask=pane*(1.-.983*spandrel)*mix(.09,1.,1.-blind);
+  float angle_fade=smoothstep(.022,.57,cosine);
+  float amplitude=mix(.72,1.62,layout)*(.59+.54*shift);
+  float sheer=smoothstep(.48,.96,w2);
+  amplitude*=mix(1.15,.47,sheer);
+  if(lobby)amplitude*=.83;
+  vec3 lit_room=vec3(.0);
+  if(occ*light_mask*resolve>.001 && cosine>.025){
+   vec2 size=vec2(count*pitch_x,headroom);
+   vec2 entry=vec2(mod(u,size.x),plane.y);
+   vec2 ray=-vec2(dot(dir,across),dir.y)/max(.14,cosine);
+   lit_room=room_light(entry,size,ray,lobby?8.2:office?5.4:3.7,layout,lease,color_temp,office,pixel_width);
   }
-  float distant=smoothstep(155.,1627.,dist);
-  float gain_lux=(.323+1.47*close+1.087*distant)*after;
-  // Connected leases share an exposure roll-off instead of a grid of identical
-  // windows. Continue to integrate the bands as they become sub-pixel.
-  float suite_band=sin((v-plinth)*.263+rn*7.32);
-  gain_lux*=mix(.69,1.21,smoothstep(-.91,.88,suite_band+finish*.42));
-  // Keep the original parallax interiors at the pavement camera.
-  // Resolve the light on the far wall and ceiling, never on the glass.
-  float unresolved=smoothstep(191.,508.,dist);
-  vec3 bounce=indoor*indoor*.42+indoor*.16;
-  // Reproject the back wall behind the glass according to viewing angle.
-  vec2 ray=vec2(dot(dir,across),dir.y)/max(.24,cosine);
-  vec2 back=fract(st)-ray*vec2(.24,.19);
-  vec2 inset=smoothstep(vec2(-.08),vec2(.18),min(back,1.-back));
-  float aperture=inset.x*inset.y;
-  float shade=1.-smoothstep(.21,.26,back.y)*smoothstep(.61,.93,finish);
-  float recess=mix(.27,1.16,aperture)*mix(.47,1.,shade);
-  float partition=hash12(vec2(floor(cell.x/2.),cell.y)+floor(873.*rn));
-  float depth=mix(recess,.54,unresolved_bay)*mix(.3,1.36,partition);
-  vec3 lamps=lit_colour*gain_lux*mix(bounce*glare*.46,vec3(luminous*.4*depth),unresolved);
-  float fins=rolled_width(st.x*.139+rn,.037,max(.003,df.x*.289/pitch_x));
-  float axis_light=smoothstep(.643,.978,building)*fins*close;
+  // A subpixel facade integrates luminous area. Keep one seed per
+  // group of floors instead of sampling a new window each frame.
+  vec2 cluster=floor(vec2(u,(v-plinth))/vec2(14.,pitch_y*3.))+floor(rn*817.);
+  float pool=hash12(cluster);
+  vec3 average=mix(vec3(1.,.58,.291),vec3(.682,.812,1.),office?.38+.57*building:.63*building);
+  average*=(office?.068:.036)*mix(.19,1.42,pool)*(.65+.56*building);
+  float section=1.-smoothstep(.48,1.39,px);
+  vec3 low=mix(average,color_temp*(office?.13:.079)*occ*amplitude,section);
+  vec3 lamps=mix(low,lit_room*light_mask*occ*amplitude,resolve)*angle_fade;
+  vec3 reflected=reflection*pane*(.35+.38*angle)*(.81+.19*shadow);
+  // The unoccupied glass retains the vertical gradient of the skyline.
+  float height=smoothstep(2.,155.,wpos.y);
+  reflected+=vec3(.006,.014,.024)*height*pane*(.46+.54*building);
+  lamps+=vec3(.044,.051,.054)*light_mask*resolve*occ*sheer;
   float landmark=office&&v>21.&&special?1.:.0;
+  float fins=rolled_width(st.x*.139+rn,.024,max(.003,df.x*.289/pitch_x));
   vec3 accent=mix(vec3(.293,.638,1.),vec3(1.,.468,.182),step(.514,rn));
-  vec3 reflected=EMISSION-inside*pane*(.68+.32*shadow)*after*(1.-.54*use_pool);
-  reflected*=1.-unresolved*.68;
-  EMISSION=clamp(reflected+lamps+accent*landmark*axis_light*after*.565,vec3(.0),vec3(4.2));
+  vec3 night_glass=reflected+lamps+accent*landmark*fins*.11*smoothstep(.59,.93,building);
+  EMISSION=mix(EMISSION,night_glass,after);
+  ALBEDO*=1.-after*mix(.37,.65,pane);
  }
  if(amber>.01){
   float remote=smoothstep(178.,661.,dist)*(1.-.68*near_detail*high);
