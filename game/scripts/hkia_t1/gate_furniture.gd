@@ -23,6 +23,10 @@ static func header(w,hall,code,at,yaw,span):
  w.box(centre,Vector3(lcd+.103,1.713,.071),"26303b",w.METAL,yaw)
  w.box(centre+ax*Vector3(0,0,.045),Vector3(lcd+.067,1.668,.048),BLACK,w.PANEL,yaw)
  w.strip(centre+ax*Vector3(lcd*.5-.14,-.868,.029),Vector3(.043,.019,.014),MINT,1.3,yaw)
+ if w==hall:
+  # On the T1 pier the aluminium suspension rail occupies the eighth
+  # housing surface, preserving chart order for the rods and concourse.
+  w.box(frame+ax*Vector3(0.,.635,-.186),Vector3(span-.15,.151,.118),"565f64",w.METAL,yaw)
  if hall.lcds:
   hall.lcds.install(code,centre+ax.z*.082,yaw,lcd,1.593)
   hall.gate_labels[code]=[]
