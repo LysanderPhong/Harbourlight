@@ -10,6 +10,7 @@ var kind=""
 var origin=Vector3.ZERO
 func install(t,area:String):
  hall=t
+ annex=true
  kind=area
  t.add_child(self)
  setup(t.e)

@@ -100,7 +100,12 @@ func drive(tr,dt,bank,pitch,ground,thrust,rev,speed,gear,flex,clearance):
  wheel=fposmod(wheel+speed*step*spin/MAIN[m],TAU)
  nose_wheel=fposmod(nose_wheel+speed*step*nose_spin/NOSE[m],TAU)
  var bogie=Vector4(lean,droop-sink,wheel,spin*smoothstep(1.,26.,speed))
- var nose=Vector4(extension-sink-dip,nose_wheel,nose_spin*smoothstep(.6,19.,speed),gear)
+ # Pack two normalized axle loads in the spare fourth channel. Never
+ # deform a hanging wheel, even with the gear lock fully extended.
+ var main_load=gear*(1.-smoothstep(.0,.16,clearance))*clampf(.74+sink*2.25,.0,1.)
+ var front_load=gear*(1.-smoothstep(.0,.13,front_clear))*clampf(.68+dip*3.,.0,1.)
+ var loads=round(main_load*255.)*256.+round(front_load*255.)
+ var nose=Vector4(extension-sink-dip,nose_wheel,nose_spin*smoothstep(.6,19.,speed),loads)
  jet.set_instance_shader_parameter("truck",bogie)
  jet.set_instance_shader_parameter("nose_leg",nose)
  if not is_instance_valid(links):links=Detail.new().make(jet,m)

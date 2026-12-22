@@ -1675,9 +1675,14 @@ func footfall(dt:float):
  const CELL=2.*R
  for a in attendants:
   if not a.has("label"):continue
+  var gap=here-a.actor.position
+  if gap.length_squared()>22500. or absf(gap.y)>6.:
+   a.needs=1.
+   a.drift=Vector3.ZERO
+   a.idle=.0
+   continue
   a.needs=1.
   a.drift=Vector3.ZERO
-  var gap=here-a.actor.position
   var ahead=fposmod(attendants[a.actor_id].way-a.way,a.loop)
   a.flow=clampf(1.+.024*(ahead-a.line),.68,1.141)
   if absf(gap.y)>3.45 or gap.length_squared()>17940.:
@@ -1741,12 +1746,16 @@ func footfall(dt:float):
   if a.needs<.122:a.idle+=.086
   else:a.idle=.0
 
+var crowd_epoch=0
 func traffic(dt:float):
  if not flight_crowd:
   super.traffic(dt)
   return
  footfall(dt)
+ crowd_epoch+=1
  var here=local()
+ var eye=g.cam.global_position-e.ORIGIN
+ var rear=g.cam.global_basis.z
  for a in attendants:
   if not a.has("label"):
    # Platform commuters still walk, yield and trigger doors. Their poses
@@ -1757,7 +1766,12 @@ func traffic(dt:float):
     pose=g.cam.is_position_in_frustum(a.actor.global_position+Vector3.UP)
    move_guest(a,dt,false,pose)
    continue
+  # Distant route positions only change at their existing .293 s sample.
+  # Keep the interval accumulated, and wake immediately on room transfer.
   var actor=a.actor
+  if not actor.visible and a.first_sample==.0 and a.stopped+dt<.293 and (crowd_epoch+a.index)%4 and actor.position.distance_squared_to(here)>21316.:
+   a.stopped+=dt
+   continue
   var delta0=actor.position-here
   var gap=delta0.length_squared()
   var seen=absf(delta0.y)<5.64 and gap<17830.
@@ -1778,12 +1792,20 @@ func traffic(dt:float):
   var facing=interpolate_guest(a,a.way+.49)-interpolate_guest(a,a.way-.123)
   actor.rotation.y=rotate_toward(actor.rotation.y,atan2(facing.x,facing.z),3.761*step0)
   next+=a.offset
-  if seen:
-   actor.move_torso(actor.basis.inverse()*(next-actor.position),step0,.0)
+  var posing=seen and (gap<324. or rear.dot(next-eye)<9. or (crowd_epoch+a.index)%9==0)
+  if posing:actor.move_torso(actor.basis.inverse()*(next-actor.position),step0,.0)
   position_guest(a,next)
   if not seen:continue
+  if not posing:
+   a.pose_wait=minf(.19,a.get('pose_wait',.0)+step0)
+   if a.bag:a.bag.transform=Transform3D(actor.basis.orthonormalized(),actor.position+actor.basis.orthonormalized()*Vector3(.376*a.bag_side,-.013,-.167))
+   continue
   actor.set_deck(next.y,.0)
-  actor.animate(step0,speed,false,false,.0)
+  var elapsed=step0+a.get("pose_wait",.0)
+  a.pose_wait=.0
+  if gap<42. or actor.social>0.:actor.observe(g.player.global_position,elapsed,gap<42.)
+  if gap<400. or not actor.distant.sample(actor,elapsed,speed,gap>2601.):
+   actor.animate(elapsed,speed,false,false,.0)
   if a.bag:roll_case(a)
  handle_gates(here,dt)
 

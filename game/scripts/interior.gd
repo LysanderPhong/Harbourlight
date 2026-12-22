@@ -58,6 +58,7 @@ var surface:ShaderMaterial
 var groups={}
 var primitives=0
 var scene_plan=PackedFloat32Array()
+var annex=false
 var trace_layout=""
 var publish_surfaces=false
 var invisible_proxy=false
@@ -174,6 +175,9 @@ func setup(scene):
  deck(.0)
  build()
  if not trace_layout.is_empty() and not publish_surfaces:load_bounce()
+ if trace_layout=="metro_air" or annex:
+  preload("res://scripts/hkia_t1/hall_visibility.gd").build(self)
+  preload("res://scripts/hkia_t1/hall_visibility.gd").signs(self)
  bake()
  g.cam.far=radius
 
@@ -282,12 +286,15 @@ func bake():
  for key in groups:
   # Split the concourse, terminal, piers and Sky Bridge into independently
   # culled batches. Custom data keeps the original baked face index.
-  if trace_layout=="metro_air" and not publish_surfaces:
+  if (trace_layout=="metro_air" or annex) and not publish_surfaces:
    for op in groups[key]:
     var point=op[0].origin
     var col=clampi(floori((point.x+24.)/48.),0,16)
     var row=clampi(floori((point.z+32.)/36.),0,12)
-    var bin_id=key+64*(1+col+17*row)
+    if annex:
+     col=clampi(floori((point.x+750.)/86.),0,47)
+     row=clampi(floori((point.z+800.)/80.),0,27)
+    var bin_id=key+64*(1+col+48*row)
     if not sections.has(bin_id):sections[bin_id]=[]
     sections[bin_id].append(op)
    continue
@@ -431,24 +438,31 @@ func stationary_passengers(dt:float):
  # full update rate. Accumulate the interval so every watch keeps time.
  var q=local()
  var airport=trace_layout=="metro_air"
+ if airport and not is_visible_in_tree():return
  var planes=g.cam.get_frustum() if airport else []
  anim_tick+=1
  if anim_saved.size()!=e.occupants.size():anim_saved.resize(e.occupants.size())
  for i in e.occupants.size():
   var n=e.occupants[i]
   if not n.visible:continue
-  var r=n.position.distance_squared_to(q)
+  var r=n.global_position.distance_squared_to(g.cam.global_position) if airport else n.position.distance_squared_to(q)
+  if airport and r>22500.:
+   # Distant travellers beyond the reach of the floor mirror retain their
+   # last seated/standing pose. Still solve once on entry, before the first view.
+   if anim_tick>1 and i<primed_people:continue
   var mask=0 if r<144. else (1 if r<760. else (3 if r<3099. else 7))
   anim_saved[i]+=dt
-  if (anim_tick+i)&mask:continue
+  if (anim_tick+i)&mask and (not airport or i<primed_people):continue
   # Keep a generous margin behind the camera for shadows and turns.
   # Only spread poses outside the view. Keep their full elapsed time.
-  if airport and r>400. and ((anim_tick+i)&15) and planes.size()==6:
+  if airport and i<primed_people and r>144. and ((anim_tick+i)&15) and planes.size()==6:
    var at=n.global_position
    if planes[2].distance_to(at)>18. or planes[4].distance_to(at)>18.:continue
   n.animate(minf(anim_saved[i],.272),.0,false,false,.0)
   anim_saved[i]=.0
+ if airport:primed_people=e.occupants.size()
 
+var primed_people=0
 func build():pass
 func adapt():g.cam.far=radius
 func daylight(large=false):

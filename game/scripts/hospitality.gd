@@ -68,8 +68,9 @@ func position_guest(a,pt:Vector3,initial=false):
    a.way=a.last_free
  a.last_free=a.way
  actor.position=pt
- a.collider.position=pt+Vector3.UP*.884
  var active=actor.visible and pt.distance_squared_to(local())<196.
+ if initial or active or a.collider.collision_layer!=0:
+  a.collider.position=pt+Vector3.UP*.884
  if active!=(a.collider.collision_layer!=0):a.collider.collision_layer=16 if active else 0
  if active:a.collider.force_update_transform()
 

@@ -154,7 +154,10 @@ func restore(data:Dictionary) -> void:
  if stall:
   stall.reset_order()
   stall.errands.reset()
+  stall.neighbour.reset()
  for code in Stalls.SITES:
+  var favour="neighbour_"+code
+  if typeof(data.get(favour))==TYPE_BOOL and data[favour]:memory[favour]=true
   for i in 2:
    var tag=code+str(i)
    if typeof(data.get(tag))==TYPE_BOOL and data[tag]:memory[tag]=true

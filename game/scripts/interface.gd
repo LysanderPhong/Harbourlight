@@ -394,7 +394,7 @@ func chart_view():
   var target=to_map(g.point_way)
   # A straight bearing across the water must not compete with a train route.
   if preview=="" or g.cars.driving or metro.marked_gate(g)<0:
-   if g.atlas.line.is_empty():link_across(to_map(current),target,GOLD)
+   if g.atlas.line.is_empty() and not g.atlas.on_foot():link_across(to_map(current),target,GOLD)
    else:g.atlas.draw_line(self,mp,map_origin,map_scale*mp.size.x/MAP_SIZE.x,true,current)
   if mp.grow(-12.).has_point(target):ring(target.x,target.y,12.,GOLD,3.)
  var names=[]
@@ -527,6 +527,9 @@ func map_slot(origin:Vector2,extent:float,blocked:Array)->Vector2:
  return origin
 
 func map_view():
+ # Physics pauses while the map is open. Advance any pending route here.
+ if not g.atlas.foot.queue.is_empty():
+  g.atlas.guide(g,Vector2(g.player.position.x,g.player.position.z))
  fill(0,0,w,h,Color("07161efa"))
  if regional:
   chart_view()
@@ -616,7 +619,7 @@ func map_view():
  if place.is_finite():ring(place.x,place.y,20.,GOLD,2.7)
  if g.point_way!=Vector2.INF:
   var target=to_map(g.point_way)
-  if g.atlas.line.is_empty():link_across(current,target,GOLD)
+  if g.atlas.line.is_empty() and not g.atlas.on_foot():link_across(current,target,GOLD)
   if mp.grow(-12.).has_point(target):ring(target.x,target.y,12.,GOLD,3.)
  if mp.grow(-18.).has_point(current):
   arrow(current,-(g.cars.yaw if g.cars.driving else g.yaw),14.,ICE)
@@ -648,6 +651,8 @@ func map_view():
   var target_state=g.atlas.access_at(g,g.point_way)
   if target_state==0:info="目标在水面 · 请改选陆地"
   elif target_state==1:info="目标位于漫游区外"
+  elif not g.atlas.foot.queue.is_empty():info='正在查找步道'
+  elif g.atlas.on_foot():info='步行参考   '+g.atlas.dist_text()
   elif g.atlas.line.is_empty():info="方向参考   "+g.atlas.dist_text()
   else:info="驾车参考   "+g.atlas.dist_text()
  if hover>=1000 and hover<1000+g.city.stops.size():
@@ -726,13 +731,19 @@ func minimap():
   var offset=dest-map_center
   var edge=maxf(absf(offset.x)/(sz.x*.5-13.),absf(offset.y)/(sz.y*.5-13.))
   dest=map_center+offset/maxf(1.,edge)
-  if g.atlas.line.is_empty():draw_dashed_line(player_pt,dest,GOLD,2.03,5.)
+  if g.atlas.line.is_empty() and not g.atlas.on_foot():draw_dashed_line(player_pt,dest,GOLD,2.03,5.)
   ring(dest.x,dest.y,7.,GOLD,2.3)
   fill(xx+sz.x-111.,yy+sz.y-38.,111.,38.,Color("0b1b25ec"))
   txt(g.atlas.dist_text(),xx+sz.x-8,yy+sz.y-18,17,GOLD,BOLD,2,-1,true)
-  if g.atlas.next_cross>=0:
+  if g.atlas.on_foot():
+   fill(xx,yy+sz.y-38.,sz.x-111.,38.,Color('0b1b25ec'))
+   txt(g.atlas.foot.cue,xx+9.,yy+sz.y-18.,16,Color('87ecd6'),BOLD,0,sz.x-122.)
+  elif g.atlas.next_cross>=0:
    fill(xx,yy+sz.y-38.,sz.x-111.,38.,Color("0b1b25ec"))
    txt(g.explore.STOP_NAMES[g.atlas.next_cross],xx+9.,yy+sz.y-18.,17,ICE,BOLD)
+  elif not g.atlas.line.is_empty() and not g.cars.driving:
+   fill(xx,yy+sz.y-38.,sz.x-111.,38.,Color("0b1b25ec"))
+   txt("驾车参考",xx+9.,yy+sz.y-18.,16,GOLD,BOLD)
  cx(player_pt.x,player_pt.y,14.,Color("0f2834aa"))
  arrow(player_pt,-(g.cars.yaw if g.cars.driving else g.yaw),12.,PAPER)
  fill(xx+sz.x-35.,yy,35.,36.,Color("091a1ef2"))
@@ -764,12 +775,13 @@ func terminal_card(hall):
  var pt=Vector2(x+44.,y+43.)
  cx(pt.x,pt.y,23.,Color("203743"))
  ring(pt.x,pt.y,23.,highlight,1.71)
- if dir.length()>3. and not hall.passed:
+ var guide=not hall.apm.on_board and not (hall.public_hall and hall.public_hall.riding) and dir.length()>.75
+ if guide:
   arrow(pt,atan2(dir.x,-dir.y)+g.yaw,12.72,highlight)
  else:cx(pt.x,pt.y,6.,highlight)
  txt(info[0],x+85.,y+27.,22,PAPER,BOLD,0,334.)
  txt(info[1],x+85.,y+57.,19,highlight,REG,0,273.)
- if not hall.passed and not hall.apm.on_board:
+ if guide:
   txt(str(ceili(dir.length()))+" m",x+441.,y+57.,19,highlight,BOLD,2,76.)
 func hint_box(a,b="",extra=""):
  var l=REG.get_string_size(b,HORIZONTAL_ALIGNMENT_LEFT,-1,22).x+98.
@@ -1205,6 +1217,7 @@ func event_input(ev):
    elif g.point_way!=Vector2.INF and (g.point_way.distance_to(point)<2. or (not regional and to_map(g.point_way).distance_to(xy)<19.)):point=Vector2.INF
    g.point_way=point
    g.atlas.set_point(Vector2(here.x,here.z),g.point_way,true)
+   g.atlas.guide(g,Vector2(here.x,here.z))
    g.sound.cue("ticket")
    return
   hover=-1

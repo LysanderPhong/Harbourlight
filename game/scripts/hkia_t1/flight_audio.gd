@@ -18,6 +18,7 @@ const FX_COUNT=10
 const FAN=[.84,.76,.91,.87,1.02,.99,.88,.96,.79]
 const CORE=[.93,.87,.98,.94,1.04,1.02,.94,1.01,.89]
 const SPOOL=[1.74,1.97,1.52,1.61,1.16,1.24,1.87,1.62,2.12]
+var core_speed=.0
 var shaft=.0
 var filter:AudioEffectLowPassFilter
 var sound
@@ -160,7 +161,7 @@ func _targets(tr):
   var center=tr.jet.global_position+tr.jet.global_basis.z*tr.LEVER[tr.model]
   aft=.5+.5*tr.jet.global_basis.z.dot((tr.g.cam.global_position-center).normalized())
  t.fan=(.089+.305*thrust)*lerpf(1.22,.64,aft)
- t.core=.061+.355*pow(thrust,1.24)
+ t.core=.061+.355*pow(core_speed,1.24)
  t.bypass=(.022+.49*pow(thrust,2.17))*lerpf(.61,1.1,aft)*(1.-.42*rev)
  t.wind=.34*pow(clampf(gs/135.,0.,1.),1.55)+(0.018 if ground else .0)
  t.rumble=(.42*pow(clampf(gs/72.,0.,1.),.82)+.022) if ground else .0
@@ -217,6 +218,8 @@ func tick(g,tr,dt):
  var c=float(tr.clock)
  var jump=last_clock<-1e8 or c<last_clock-0.5 or c-last_clock>1.2
  if jump:
+  for voice in fx:
+   if voice.playing:voice.stop()
   last_clock=c
   _reset_events()
   active=false
@@ -224,10 +227,23 @@ func tick(g,tr,dt):
  var demand=maxf(tr.thrust,.87*tr.rev)
  var tau=SPOOL[tr.model]*(1. if demand>shaft else 1.48)
  shaft=demand if jump else lerpf(shaft,demand,1.-exp(-maxf(.0,c-last_clock)/tau))
+ # The smaller high pressure spool reacts before the bypass fan. Keep
+ # reverse wash separate, and reset both shafts together when seeking.
+ core_speed=demand if jump else lerpf(core_speed,demand,1.-exp(-maxf(.0,c-last_clock)/(.53*tau)))
  var hz=1890. if inside(tr) else 18500.
  filter.cutoff_hz=hz if jump else lerpf(filter.cutoff_hz,hz,1.-exp(-dt*6.))
  var tg=_targets(tr)
  var pt=_pitch(tr)
+ pt.core=CORE[tr.model]*(.77+.37*clampf((core_speed-.18)/.82,.0,1.)+.043*tr.rev)
+ # A slightly asynchronous second engine group, strongest on the wing.
+ var quad=tr.model>=6
+ var beat=sin(c*(2.87 if quad else 1.86)+tr.model)*shaft
+ tg.fan*=1.+(.061 if quad else .042)*beat
+ pt.bypass*=1.-.003*beat
+ if tr.on_ground and is_instance_valid(tr.jet):
+  # Runway joints pass faster with ground speed, including on rollout.
+  var joints=tr.jet.position.x/7.5
+  tg.rumble*=.92+.32*pow(.5+.5*cos(TAU*joints),6.)*smoothstep(4.,42.,tr.gs)
  var dtc=clampf(dt,0.,.25)
  var sp=1.-exp(-dtc*1.55)
  var pitch_blend=1.-exp(-dtc*4.)
@@ -252,7 +268,7 @@ func tick(g,tr,dt):
    p.pitch_scale=pt[name] if jump else lerpf(p.pitch_scale,pt[name],pitch_blend)
   elif p.playing:
    p.volume_linear=out
-   if out<.00012 and jump:p.stop()
+   if out<=.00012 or jump:p.stop()
  if jump:
   # snap pitch on skips so the new phase sounds right immediately
   for name in LOOP_NAMES:

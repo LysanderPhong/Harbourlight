@@ -727,6 +727,13 @@ func tick(dt):
   thrust_t=.24
   brk_t=.10*(1.-smoothstep(0.,6.,tau))
   shake_t=.008*gvel/V_LAND
+ # Slow gust response shared with the control surfaces. Zero attitude
+ # correction at both runway contacts, including a direct phase seek.
+ if not grounded:
+  var free_air=smoothstep(5.,64.,h)/RESPONSE[model]
+  var wind_phase=clock*.472+model*.67
+  bank+=free_air*(.012*sin(wind_phase)+.0055*sin(wind_phase*2.41+.85))
+  pitch+=free_air*(.0031*sin(wind_phase*1.36)+.0016*sin(wind_phase*2.73))
  var basis=Basis.looking_at(forward,Vector3.UP)*Basis(Vector3.RIGHT,pitch)*Basis(Vector3.BACK,bank)
  jet.transform=Transform3D(basis.orthonormalized(),pos)
  # Positive climb precedes retraction. Use the same clock as the gear cues.

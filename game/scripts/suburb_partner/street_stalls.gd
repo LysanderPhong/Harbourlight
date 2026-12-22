@@ -15,6 +15,7 @@ const CREAM="fff0cc"
 const DARK="293238"
 const Errands=preload("res://scripts/suburb_partner/errands.gd")
 var errands=Errands.new()
+var neighbour=preload("res://scripts/suburb_partner/market_hour.gd").new()
 var board
 var board_key=""
 var packing=false
@@ -140,6 +141,7 @@ func build(k,g,id,place,heading):
  tray.transform=k.frame.translated_local(Vector3(0,1.08,.6))
  k.add_child(tray)
  Errands.decorate(tray)
+ neighbour.build(k,g,self)
  if id in ["SUN","TAP","TAW","TKO"]:
   preload("res://scripts/suburb_partner/forecourt.gd").new().build(k,g,id,place,heading)
 
@@ -208,6 +210,7 @@ func reset_order():
 
 func tick(g,dt):
  errands.tick(g,dt)
+ neighbour.tick(g,dt,self)
  if choice>=0 and wait>0.:
   wait=maxf(.0,wait-dt)
   tray.visible=wait==0.
@@ -223,11 +226,16 @@ func side_at(g):
  return int((counter.affine_inverse()*g.player.position).x>0.)
 
 func nearby(g):
+ if neighbour.close(g,self):return true
  var q=counter.affine_inverse()*g.player.position
  return absf(q.y)<1.2 and absf(q.x)<1.49 and q.z>.63 and q.z<2.42
 
 func hint(g):
  var m=g.districts.memory
+ if neighbour.close(g,self):return neighbour.hint(g,self)
+ if neighbour.state==neighbour.PICKED:return "把"+site[6+neighbour.item]+"交给旁边的街坊"
+ if choice<0 and neighbour.state==neighbour.ASK:
+  return "替街坊取"+site[6+neighbour.item]+"  ·  "+("右边" if neighbour.item else "左边")
  if choice<0:
   if middle(g):
    if errands.cancel_for>0.:return "再按取消托带"
@@ -245,6 +253,12 @@ func hint(g):
  return "取走"+site[6+choice]+"，盖旅行印章"
 
 func serve(g,memory):
+ if neighbour.close(g,self):
+  neighbour.talk(g,self)
+  return
+ if neighbour.state==neighbour.PICKED or (neighbour.state==neighbour.ASK and choice<0 and (middle(g) or side_at(g)!=neighbour.item)):
+  g.notice(hint(g),2.5)
+  return
  if choice<0:
   if middle(g):
    if Errands.current(memory)!="":errands.cancel(g)
@@ -266,6 +280,11 @@ func serve(g,memory):
   g.notice("正在打包，稍等一下。",.86)
  else:
   var id=code+str(choice)
+  if neighbour.state==neighbour.ASK:
+   neighbour.state=neighbour.PICKED
+   reset_order()
+   g.notice(hint(g),3.)
+   return
   var known=memory.has(id)
   memory[id]=true
   if packing:

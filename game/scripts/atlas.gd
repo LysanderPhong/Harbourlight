@@ -7,6 +7,7 @@ var last_used=[]
 var graph=AStar2D.new()
 var line=PackedVector2Array()
 var total=0.
+var foot=preload('res://scripts/foot_guide.gd').new()
 var next_cross=-1
 var destination=Vector2.INF
 var previous=Vector2.INF
@@ -309,6 +310,8 @@ func shop_details(g,id:int)->String:
  return "%s    %s 口    %d/2"%[site[2],gate.ref,count]+goods
 
 func set_point(pos:Vector2,dest:Vector2,force=false):
+ if not dest.is_finite():dest=Vector2.INF
+ if destination!=dest:foot.clear()
  if not force and destination==dest and (dest==Vector2.INF or previous.distance_to(pos)<14.):return
  destination=dest
  previous=pos
@@ -350,27 +353,47 @@ func update(dt:float,p:Vector2,dest:Vector2):
   elapsed=.45
   set_point(p,dest)
 
+var tested_mark=Vector2.INF
+var on_land=false
+func guide(g,pos:Vector2):
+ if tested_mark!=destination:
+  tested_mark=destination
+  on_land=destination.is_finite() and access_at(g,destination)==2
+ var walking=on_land and not g.cars.driving and g.explore.current<0 and g.explore.ride_id<0 and not g.ding.active and g.taxi.stage==0
+ foot.update(g.cars.walks,pos,destination,walking)
+
+func on_foot():return foot.goal==destination and not foot.path.is_empty()
+
 func dist_text():
+ if on_foot():return '%.0f m'%foot.distance
  var prefix="直线 " if destination!=Vector2.INF and line.is_empty() else ""
  if total>=1050.:return prefix+"%.1f km"%(total*.001)
  return prefix+"%.0f m"%total
 
 func draw_line(control:Control,p:Rect2,world:Vector2,sc:float,full:bool,who:Vector2):
- if line.size()<2:return
+ var walk=on_foot()
+ var route=foot.path if walk else line
+ if route.size()<2:return
  var center=p.get_center()
  var o=PackedVector2Array()
  var area=p.grow(-3.)
  var clip=PackedVector2Array([area.position,Vector2(area.end.x,area.position.y),area.end,Vector2(area.position.x,area.end.y)])
- for i in line.size():
-  if i>95 and not full:break
-  var point=who if i==0 else line[i]
+ var first=foot.cursor if walk else 0
+ if walk:
+  for link in [[who,route[first]],[route[-1],destination]]:
+   var pair=Geometry2D.intersect_polyline_with_polygon(PackedVector2Array([center+(link[0]-world)*sc,center+(link[1]-world)*sc]),clip)
+   for segment in pair:
+    if segment.size()>1:control.draw_dashed_line(segment[0],segment[-1],Color('87ecd6'),2.,4.)
+ for i in range(first,route.size()):
+  if i-first>95 and not full:break
+  var point=who if i==0 and not walk else route[i]
   var pt=center+(point-world)*sc
   if o.size()>0 and o[-1].distance_squared_to(pt)<.34:continue
   o.append(pt)
-  if i>2 and not full and not p.grow(15).has_point(pt):break
+  if i-first>2 and not full and not p.grow(15).has_point(pt):break
  if o.size()<2:return
  var strokes=Geometry2D.intersect_polyline_with_polygon(o,clip)
  for segment in strokes:
   if segment.size()<2:continue
   control.draw_polyline(segment,Color("152129ea"),6.7 if full else 8.42,true)
-  control.draw_polyline(segment,Color("ffbc75"),3.9 if full else 5.13,true)
+  control.draw_polyline(segment,Color("87ecd6" if walk else "ffbc75"),3.9 if full else 5.13,true)

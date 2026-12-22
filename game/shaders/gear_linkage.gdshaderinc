@@ -54,6 +54,15 @@ void fold_gear(inout vec3 p, inout vec3 n, int family, float down) {
  } else {
   pivot_y=family==0?4.54:family==1?4.38:family<=3?3.75:family<=5?2.78:family==6?4.58:family==7?4.08:5.52;
  }
+ // Deflect only the tread close to the runway. The contact plane
+ // stays at zero and there is no change to the rim, axle or hinge.
+ if(p.y<.19 && down>.995){
+  float force=(nose?mod(nose_leg.w,256.):floor(nose_leg.w/256.))/255.;
+  float depth=nose?.082:(family==4 || family==5?.098:.124);
+  float patch=1.-smoothstep(.0,depth,max(.0,p.y));
+  p.y*=1.-.91*force*patch;
+  n=normalize(mix(n,vec3(0.,-1.,0.),.55*patch*force*max(0.,-n.y)));
+ }
  float blend=1.-smoothstep(nose?1.08:1.41,pivot_y,p.y);
  float lever=family==0?33.29:family==1?37.11:family==2?31.55:family==3?31.24:family==4?17.71:family==5?21.97:family==6?33.35:family==7?32.55:36.85;
  // Work in the tilted frame. Main axle centres stay level with the runway

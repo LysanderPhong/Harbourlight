@@ -411,6 +411,30 @@ var phase_offset=.0
 func rot(k:String,x:float,y:float=0.,z:float=0.):
  rig.set_bone_pose_rotation(bones[k],initial[k]*Quaternion.from_euler(Vector3(x,y,z)))
 
+# Brief eye contact as two walkers pass. Work, phone and seated poses
+# retain their own gaze. Decay in real time even on reduced pose cadence.
+var social=.0
+var gaze=.0
+var greeting=.0
+var rest=.0
+func observe(target:Vector3,dt:float,near:bool):
+ var yaw=.0
+ var strength=.0
+ rest=maxf(.0,rest-dt)
+ greeting=maxf(.0,greeting-dt)
+ if near and not onboard and flinch<.01 and stumble<.01:
+  var rel=to_local(target)
+  if absf(rel.y)<1.32 and rel.z>.16:
+   var angle=atan2(rel.x,rel.z)
+   strength=(1.-smoothstep(2.1,5.3,rel.length()))*(1.-smoothstep(.79,1.39,absf(angle)))
+   yaw=clampf(angle,-.59,.59)
+   if strength>.52 and rest<=.0:
+    greeting=.66
+    rest=5.+absf(sin(phase_offset*12.))*5.
+ social=lerpf(social,strength,1.-exp(-dt*6.5))
+ gaze=lerpf(gaze,yaw,1.-exp(-dt*8.))
+ if social<.002 and strength==.0:social=.0
+
 func animate(delta:float,speed:float,air:bool,armed:bool,tilt:float)->bool:
  if contact:shoeprints(delta,speed>.128)
  flinch_cd=maxf(.0,flinch_cd-delta)
@@ -554,7 +578,11 @@ func animate(delta:float,speed:float,air:bool,armed:bool,tilt:float)->bool:
   var glance_clock=.432*breath+phase_offset*19.3
   var look=smoothstep(.317,.987,cos(glance_clock*1.351))
   glance+=.329*look*sin(.81*glance_clock)-.061*sin(1.652*glance_clock+.81)
- var glance_q=Quaternion.from_euler(Vector3(-stoop*.87+.014*v-.344*tilt+.058*sink+.117*jolt-.24*f_curve,head_yaw+glance+flinch_look*f_curve,.119*lean+.21*jolt*stumble_side+.18*f_curve*flinch_side))
+ var nod=.0
+ if social>.0:
+  glance=lerpf(glance,gaze,social)
+  nod=.124*social*pow(sin(PI*greeting/.66),2)
+ var glance_q=Quaternion.from_euler(Vector3(nod-stoop*.87+.014*v-.344*tilt+.058*sink+.117*jolt-.24*f_curve,head_yaw+glance+flinch_look*f_curve,.119*lean+.21*jolt*stumble_side+.18*f_curve*flinch_side))
  rig.set_bone_pose_rotation(bones.Head,glance_q*Quaternion.IDENTITY.slerp(steps.q(4),frame_weight*guide))
  for s in [-1.,1.]:
   var key="L" if s>0. else "R"

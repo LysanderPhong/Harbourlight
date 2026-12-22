@@ -19,13 +19,14 @@ func planner(u,t):
  var s=a.station
  var dir=signi(d-s)
  var door=a.at_door(t)
+ var destination=t.goal_station()
  u.fill(0,0,u.w,u.h,Color("020d19cb"))
  u.draw_set_transform(off,0.,Vector2.ONE*z)
  u.fill(64,130,1472,640,BG)
  u.fill(64,130,1472,7,GOLD)
  u.txt("APM",114,201,40,GOLD,u.BOLD)
  u.txt("选择下车站",246,201,36,WHITE,u.BOLD)
- u.txt("Select your destination",480,206,22,SOFT,u.REG)
+ u.txt(t.traveller()[1]+"   ·   "+t.traveller()[4]+" 号口    "+PLACES[destination]+"下车",500,203,23,GOLD,u.BOLD)
  u.txt("Esc    返回",1475,202,22,GOLD if u.hover==4299 else WHITE,u.BOLD,2)
  u.track(Rect2(off+Vector2(1320,166)*z,Vector2(171,72)*z),4299,"apm_map")
  u.fill(114,258,1372,1,MUTED)
@@ -47,7 +48,11 @@ func planner(u,t):
   u.cx(x,402,17,c)
   u.cx(x,402,10,BG)
   if i==s or i==d:u.cx(x,402,6,c)
-  u.txt("本站" if i==s else "下车" if i==d else "",x,365,20,c,u.BOLD,1)
+  var legend="本站" if i==s else "下车" if i==d else ""
+  if i==destination:
+   legend+=("  ·  " if legend!="" else "")+str(t.traveller()[4])+" 号口"
+   u.frame(x-109,443,218,168,GOLD,2.)
+  u.txt(legend,x,365,20,GOLD if i==destination else c,u.BOLD,1)
   var tint=INK if i==d else c
   u.fill(x-109,443,218,168,GOLD if i==d else PANEL)
   if i==s:u.frame(x-109,443,218,168,HERE,2.)
