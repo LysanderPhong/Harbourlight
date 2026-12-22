@@ -17,6 +17,8 @@ The engine excerpts were filtered, layered, levelled and crossfaded into 32 kHz 
 
 The following Freesound tracks are also CC0. The English clips were cut, filtered, levelled and converted to 22.05 kHz mono PCM. They contain no route-specific names.
 
-- [the_toilet_guy, Delta 1888 announcements](https://freesound.org/people/the_toilet_guy/sounds/580521/) supplies cabin safety, initial descent, landing and disembarkation. The descent call combines the first officer's announcement of descent with the seat belt reminder.
+- [the_toilet_guy, Delta 1888 announcements](https://freesound.org/people/the_toilet_guy/sounds/580521/) supplies cabin safety, initial descent, carry-on stowage, landing and disembarkation. The descent call combines the first officer's announcement of descent with the seat belt reminder.
 - [bassimat, Cabin crew prepare for departure](https://freesound.org/people/bassimat/sounds/826386/) supplies the captain's departure instruction.
-- [Filmscore, Commercial Jet In-Flight Announcements](https://freesound.org/people/Filmscore/sounds/823068/) supplies the crew's closing greeting during boarding.
+- [Filmscore, Commercial Jet In-Flight Announcements](https://freesound.org/people/Filmscore/sounds/823068/) supplies the crew's closing greeting during boarding and the drink service announcement.
+- [Filmscore, Commercial Aircraft Pre-Flight Instructions](https://freesound.org/people/Filmscore/sounds/436945/) supplies the exit sign and aisle light reminder. The aircraft-specific exit count was removed.
+- [Filmscore, Commercial Aircraft In-Flight Announcement 4](https://freesound.org/people/Filmscore/sounds/516026/) supplies the last cabin collection call, with the original destination omitted.

@@ -11,8 +11,8 @@ const MIX=.80
 const RECORDED=["departure","flyover","fan","core","bypass","reverse"]
 const LOOP_NAMES=["departure","flyover","fan","core","bypass","wind","rumble","cabin","reverse","brake"]
 const STEREO={"wind":true,"cabin":true,"fan":true,"bypass":true,"reverse":true}
-const EVENT_DB={"spool":-3.0,"gear_up":-7.5,"gear_down":-7.5,"spoiler":-5.0,"flap":-9.0,
- "touchdown":-2.0,"nosegear":-15.0,"reverser":-14.0,"chirp":-28.0,"stow":-8.0}
+const EVENT_DB={"spool":-3.0,"gear_up":-7.5,"gear_down":-7.5,"spoiler":-13.0,"flap":-9.0,
+ "touchdown":-2.0,"nosegear":-19.0,"reverser":-14.0,"chirp":-28.0,"stow":-8.0}
 const FX_COUNT=10
 # Fan pitch, hot-section pitch and spool-up time by the flight model index.
 const FAN=[.84,.76,.91,.87,1.02,.99,.88,.96,.79]
@@ -107,6 +107,8 @@ func _raw(file:String,stereo:bool,loop:bool)->AudioStreamWAV:
  return w
 
 var cabin_mix=0.
+const CONTACT_GAIN=.32
+const RUNWAY_GAIN=.64
 func cue(tag:String,db:float=0.,pitch:float=1.0):
  if not built or not bank.has(tag):return
  var p=fx[fx_next%FX_COUNT]
@@ -120,11 +122,11 @@ func cue(tag:String,db:float=0.,pitch:float=1.0):
   outside.stop()
   outside.stream=bank.runway
   outside.pitch_scale=pitch
-  outside.volume_linear=.76*(1.-cabin_mix)
+  outside.volume_linear=RUNWAY_GAIN*(1.-cabin_mix)
   outside.play()
  p.pitch_scale=pitch
  p.volume_db=EVENT_DB.get(tag,-6.)+db
- if tag=="touchdown":p.volume_linear=.79*cabin_mix
+ if tag=="touchdown":p.volume_linear=CONTACT_GAIN*cabin_mix
  p.play()
  event_log.append({"tag":tag,"clock":last_clock,"at":Time.get_ticks_msec()})
  if event_log.size()>32:event_log.pop_front()
@@ -164,6 +166,11 @@ func _targets(tr):
  var st=str(tr.get("stage"))
  var ground=bool(tr.get("on_ground"))
  var mass=SPOOL[tr.model]*.5
+ # Keep the low pass of the jet audible through flare. Let tyre noise
+ # build as the main bogies load, then hand over to reverse thrust.
+ var td=tr.clock-tr.approach
+ var settle=smoothstep(0.,2.35,td)
+ var load_mix=settle if st=="rollout" else (1. if ground else 0.)
  var t={}
  # Intake harmonics project forward, the bypass roar peaks behind the wing.
  var aft=.5
@@ -175,8 +182,8 @@ func _targets(tr):
  t.fan=(.089+.305*thrust)*lerpf(1.22,.64,aft)
  t.core=.061+.355*pow(core_speed,1.24)
  t.bypass=(.022+.49*pow(thrust,2.17))*lerpf(.61,1.1,aft)*(1.-.42*rev)
- t.wind=.34*pow(clampf(gs/135.,0.,1.),1.55)+(0.018 if ground else .0)
- t.rumble=(.42*pow(clampf(gs/72.,0.,1.),.82)+.022) if ground else .0
+ t.wind=.34*pow(clampf(gs/135.,0.,1.),1.55)+.018*load_mix
+ t.rumble=(.42*pow(clampf(gs/72.,0.,1.),.82)+.022)*load_mix
  t.cabin=.072+.024*smoothstep(150.,5000.,maxf(agl,gs))
  # Reverse noise follows fan speed after the sleeves open. Avoid
  # restarting the takeoff whine when the roll slows to taxi speed.
@@ -189,10 +196,11 @@ func _targets(tr):
   t.fan+=.06
   t.rumble*=1.06
  elif st=="rollout":
-  t.cabin+=.02
-  t.brake*=.18
-  t.rumble*=.52
-  t.reverse*=.67
+  var taxi=smoothstep(tr.land-4.,tr.land,tr.clock)
+  t.cabin+=.02*settle*(1.-taxi)
+  t.brake*=.18*settle
+  t.rumble*=lerpf(.52,1.,taxi)
+  t.reverse*=.67*smoothstep(.78,3.75,td)
  t.rumble*=.73+mass*.48
  t.core*=.96-.19*mass
  t.fan*=.93+.16*mass
@@ -205,6 +213,9 @@ func _targets(tr):
   t.reverse*=.74
  var launch=smoothstep(.55,.96,thrust)*(1.-smoothstep(12.,170.,agl))*(1.-rev)
  var air=smoothstep(8.,135.,agl)*smoothstep(35.,84.,gs)
+ if st in ["flare","rollout"] or (td<0. and tr.clock>tr.gear_down_at):
+  air=maxf(air,.57*smoothstep(-16.,-4.,td)*(1.-smoothstep(-.12,3.65,td)))
+ if st=="rollout":launch=0.
  t.cabin*=cabin_mix
  t.wind*=1.-air*.3
  t.bypass*=1.-.29*launch
@@ -259,8 +270,8 @@ func tick(g,tr,dt):
  cabin_mix=target_mix if jump else lerpf(cabin_mix,target_mix,1.-exp(-dt*14.))
  for player in fx:
   if not player.playing:continue
-  if player.stream==bank.touchdown:player.volume_linear=.79*cabin_mix
-  elif player.stream==bank.runway:player.volume_linear=.76*(1.-cabin_mix)
+  if player.stream==bank.touchdown:player.volume_linear=CONTACT_GAIN*cabin_mix
+  elif player.stream==bank.runway:player.volume_linear=RUNWAY_GAIN*(1.-cabin_mix)
  var hz=1890. if inside(tr) else 18500.
  filter.cutoff_hz=hz if jump else lerpf(filter.cutoff_hz,hz,1.-exp(-dt*6.))
  var tg=_targets(tr)
