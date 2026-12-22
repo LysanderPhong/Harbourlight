@@ -745,7 +745,7 @@ func tick(dt):
  var flap=.41*smoothstep(take-18.,take-5.,clock)*(1.-smoothstep(cruise,cruise+24.,clock))
  flap+=smoothstep(flap_at,final_at-4.,clock)*(1.-smoothstep(land-3.,land+7.,clock))
  jet.set_instance_shader_parameter("high_lift",flap)
- actuators.drive(self,clock-_last_tick_clock,bank,pitch,grounded,thrust_t,rev_t,gvel,gv,flex)
+ actuators.drive(self,clock-_last_tick_clock,bank,pitch,grounded,thrust_t,rev_t,gvel,gv,flex,h)
  var pp=.31+.69*clampf(thrust_t,.0,1.)
  jet.set_instance_shader_parameter("power",pp)
  stage=pstage
@@ -835,16 +835,34 @@ func camera():
   g.cam.global_position=eye
   g.cam.look_at(eye+line*150.,b.y)
  else:
-  # Lower the eye before the threshold. More foreground crosses the frame
-  # without accelerating the clock or changing the touchdown station.
-  var landing=smoothstep(final_at-25.,final_at-3.,clock)*(1.-smoothstep(approach+12.,land,clock))
-  var narrow=model in [4,5]
-  var boom=Vector3(37.,24.,85.).lerp(Vector3(16.,6.1,48.) if narrow else Vector3(25.,9.1,69.),landing)
-  g.cam.fov=56.+10.*landing
-  g.cam.global_position=center+b*boom
+  # Keep a ground-referenced chase rig through rotation and flare. A
+  # fuselage-mounted boom pitches the camera down through the runway.
+  var launch=smoothstep(take-5.,take+13.,clock)*(1.-smoothstep(liftoff_at+2.,liftoff_at+11.,clock))
+  var landing=smoothstep(final_at-21.,final_at-2.,clock)*(1.-smoothstep(stow_at+1.,land+3.,clock))
+  var low=maxf(launch,landing)
+  var scale0=[1.,1.08,.94,.94,.614,.69,1.055,.967,1.181][model]
+  var fast=smoothstep(12.,78.,gs)
+  var axis=Basis.looking_at((-b.z*Vector3(1,0,1)).normalized(),Vector3.UP)
+  # Let the airframe bank into a turn independently of the chase aircraft.
+  var trail=b
+  if clock>cruise and clock<final_at:
+   var d=_route_s_at(clock-cruise)
+   var rear=at(path,d-2.35*gs)
+   var tangent=at(path,d+.48*gs)-rear
+   var lag=smoothstep(cruise,cruise+6.,clock)*(1.-smoothstep(final_at-12.,final_at,clock))
+   if tangent.length_squared()>.1:
+    trail=b.slerp(Basis.looking_at(tangent.normalized(),Vector3.UP),lag*.84)
+  var main=jet.position+b.z*LEVER[model]
+  var ground_arm=Vector3(39.+7.*landing,4.6+1.65*(1.-fast),44.+6.*launch)*scale0
+  # Isolate the chase camera from most of the suspension travel.
+  var chase=main+axis*ground_arm
+  chase.y=lerpf(chase.y,field.origin.y+ground_arm.y,.82*(1.-smoothstep(.0,2.,height)))
+  var cruise_arm=Vector3(37.,24.,85.)*lerpf(1.,scale0,smoothstep(take,take+7.,clock))
+  g.cam.fov=lerpf(56.,49.+5.*fast,low)
+  g.cam.global_position=(center+trail*cruise_arm).lerp(chase,low)
   var look_down=smoothstep(125.,650.,height)*(.42 if clock<pass_by else 1.)
   g.cam.global_position+=Vector3.UP*look_down*32.
-  var aim=center-Vector3.UP*look_down*5.+Vector3.UP*landing*2.65
+  var aim=(center-Vector3.UP*look_down*5.).lerp(main+Vector3.UP*5.55*scale0+axis.z*(2.4*scale0),low)
   if clock<take and (Pier.Pier.FLIGHTS.has(flight_no) or Sat.has_gate(int(gate))):
    var weight=1.-smoothstep(15.,29.,clock)
    var offset=b*Vector3(-54.,24.,20.)
@@ -858,7 +876,7 @@ func camera():
    var orbit=old.normalized().slerp(-dir,coast)
    var dist=lerpf(old.length(),126. if model==8 else 106. if model not in [4,5] else 83.,coast)
    g.cam.global_position=center+orbit*dist
-   g.cam.fov=lerpf(56.,37.,coast)
+   g.cam.fov=lerpf(g.cam.fov,37.,coast)
    aim=aim.lerp(center,coast)
   if absf(clock-pass_by)<15.:
    var f=1.-smoothstep(5.,15.,absf(clock-pass_by))

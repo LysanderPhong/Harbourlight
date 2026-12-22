@@ -479,10 +479,7 @@ void fragment(){
   coat_blur=tag==6?.265:.204;
   EMISSION+=field*gleam;
  }
- if(tag==13){
-  float stripe=pow(max(.0,cos(UV.x-truck.z)),74.)*(1.-smoothstep(.0,.42,truck.w));
-  col=vec3(.024,.025,.026)+vec3(.006*cos(UV.y*93.)+.014*stripe);
- }
+ if(tag==13)col=tyre_finish(UV,body.z);
  ALBEDO=col;
  ROUGHNESS=rough;
  METALLIC=metal;

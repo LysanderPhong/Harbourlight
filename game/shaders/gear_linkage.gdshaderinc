@@ -1,5 +1,6 @@
 instance uniform vec4 drive=vec4(0.);
 instance uniform vec4 control=vec4(0.);
+instance uniform vec4 nose_leg=vec4(0.);
 instance uniform vec4 truck=vec4(0.);
 
 // Hinge lines in the surveyed chord/span UV channel. Do not move the
@@ -53,7 +54,7 @@ void fold_gear(inout vec3 p, inout vec3 n, int family, float down) {
  } else {
   pivot_y=family==0?4.54:family==1?4.38:family<=3?3.75:family<=5?2.78:family==6?4.58:family==7?4.08:5.52;
  }
- float blend=1.-smoothstep(nose?.84:1.39,pivot_y,p.y);
+ float blend=1.-smoothstep(nose?1.08:1.41,pivot_y,p.y);
  float lever=family==0?33.29:family==1?37.11:family==2?31.55:family==3?31.24:family==4?17.71:family==5?21.97:family==6?33.35:family==7?32.55:36.85;
  // Work in the tilted frame. Main axle centres stay level with the runway
  // until positive climb. Tyre radius is never scaled by the oleo stroke.
@@ -63,7 +64,7 @@ void fold_gear(inout vec3 p, inout vec3 n, int family, float down) {
   p.yz=vec2(0.,lever)+rock*(p.yz-vec2(0.,lever));
   n.yz=rock*n.yz;
  }
- p.y-=truck.y*blend;
+ p.y-=(nose?nose_leg.x:truck.y)*blend;
  if(down>=.99999) return;
  if(nose || body_truck) {
   float hub=nose?(family==0?5.05:family==1?6.31:family==2?7.09:family==3?5.83:family<=5?5.16:family==6?8.18:family==7?7.10:5.40):(family==6?33.35:family==7?33.04:36.85);
@@ -80,4 +81,15 @@ void fold_gear(inout vec3 p, inout vec3 n, int family, float down) {
   p.xy=h+rot*(p.xy-h);
   n.xy=rot*n.xy;
  }
+}
+
+// A separate speed and azimuth for the nose wheels: they are stationary
+// through main-wheel contact, and spin up only after de-rotation.
+vec3 tyre_finish(vec2 uv,float station){
+ bool front=station<14.;
+ float phase=front?nose_leg.y:truck.z;
+ float blur=front?nose_leg.z:truck.w;
+ float groove=smoothstep(.54,.96,cos(93.*uv.y));
+ float stripe=pow(max(.0,cos(uv.x-phase)),74.)*(1.-blur);
+ return vec3(.037,.039,.041)*(.98-.44*groove+.73*stripe);
 }

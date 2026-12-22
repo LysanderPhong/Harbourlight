@@ -532,8 +532,23 @@ void fragment(){
    strip=max(max(white,center*dash),mark*touchdown);
    color*=.542+.458*abrasion;
    color=mix(color,vec3(.784,.757,.711),strip*(.561+.327*fine));
+   // Long tyre deposits, transverse paving joints and inset centre lights.
+   // Filter at the pixel footprint so the seams disappear before they alias.
+   float track=across+.19*sin(t*.018)+.11*weather.r;
+   float rubber=texture(variation,vec2(track*.29,t*.013)).r;
+   float skid=1.-smoothstep(.26,1.71,min(abs(track-5.51),abs(track-3.84)));
+   skid*=.55+.45*sin(t*.051+11.*rubber);
+   float pitch=abs(mod(t+3.055,6.11)-3.055);
+   float joint=1.-smoothstep(.027-along,.027+along,pitch);
+   float repair=.77+.23*sin(floor(t/6.11)*89.+.7);
+   color*=1.-.46*skid*rubber-.40*joint*repair*(1.-smoothstep(.06,.44,along));
+   color*=1.-.032*repair;
+   float inset=length(vec2(across-.64,mod(t+7.5,15.)-7.5));
+   float lens=1.-smoothstep(.10-blur,.10+blur,inset);
+   float rim=1.-smoothstep(.19-blur,.19+blur,inset);
+   color=mix(color,vec3(.079,.083,.086),rim*(1.-smoothstep(.24,1.2,blur)));
    float lamp=step(.42,verge)*step(verge,1.16)*step(59.6,mod(t,60.));
-   EMISSION=vec3(1.,.927,.785)*lamp*(1.64+night*5.1);
+   EMISSION=vec3(1.,.927,.785)*(lamp+lens*(1.-smoothstep(.16,.69,along)))*(1.64+night*5.1);
   }else{
    float edge=abs(abs(verge-.765)-.271);
    float taxi=1.-smoothstep(.102-blur,.102+blur,min(across,edge));

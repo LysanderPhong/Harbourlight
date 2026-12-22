@@ -95,7 +95,9 @@ func level(q):
 func camera_fit(q,player):
  var v=inverse*q
  var p=inverse*player
- if twin():
+ # The gate end of a sloping jetway can be higher than deck two.
+ # Only the interior beyond the sill can select an upper-deck camera.
+ if twin() and p.z>=15.6 and p.x>AXIS-2.84:
   var local_p=p-origin
   if local_p.y>deck_rise()-.43 and (local_p.z>Upper.END or absf(local_p.x)>.68):
    var w=upper_width()-.19
@@ -112,21 +114,29 @@ func camera_fit(q,player):
    var roof=2.016 if v.z<Upper.START+.15 else deck_rise()+1.97
    v.y=clampf(v.y,tread+.62,minf(roof,local_p.y+1.84))
    return transform*(origin+v)
- if p.z<15.8 or (p.x<1.07 and p.z<18.4):
+ var hw=2.84 if is_widebody() else 1.855
+ var sill=AXIS-hw
+ if p.z<15.8 or (p.x<sill and p.z<18.4):
   var width=1.23 if is_widebody() else .929
-  v.x=clampf(v.x,-width,width)
-  v.z=clampf(v.z,-.02,17.97)
-  # Limit the arm across the change of slope at the rotating head.
-  if p.z>14.4 or v.z>14.4:v.z=clampf(v.z,p.z-1.61,minf(17.97,p.z+1.61))
- elif p.x<AXIS-(2.84 if is_widebody() else 1.855):
-  # Structural outside-left sliver only; all seat rows use the main branch.
-  v.z=clampf(v.z,16.54,17.46)
-  v.x=clampf(v.x,-1.12 if is_widebody() else -.91,5.44)
-  v.y=minf(v.y,drop+1.84)
+  # Keep the boom continuous over the fixed/sloping joint, then shorten
+  # gradually before turning into the accordion vestibule.
+  var corner=smoothstep(14.,16.86,p.z)
+  var open_side=corner*smoothstep(-.22,1.45,p.x)
+  v.x=clampf(v.x,-width,lerpf(width,5.44,open_side))
+  var arm=lerpf(3.25,1.53,smoothstep(11.4,15.4,p.z))
+  v.z=clampf(v.z,maxf(-7.,p.z-arm),minf(17.97,p.z+arm))
+  var cross=maxf(v.x,p.x)
+  var seal=smoothstep(.55,1.09,cross)*corner
+  v.z=lerpf(v.z,clampf(v.z,16.54,17.46),seal)
+  v.y=minf(v.y,lerpf(2.015,1.84,seal)+drop*clampf(v.z/15.5,.0,1.))
  else:
-  var hw=2.84 if is_widebody() else 1.855
-  v.z=clampf(v.z,16.22,15.76+length_m())
-  v.x=clampf(v.x,AXIS-hw+.12,AXIS+hw-.12)
+  # Follow a person walking through L1 in either direction. Do not
+  # snap a rear-facing camera from the bellows to the inboard wall.
+  var pass_through=(1.-smoothstep(sill,sill+2.96,p.x))*(1.-smoothstep(.33,.71,absf(p.z-17.)))
+  v.x=clampf(v.x,lerpf(sill+.12,-1.,pass_through),AXIS+hw-.12)
+  var entry=1.-smoothstep(sill,sill+.51,v.x)
+  v.z=clampf(v.z,lerpf(16.22,16.54,entry),lerpf(15.76+length_m(),17.46,entry))
+  if entry>.0:v.y=minf(v.y,drop+1.84)
   # Include the whole camera arm, including a sweep across the centre bins.
   if maxf(p.z,v.z)>17.86:
    var outer=maxf(absf(p.x-AXIS),absf(v.x-AXIS))
@@ -440,10 +450,13 @@ func cabin():
   # Main warm-white cove at the shoulder, recessed under a dark lip.
   part(0,origin+Vector3(s*1.128,2.121,mid),Vector3(.118,.052,end+.7),Basis.IDENTITY,LINER,PANEL,0.)
   strip(origin+Vector3(s*1.128,2.100,mid),Vector3(.048,.012,end+.52),"ffe9ce",1.02)
-  # Slim champagne reveal along the window valance.
-  part(0,origin+Vector3(s*2.205,1.566,mid),Vector3(.030,.030,end-.55),Basis.IDENTITY,pal.trim,METAL,0.)
-  part(0,origin+Vector3(s*2.228,.515,mid),Vector3(.020,.016,end-.62),Basis.IDENTITY,pal.trim,METAL,0.)
-  part(0,origin+Vector3(s*2.243,.420,mid),Vector3(.024,.176,end-.62),Basis.IDENTITY,"b7b1a3",PANEL,0.)
+  # Stop all three window trims at the aft jamb. A continuous strip
+  # across L1 used to intersect the eye and collapse the third-person arm.
+  var trim_start=.944 if s<0. and not airborne else -.18
+  var trim_length=end-.82-trim_start
+  var trim_z=trim_start+trim_length*.5
+  for rail in [Vector4(2.205,1.566,.030,.030),Vector4(2.228,.515,.020,.016),Vector4(2.243,.420,.024,.176)]:
+   part(0,origin+Vector3(s*rail.x,rail.y,trim_z),Vector3(rail.z,rail.w,trim_length),Basis.IDENTITY,"b7b1a3" if rail.y<.5 else pal.trim, METAL if rail.y>.5 else PANEL,0.)
  # recessed ceiling downlights in pairs along both sides of the centre line
  for k in range(0,int((end-2.2)/1.72)):
   var dz0=1.35+k*1.72

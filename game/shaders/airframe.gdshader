@@ -975,11 +975,7 @@ void fragment(){
    spec-=.085*trim;
   }
  }
- if(feature==13){
-  float tread=.5+.5*cos(93.*UV.y);
-  float stripe=pow(max(.0,cos(UV.x-truck.z)),74.)*(1.-smoothstep(.0,.42,truck.w));
-  rgb=mix(vec3(.019,.021,.022),vec3(.049,.052,.053),tread*.41+stripe*.54);
- }
+ if(feature==13)rgb=tyre_finish(UV,body.z);
  ALBEDO=rgb*(.985+.033*grain);
  ROUGHNESS=spec+.041*(grain-.49);
  METALLIC=metal;

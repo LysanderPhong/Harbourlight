@@ -314,6 +314,10 @@ func camera(tr):
   else:eye=limit_arm(eye,eye.lerp(aligned,lean))
  observer=eye
  cam.fov=73. if third else fov
+ # Small inertial head response inside the seated clearance envelope.
+ var pulse=tr.actuators.impulse
+ if not third:eye.y+=pulse.x
+ rot=rot*Basis(Vector3.RIGHT,pulse.y)
  cam.global_transform=tf*Transform3D(rot,eye)
  # Two clear endpoints do not ensure an interpolated camera misses a
  # divider or overhead trim. Only sweep the local neighbourhood on motion.

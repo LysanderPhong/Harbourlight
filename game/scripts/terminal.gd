@@ -159,7 +159,6 @@ func choose(idx:int):
   passed=false
  flight_pick=idx
  auto_gate=""
- auto_armed=false
  if not is_instance_valid(stands.cabin):stands.prepare(self)
  if public_hall:
   public_hall.refresh_express()
@@ -494,7 +493,6 @@ var flight_pick=0
 var screened=false
 var passed=false
 var auto_gate=""
-var auto_armed=false
 var souvenirs=0
 var zone_name=""
 var info_brush=[]
@@ -1902,6 +1900,8 @@ func fit(q:Vector3):
   var at=tf.affine_inverse()*local()
   if absf(at.y)<1.25 and absf(at.x)<1.7 and at.z>=-18.15 and at.z<.1:
    var v=tf.affine_inverse()*q
+   if stands.cabin and stands.current==id and at.z> -3.6:
+    return stands.cabin.camera_fit(q,local())
    return tf*Vector3(clampf(v.x,-1.29,1.29),clampf(v.y,.16,2.54),clampf(v.z,-19.,-.07))
  var a=xy()
  if a.x>42. and a.x<108. and a.y>64. and a.y<126. and local().y>h+.35:
@@ -2103,7 +2103,6 @@ func express_arrival():
  g.fade_in(.16)
  g.notice("T1 离港大堂    ·    F 选择航班    /    左侧通往 T2")
 func enter_cabin():
- auto_armed=false
  var c=stands.cabin
  var seat=c.transform*Vector3(c.entry_x(),0,17.)
  land(Vector2(seat.x,seat.z-MID),c.level(seat),c.transform.basis.get_euler().y+PI)
@@ -2353,7 +2352,7 @@ func tick(dt:float):
  var k=terminal_zone()
  # Jetbridges are walk-in. Approaching an active gate aligns its bridge and
  # opens the doorway without asking for E at the counter; walking through
- # the cab and across the aircraft sill enters the cabin directly.
+ # the cab never recentres the player. Only E requests a jump to L1.
  if k.begins_with("scan"):
   var auto_code=k.trim_prefix("scan")
   if int(auto_code)<511 and day_picks.has(auto_code):
@@ -2362,17 +2361,8 @@ func tick(dt:float):
     if auto_idx!=flight_pick:choose(auto_idx)
     passed=true
     auto_gate=auto_code
-    auto_armed=true
     stands.board(self,auto_code)
     g.notice("廊桥已对接    "+traveller()[1]+"    沿廊桥直接走入客舱",3.)
- elif k=="jetway" and is_instance_valid(stands.cabin):
-  var bridge_v=stands.cabin.inverse*local()
-  # Approaching from the bridge end arms this. When the player walks back out
-  # of the cabin, x crosses below 3.37 again while still in the cross aisle:
-  # without the flag that would teleport them straight back inside.
-  if auto_armed and stands.cabin.is_widebody() and bridge_v.z>15.4 and bridge_v.x>.72 and bridge_v.y<stands.cabin.drop+2.35:
-   enter_cabin()
-   return
  if k=="station":
   if at_surface() and local().z>END-1.16 and g.motion.z>.377 and not net.waiting:
    express_arrival()

@@ -99,8 +99,9 @@ func _collect(focus:Vector3):
  for e in entries:
   var bound:AABB=e.aabb
   if not bound.grow(SOFT_RADIUS).intersects(area):continue
+  # The selected aircraft and bridge may have changed since the room survey.
+  if not is_instance_valid(e.inst):continue
   var inst:MultiMeshInstance3D=e.inst
-  if not is_instance_valid(inst):continue
   var m:MultiMesh=inst.multimesh
   if m==null or m.mesh==null:continue
   var xf=inst.global_transform
@@ -130,7 +131,7 @@ func _collect(focus:Vector3):
    var ey=(absf(ax.y)+absf(ay.y)+absf(az.y))*.5
    var ez=(absf(ax.z)+absf(ay.z)+absf(az.z))*.5
    var bound_box=AABB(c-Vector3(ex,ey,ez),Vector3(ex*2.,ey*2.,ez*2.)).grow(SOFT_RADIUS)
-   near.append({"center":c,"x":ax/sx,"y":ay/sy,"z":az/sz,"half":Vector3(sx,sy,sz)*.5,"aabb":bound_box})
+   near.append({"owner":inst,"center":c,"x":ax/sx,"y":ay/sy,"z":az/sz,"half":Vector3(sx,sy,sz)*.5,"aabb":bound_box})
  collect_ms=(Time.get_ticks_usec()-t0)*.001
 # Called once per dolly update. Keeps the visual occluder cache in step with
 # the active explore room. Purely read-only towards the game state.
@@ -173,6 +174,7 @@ func clear(from:Vector3,dir:Vector3,length:float)->float:
  for b in near:
   var bound:AABB=b.aabb
   if bound.intersects_segment(from,to)==null:continue
+  if not is_instance_valid(b.owner) or not b.owner.is_visible_in_tree():continue
   var rel:Vector3=from-b.center
   var ax:Vector3=b.x
   var ay:Vector3=b.y

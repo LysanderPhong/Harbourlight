@@ -322,6 +322,18 @@ func check_cabin_clearance():
   a.choose(idx)
   a.stands.board(a,a.traveller()[4])
   var c=a.stands.cabin
+  # On twin decks the fixed end of a jetway is above the upper floor.
+  # Walk the whole ramp, including the first centimetres of the joint.
+  var ramp_ok=true
+  for j in 161:
+   var z=j*.1
+   var feet=Vector3(0.,.033+c.drop*minf(1.,z/15.5),z)
+   var lens=c.inverse*c.camera_fit(c.transform*(feet+Vector3(.0,1.65,.14)),c.transform*feet)
+   if lens.distance_to(feet+Vector3(.0,1.65,.14))>.08:ramp_ok=false
+  check(ramp_ok,"fixed bridge stays on lower route "+number)
+  var sill=Vector3(-2.77 if c.is_widebody() else -1.8,1.505,.0)
+  var back=sill+Vector3(-2.68,.126,.31)
+  check(c.trim_lens(sill,back).distance_to(back)<.01,"clear camera arm across L1 "+number)
   var eye=Vector3(0.,1.36,.0)
   var side=c.trim_lens(eye,eye+Vector3.RIGHT*3.6)
   check(side.x>1. and side.x<2.83,"R1 wall "+number,side.x)
