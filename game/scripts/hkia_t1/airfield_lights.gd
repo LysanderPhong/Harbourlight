@@ -64,11 +64,11 @@ func build(parent,lib,indoor):
  if not indoor:deck(parent)
 
 # One opaque batch behind the existing slanted transparent glazing.
-func deck(parent):
+func deck(parent,centres=TOWERS):
  var box=BoxMesh.new().get_mesh_arrays()
  st=SurfaceTool.new()
  st.begin(Mesh.PRIMITIVE_TRIANGLES)
- for centre in TOWERS:
+ for centre in centres:
   for i in 24:
    var basis=Basis(Vector3.UP,TAU*(i+.5)/24.)
    for piece in [

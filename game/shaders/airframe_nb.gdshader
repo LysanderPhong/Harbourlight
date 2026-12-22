@@ -52,6 +52,7 @@ instance uniform float power = 0.;
 instance uniform float aloft = 0.;
 instance uniform float presence=1.;
 #include "festival.gdshaderinc"
+#include "res://shaders/kai_paint.gdshaderinc"
 #include "windscreen_neo.gdshaderinc"
 
 varying vec3 body;
@@ -443,6 +444,7 @@ void fragment(){
 
 		// ---- global form shading -------------------------------------------
 		rgb=festival(rgb,z,full,arc,rad,side);
+  if(edition>=21.)rgb=kai_body(z,b,arc,side,full,true);
   float facing=sat(.5+.5*local_n.y);
 		darken+=.105*(1.-facing)*sat(1.-abs(z/full-.46)*8.);
 		darken+=.126*sat(-local_n.y)+.082*sat(-local_n.y)*band(z-full*.5,9.,10.);
@@ -524,7 +526,8 @@ void fragment(){
 		vec4 crest=texture(fleet_fins,(tile0+qt)/8.);
 		if(white_crest(op,fin))crest.rgb=white;
 		if(min(q.x,q.y)>.0&&max(q.x,q.y)<1.&&scheme!=6&&scheme!=12)rgb=mix(rgb,crest.rgb,crest.a);
-		// rudder hinge, leading-edge de-ice strip and the root fairing shadow
+		if(edition>22.)rgb=kai_fin(vec2(.47+(z_mid-z)/4.35+.27*(y_norm-.5),y_norm));
+  // rudder hinge, leading-edge de-ice strip and the root fairing shadow
 		darken+=.40*band(UV.x-(.834-.145*(1.-rise)),.0022,aa*.30);
 		darken+=.18*band(UV.x-.042,.006,aa*.25);
 		darken+=.22*band(UV.x-.955,.012,aa*.5);
@@ -556,6 +559,7 @@ void fragment(){
    vec3 tipcol=mix(paint,stripe,.87*band(wave-.201,.034,.009));
    if(op==28)tipcol=mix(paint,stripe,smoothstep(.56,.583,wave+.24*tc*tc));
    if(op==1)tipcol=mix(stripe,paint,smoothstep(.23,.248,wave-.18*tc*tc));
+   if(edition>22.)tipcol=vec3(.483,.004,.022);
    tipcol=mix(tipcol,vec3(.59,.61,.63),lip);
    rgb=mix(rgb,tipcol,tip);
    metal=mix(metal,.16+.63*lip,tip);
@@ -577,6 +581,7 @@ void fragment(){
 		if(op==15||op==13||op==29||op==51)rgb=mix(rgb,stripe,band(axial-1.02,.065,aa)*.92);
 		if(op==1)rgb=.79*white;
   if(op==58)rgb=mix(vec3(.05,.012,.105),paint,.53);
+  if(edition>22.)rgb=white;
   darken+=.36*band(axial-2.56,.012,aa)+.30*band(axial-.34,.010,aa);
 		rgb*=1.-darken;
 		metal=.20;spec=.29;cc=.45;

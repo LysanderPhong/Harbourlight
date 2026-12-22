@@ -377,7 +377,7 @@ func travel_guide():
  var two=t2_here()
  var gate=int(r[4])
  if not two and pt.y>11. and pt.x>=106. and pt.x<124.:
-  return [ttl,"东大堂    →    登机口",Vector2(122.45,pt.y if pt.x<121.73 else 0.)-pt]
+  return [ttl,"出闸后左转  ·  东大堂" if pt.x<121.73 else "沿地面箭头直行  ·  登机口及捷运",Vector2(122.15,pt.y if pt.x<121.73 else 0.)-pt]
  if passed:
   if stands.cabin and stands.cabin.inside(local()):
    var v=stands.cabin.inverse*local()

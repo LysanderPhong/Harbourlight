@@ -44,6 +44,7 @@ func run():
   check_apron_routes()
   check_cabin_clearance()
   check_harbour_slots()
+  check_kai_tak()
   var flights=preload("res://scripts/flights.gd")
   for code in ["CZ","CA"]:
    var rows=a.schedule.filter(func(row):return row[1].begins_with(code+" "))
@@ -180,15 +181,20 @@ func check_boarding():
  for n in desk._order:painted[a.schedule[n][1]]=true
  check(painted.size()==desk._order.size(),"unique liveries")
  for code in a.stands.EDITIONS:check(painted.has(code),"scheduled livery "+code)
- var extra=["CI 9165","LH 9341","LX 9340","NH 9380","EY 9380","EY 9789"]
+ var extra=["CI 9813","CI 9165","LH 9341","LX 9340","NH 9380","EY 9380","EY 9789"]
  for row in a.schedule:
   var expected_paint=a.stands.EDITIONS.has(row[1]) or row[1] in extra
   check(painted.has(row[1])==expected_paint,"livery filter "+row[1])
   var types=["A350-900","B777-300ER","A330-300","B787-9","A320neo","A321neo","747-400","A340-300","A380-800"]
   check(a.stands.aircraft_label(row).get_slice(" · ",0)==types[a.stands.model_id(row)],"board type "+row[1])
+ desk._mode=5
+ desk._sort_rows(a.schedule,old)
+ var numbers=[]
+ for n in desk._order:numbers.append(a.schedule[n][1])
+ check(numbers==["CI 9813","LH 9813","CX 9813"],"Kai Tak timetable",numbers)
  desk._mode=desk.FLEET
  desk._sort_rows(a.schedule,old)
- check(desk._order.size()==11,"featured timetable")
+ check(desk._order.size()==13,"featured timetable")
  for index in desk._order:
   var row=a.schedule[index]
   var st=a.stands
@@ -399,3 +405,38 @@ func check_cabin_clearance():
   check(valid,"camera sweep "+number)
   a.stands.close(a)
  a.choose(old)
+
+# World-space planar separation of conservative rectangles. The rectangle
+# includes both tips and the full tail, even in the two tightest turns.
+func check_kai_tak():
+ var field=g.city.kai_tak
+ field.traffic(field.THR,57.,true)
+ check(field.jets.size()==24 and not field.outbound.visible and not field.jets.back().visible,"Kai Tak arrival clearance")
+ var rects=[]
+ for i in field.jets.size()-1:
+  var plane=field.jets[i]
+  var bounds=plane.get_aabb()
+  rects.append([plane.transform*bounds.get_center(),bounds.size*.5])
+ for pair in [[1,37.11],[6,33.35],[7,32.55],[0,33.29],[2,31.55]]:
+  var mesh=g.bank.model(a.stands.KEYS[pair[0]]+"_0")
+  var hull=mesh.get_aabb()
+  var size=hull.size*.5
+  var gap=INF
+  var start=1750.
+  var length0=field.taxi_length(start,pair[1])
+  for i in range(ceili(length0)+1):
+   var pose=field.taxi_sample(minf(i,length0),start,pair[1])
+   var basis=Basis.looking_at(pose[1],Vector3.UP)
+   var center=pose[0]+basis*hull.get_center()
+   for parked in rects:
+    var delta=parked[0]-center
+    if delta.length_squared()>180.*180.:continue
+    var dist=-INF
+    for axis in [field.D,field.R,basis.x,basis.z]:
+     var own=absf(axis.dot(basis.x))*size.x+absf(axis.dot(basis.z))*size.z
+     var other=absf(axis.dot(field.D))*parked[1].x+absf(axis.dot(field.R))*parked[1].z
+     dist=maxf(dist,absf(delta.dot(axis))-own-other)
+    gap=minf(gap,dist)
+  check(gap>3. and is_finite(gap),"Kai taxi separation "+str(pair[0]),gap)
+ field.traffic(field.THR,57.,false)
+ check(field.outbound.visible and field.jets.back().visible,"Kai Tak runway released")

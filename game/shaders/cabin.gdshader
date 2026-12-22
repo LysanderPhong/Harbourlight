@@ -8,6 +8,7 @@ uniform vec3 mood_color : source_color;
 uniform vec3 accent_color : source_color;
 uniform float grade;
 uniform bool narrow_liner=false;
+uniform bool apron_door=false;
 uniform float upper_level=0.;
 uniform float upper_span=0.;
 uniform sampler2D divider : source_color,filter_linear_mipmap_anisotropic,repeat_disable;
@@ -104,6 +105,17 @@ vec3 screen_ui(vec2 uv){
 void fragment(){
  // Hide only the cabin dressing outside the pressure hull when viewed from
  // the apron. Keep the bridge and mobile step geometry on the port side.
+ if(apron_door){
+  vec3 eye=(to_cabin*vec4(CAMERA_POSITION_WORLD,1.)).xyz;
+  // L1 is the only opening onto the stairs. In particular a camera
+  // looking aft from the platform must not see the scaled window liners.
+  float hull=narrow_liner?1.88:2.86;
+  if(eye.x< -hull && pos.x> -hull-.48 && abs(pos.z)>1.1){
+   float t=clamp((-hull-eye.x)/max(.001,pos.x-eye.x),0.,1.);
+   vec3 hit=mix(eye,pos,t);
+   if(abs(hit.z)>.82 || hit.y<-.05 || hit.y>2.13 || pos.x< -hull+.48)discard;
+  }
+ }
  if(narrow_liner && pos.x> -1.89 && pos.z> -1.26){
   vec3 cam=(to_cabin*vec4(CAMERA_POSITION_WORLD,1.)).xyz;
   bool doorway=cam.x<0. && abs(cam.z)<1.37 && cam.y>.0 && cam.y<2.49;

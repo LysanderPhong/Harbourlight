@@ -22,6 +22,12 @@ static func add_services(schedule):
   if f[10]==5 and not FileAccess.file_exists("res://art/livery_titles/alliance.svg.hkd"):continue
   if f[10]==7 and not FileAccess.file_exists("res://art/livery_titles/mahan.png.hkd"):continue
   schedule.append(f)
+ # Append after all existing services so saved flight indices stay stable.
+ for row in [
+  ["08:13","CI 9813","啟德環港","Kai Tak Heritage","66","China Airlines","KAI","F","KAI","T1",3,"747-400 · B-165"],
+  ["13:31","LH 9813","啟德環港","Kai Tak Heritage","29","Lufthansa","KAI","F","KAI","T1",4,"A340-300 · 经典"],
+  ["17:13","CX 9813","啟德環港","Kai Tak Heritage","65","Cathay Pacific","KAI","B","KAI","T1"]]:
+  schedule.append(row)
 
 const extensions=["13","16","19","23","24","35","36"]
 func port_key(id):

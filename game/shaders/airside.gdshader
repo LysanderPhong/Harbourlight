@@ -233,7 +233,8 @@ void fragment(){
  ALBEDO=base;
  NORMAL=normalize((VIEW_MATRIX*vec4(normal,0.)).xyz);
  METALLIC=metal;
- SPECULAR=spec;
- ROUGHNESS=clamp(rough,.218,.938);
+ float flight_height=smoothstep(22.,195.,CAMERA_POSITION_WORLD.y);
+ SPECULAR=spec*(1.-.67*flight_height);
+ ROUGHNESS=mix(clamp(rough,.218,.938),clamp(rough,.71,.938),flight_height);
  EMISSION=lum;
 }

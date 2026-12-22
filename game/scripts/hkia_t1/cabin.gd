@@ -38,6 +38,7 @@ func trim_lens(start:Vector3,end:Vector3):
 
 func lens(cam,player,first):
  var p=inverse*player-origin
+ if code=="remote":get_node("WindowReveals").visible=p.x>(-2.74 if is_widebody() else -1.78)
  # The spring arm can lag behind a 90 degree turn or a steep ramp.
  # Recheck the final eye in the actual door frame, after interpolation.
  if p.z< -1. or p.x<(-2.79 if is_widebody() else -1.78):
@@ -293,6 +294,7 @@ func prepare_cabin_style():
  surface.shader=preload("res://shaders/cabin.gdshader")
  surface.set_shader_parameter("to_cabin",global_transform.translated_local(origin).affine_inverse())
  surface.set_shader_parameter("grade",drop/15.5)
+ surface.set_shader_parameter("apron_door",code=="remote")
  surface.set_shader_parameter("narrow_liner",not is_widebody())
  surface.set_shader_parameter("upper_level",deck_rise() if twin() else .0)
  surface.set_shader_parameter("upper_span",upper_width() if twin() else .0)
@@ -847,7 +849,7 @@ func reveal(s,z,h):
  var radius=[.122,.133,.122,.161,.098,.098,.132,.132,.132][model]
  var half_y=.238 if model==3 else (.158 if not is_widebody() else .193)
  var depth=(.047 if not is_widebody() else [.569,.728,.407,.466,.047,.047,.41,.19,.63][model]-.066*maxf(0.,4.58-z)**1.18)
- if airborne:
+ if airborne or code=="remote":
   # The flight pass has no outer livery skin here. End the lining at the pane.
   depth=.062
   radius=.138
@@ -896,6 +898,7 @@ func finish_reveals():
  reveals.set_material(mat)
  reveals.index()
  lining.name="WindowReveals"
+ if code=="remote":lining.visible=false
  lining.layers=2
  lining.mesh=reveals.commit()
  add_child(lining)

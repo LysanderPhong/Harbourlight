@@ -226,32 +226,10 @@ func assemble(lib,indoor=false):
  glazing.roughness=.112
  # The stand, the indoor apron and the flying jet share the current sky.
  west_paint=lib.mats.west_airframe
- var west=west_paint
  west_glass=glazing
- for k in ["ca_titles","airchina","tails","pacific","operating_logos","fleet_fins","EK_arabic","EK_calligraphy","emblems"]:
-  west.set_shader_parameter(k,lib.mats.aero.get_shader_parameter(k))
- var alliance=Image.new()
- var alliance_path="res://art/livery_titles/alliance.svg.hkd"
- var has_alliance=FileAccess.file_exists(alliance_path) and alliance.load_svg_from_string(FileAccess.get_file_as_string(alliance_path),24.)==OK
- if has_alliance:
-  alliance.generate_mipmaps()
-  west.set_shader_parameter("alliance",ImageTexture.create_from_image(alliance))
- var mahan=Image.new()
- var mahan_path="res://art/livery_titles/mahan.png.hkd"
- var has_mahan=FileAccess.file_exists(mahan_path) and mahan.load_png_from_buffer(FileAccess.get_file_as_bytes(mahan_path))==OK
- if has_mahan:
-  mahan.resize(1929,657,Image.INTERPOLATE_LANCZOS)
-  mahan.generate_mipmaps()
-  west.set_shader_parameter("mahan",ImageTexture.create_from_image(mahan))
- var ocean=Image.new()
- if ocean.load_svg_from_string(FileAccess.get_file_as_string("res://art/livery_titles/ocean.svg.hkd"))==OK:
-  ocean.generate_mipmaps()
-  west.set_shader_parameter("ocean",ImageTexture.create_from_image(ocean))
- var lettering=Image.new()
- var data=FileAccess.get_file_as_string("res://art/livery_titles/heritage.svg.hkd")
- if lettering.load_svg_from_string(data,1.)==OK:
-  lettering.generate_mipmaps()
-  west.set_shader_parameter("heritage",ImageTexture.create_from_image(lettering))
+ var heritage_ok=prepare_jumbos(lib)
+ var has_alliance=heritage_ok[0]
+ var has_mahan=heritage_ok[1]
  for i in OPERATORS.size():
   var code=OPERATORS[i]
   var parked=RESERVE_STANDS.has(code)
@@ -263,7 +241,7 @@ func assemble(lib,indoor=false):
   var plane0=plane(type if extra.is_empty() else extra[0],paint(code))
   plane0.name="Reserve_"+code
   if not extra.is_empty():
-   plane0.material_override=west
+   plane0.material_override=west_paint
    if extra[1]!=11:
     var visor=bank.instance(extra[0]+"_glass",plane0,Vector3.ZERO,.0,Vector3.ONE,2)
     visor.material_override=glazing
@@ -627,7 +605,7 @@ static func livery_image(folder:String,code:String)->Image:
     return ti
  return null
 
-func paint_atlas(lib):
+static func paint_atlas(lib):
  if not lib.mats.aero.get_shader_parameter("operating_logos"):
   for brand in ["CI","BR"]:
    lib.mats.aero.set_shader_parameter("word_"+brand.to_lower(),load("res://art/checkin/"+brand+".png"))
@@ -733,3 +711,42 @@ func paint_atlas(lib):
    for atlas_key in ["fleet_fins","operating_logos"]:
     var atlas_tex=lib.mats.aero.get_shader_parameter(atlas_key)
     if atlas_tex!=null:lib.mats.aero_nb.set_shader_parameter(atlas_key,atlas_tex)
+
+static func prepare_jumbos(lib):
+ var west=lib.mats.west_airframe
+ if west.get_shader_parameter("heritage"):
+  return [west.get_shader_parameter("alliance")!=null,west.get_shader_parameter("mahan")!=null]
+ for k in ["ca_titles","airchina","tails","pacific","operating_logos","fleet_fins","EK_arabic","EK_calligraphy","emblems"]:
+  west.set_shader_parameter(k,lib.mats.aero.get_shader_parameter(k))
+ var alliance=Image.new()
+ var alliance_path="res://art/livery_titles/alliance.svg.hkd"
+ var has_alliance=FileAccess.file_exists(alliance_path) and alliance.load_svg_from_string(FileAccess.get_file_as_string(alliance_path),24.)==OK
+ if has_alliance:
+  alliance.generate_mipmaps()
+  west.set_shader_parameter("alliance",ImageTexture.create_from_image(alliance))
+ var mahan=Image.new()
+ var mahan_path="res://art/livery_titles/mahan.png.hkd"
+ var has_mahan=FileAccess.file_exists(mahan_path) and mahan.load_png_from_buffer(FileAccess.get_file_as_bytes(mahan_path))==OK
+ if has_mahan:
+  mahan.resize(1929,657,Image.INTERPOLATE_LANCZOS)
+  mahan.generate_mipmaps()
+  west.set_shader_parameter("mahan",ImageTexture.create_from_image(mahan))
+ var ocean=Image.new()
+ if ocean.load_svg_from_string(FileAccess.get_file_as_string("res://art/livery_titles/ocean.svg.hkd"))==OK:
+  ocean.generate_mipmaps()
+  west.set_shader_parameter("ocean",ImageTexture.create_from_image(ocean))
+ var lettering=Image.new()
+ var data=FileAccess.get_file_as_string("res://art/livery_titles/heritage.svg.hkd")
+ if lettering.load_svg_from_string(data,1.)==OK:
+  lettering.generate_mipmaps()
+  west.set_shader_parameter("heritage",ImageTexture.create_from_image(lettering))
+ var sheet=Image.new()
+ if sheet.load_svg_from_string(FileAccess.get_file_as_string("res://art/livery_titles/kai.svg.hkd"))==OK:
+  sheet.generate_mipmaps()
+  var atlas=ImageTexture.create_from_image(sheet)
+  for m in [lib.mats.aero,lib.mats.aero_nb]:
+   m.set_shader_parameter("kai_sheet",atlas)
+   m.set_shader_parameter("kai_heritage",lib.mats.west_airframe.get_shader_parameter("heritage"))
+   m.set_shader_parameter("kai_brush",lib.mats.aero.get_shader_parameter("tails"))
+  lib.mats.west_airframe.set_shader_parameter("kai_sheet",atlas)
+ return [has_alliance,has_mahan]

@@ -160,6 +160,8 @@ func show_cell(k:Vector2i):
  holder.name="Plinth"+str(k.x)+"_"+str(k.y)
  add_child(holder)
  active[k]=holder
+ # The prebuilt facade atlas streams independently from the main tower shells.
+ if k.x>=26 and k.x<=94 and city.Kai.reserved(city.Kai.coords((k.x+.5)*STEP,(k.y+.5)*STEP)):return
  for pair in raw.get(k,[]):
   var style:int=pair[0]
   var buf:PackedFloat32Array=pair[1]

@@ -196,7 +196,18 @@ func northern():
    for i in 12:box(p(112.8+s*(1.38+i*.157),.913,z+1.95),Vector3(.12,.06,1.36),BLADE,METAL)
    box(p(112.8+s*2.29,1.013,z+1.95),Vector3(.75,.15,.88),"6796ab",PANEL)
   person("ho",p(116.,0,z+1.73),PI*.5)
- panel(p(122.,3.51,58.),3.52,"↑  登機閘口","All gates",0.,SUN,.79,BLUE)
+ # The north exit faces apron glazing. Put the turn on the sightline
+ # first, then repeat it in the direction of travel.
+ for z in [60.,64.,68.]:
+  panel(p(123.69,2.06,z),3.56,"←  登機閘口  ·  捷運","All gates   /   APM",-PI*.5,SUN,.86,BLUE)
+ for v in [58.,39.,21.]:
+  panel(p(122.03,3.22,v),3.36,"↑  登機閘口","East Hall  •  Gates",0.,SUN,.87,BLUE)
+  for x in [120.91,123.15]:rod(p(x,3.65,v),p(x,5.46,v),.036,SILVER)
+ for k in range(13,63,3):
+  strip(p(123.62,.64,k),Vector3(.074,.077,2.94),JADE,.48)
+  for side in [-1,1]:
+   beam(p(122.04+side*.34,.024,k+.34),p(122.04,.024,k-.31),.096,.012,SUN,PANEL)
+ panel(p(122.03,3.28,11.8),3.48,"登機閘口  →","Gates  /  APM",0.,SUN,.96,BLUE)
  for z in [56.,72.,88.,104.,120.]:
   for j in range(2):
    var q=p(50.,0.,z+j*1.4)
@@ -411,7 +422,7 @@ func advance(dt):
   var ratio=1.-f/(1.-r) if returning else f/(1.-r)
   shuttle.position=road(ratio)
   var tangent=road(ratio+.004)-road(ratio-.004)
-  var pitch=atan2(tangent.y,tangent.x)
+  var pitch=atan2(tangent.y,Vector2(tangent.x,tangent.z).length())
   shuttle.rotation=Vector3(0.,atan2(-tangent.z,tangent.x),pitch)
   position_rider()
   if bus_time==0.:
@@ -540,6 +551,7 @@ func ride(back):
  remote=false
  gripping=false
  offset=Vector3.ZERO
+ stride=Vector3.ZERO
  bus_time=duration
  shuttle.position=road(1. if back else 0.)
  shuttle.doors(false)

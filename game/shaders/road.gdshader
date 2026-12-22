@@ -435,6 +435,16 @@ void fragment(){
   scrub=mix(scrub,laurel*(.69+.63*fern),.47*(1.-rock));
   scrub*=.773+.281*grove.r+.32*seams.g;
   scrub*=mix(vec3(1.),vec3(1.046,1.014,.945),smoothstep(455.,825.,world.y)*(1.-rock));
+  // Broken granite, scrub and shaded gullies above the Kowloon basin.
+  float ridge=smoothstep(33.,161.,world.y)*(1.-smoothstep(4900.,9200.,distance(wp,vec2(3070.,-5250.))));
+  if(ridge>.0){
+   vec3 outcrop=texture(grain,fracture*.061+.042*grove).rgb;
+   float scree=smoothstep(.11,.38,slope+.21*(seams.g-.52)+.13*(cell.r-.47));
+   vec3 valley=mix(vec3(.022,.053,.023),vec3(.108,.146,.061),smoothstep(.22,.83,grove.g*.57+seams.g*.43));
+   valley*=.79+.48*cell.r+.19*grove.x;
+   vec3 bluff=mix(granite,outcrop,.38)*(.62+seams.x*.56);
+   scrub=mix(scrub,mix(valley,bluff,scree),ridge*.76);
+  }
   float joint=max(abs(fract(wp.x*.788)-.5),abs(fract(wp.y*.788)-.5));
   vec3 city=stone*vec3(.935,.971,1.036)*(.858+weather.r*.24+fine*.314);
   city*=1.-smoothstep(.487,.497,joint)*near_vis*.51*(1.-local_finish);
@@ -615,9 +625,11 @@ void fragment(){
  // Water is dielectric: use Clearcoat for thin wet film instead of metallic tinting.
  METALLIC=clamp(m,0.,.98);
  float wet_coat=clamp(puddles*.82+wet*.18+pool*.25,.0,1.)*(1.-casting_mask*.7);
- CLEARCOAT=wet_coat;
+ float aerial=smoothstep(32.,194.,CAMERA_POSITION_WORLD.y-world.y);
+ CLEARCOAT=wet_coat*(1.-aerial);
+ ROUGHNESS=mix(ROUGHNESS,max(ROUGHNESS,.78),aerial);
  CLEARCOAT_ROUGHNESS=clamp(.09+.28*(1.-puddles)+.06*sunset,.06,.45);
- SPECULAR=(.28+puddles*.14)*(1.-(.15+.18*dry)*sunset);
+ SPECULAR=(1.-aerial*.73)*(.28+puddles*.14)*(1.-(.15+.18*dry)*sunset);
  if((kind==0||kind==1||kind==2||kind==4||kind==8) && near_vis>0.){
   vec3 wave=texture(bump,uv).xyz*2.-1.;
   if(kind==4)wave.xy*=1.-m*.973;
@@ -637,7 +649,7 @@ void fragment(){
   if(has_road&&from_main>.5){
    vec2 noise=slope*2.71+vec2(weather.b-.5,geology.g-.5)*.31;
    float intensity=min(1.,puddles*.99+.073*wet+.14*pool);
-   EMISSION+=runoff(world,dist,SCREEN_UV,noise,intensity,ROUGHNESS,.91);
+   EMISSION+=(1.-aerial)*runoff(world,dist,SCREEN_UV,noise,intensity,ROUGHNESS,.91);
   }
   vec3 nw=normalize((INV_VIEW_MATRIX*vec4(NORMAL,.0)).xyz);
   vec3 tu=cross(vec3(.0,.0,1.),nw);

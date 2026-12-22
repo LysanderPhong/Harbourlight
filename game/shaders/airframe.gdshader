@@ -31,6 +31,7 @@ instance uniform float power=0.;
 instance uniform float aloft=0.;
 instance uniform float presence=1.;
 #include "festival.gdshaderinc"
+#include "res://shaders/kai_paint.gdshaderinc"
 varying vec3 body;
 varying vec3 whole;
 varying vec3 wn;
@@ -790,6 +791,7 @@ void fragment(){
    vec4 crop_br=eva?vec4(.0,94.,162.,45.):vec4(177.,94.,149.,45.);
    rgb=mix(rgb,vec3(.002,.225,.067),title_ink(word_br,crop_br,qbr));
   }
+  if(edition>=21.)rgb=kai_body(z,b,arc,side,full,false);
   float facing=sat(.5+.5*local_n.y);
   darken+=.105*(1.-facing)*sat(1.-abs(z/full-.46)*8.);
   darken+=.126*sat(-local_n.y)+.082*sat(-local_n.y)*band(z-32.,9.,10.);
@@ -859,6 +861,13 @@ void fragment(){
    rgb=mix(rgb,vec3(.728,.768,.771),trim);
    metal+=trim*.51;
   }
+  if(edition==21.){
+   float stripe=smoothstep(.284,.296,rise)*(1.-smoothstep(.841,.852,rise));
+   rgb=mix(white,vec3(.002,.121,.139),stripe);
+   rgb=mix(rgb,red,1.-smoothstep(.016,.024,abs(rise-.859)));
+   rgb=mix(rgb,white,sat(art.r*art.a));
+  }else if(edition>22.)rgb=kai_fin(st);
+  else if(edition>21.)rgb=kai_fin(vec2(.5+(along-.453)/.537,(rise-.078)/.824));
   vec2 pos=UV;
 
   float sep=band(UV.x-(.834-.145*(1.-pos.y)),.0021,aa*.213);
@@ -892,6 +901,7 @@ void fragment(){
    }
    if(line==9)ground=vec3(.087,.052,.028);
    if(line==10||line==11)ground=vec3(.006,.037,.154);
+   if(edition>22.5)ground=vec3(.483,.004,.022);
    float leading=1.-smoothstep(.031,.067,t);
    vec3 colour=mix(ground,vec3(.597,.645,.66),leading);
    if(cx&&model==0){
@@ -912,6 +922,7 @@ void fragment(){
  }else if(part==7){
   rgb=cx?vec3(.647,.798,.829):line==2?vec3(.009,.027,.127):white;
   if(op>=0)rgb=fleet_color(rgb,op,part,model,full,y,z,deck,aa,white,UV,body);
+  if(edition>21.)rgb=white;
   float cut=max(band(UV.y-1.893,.012,aa),band(UV.y-3.226,.021,aa));
   cut=max(cut,band(UV.x-1.607,.007,aa*.515));
   rgb*=1.-.463*cut;

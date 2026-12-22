@@ -397,6 +397,8 @@ func load_cell(k:Vector2i,streamed:bool=false):
   if k not in next_cells:next_cells.append(k)
   return
  var key=city.key(k)
+ var kai=preload("res://scripts/hkia_t1/kai_tak.gd").coords(k.x*180.+90.,k.y*180.+90.)
+ var on_field=(kai.x> -600. and kai.x<890. and kai.y<99. and kai.y> -860.) or (kai.x>=-125. and kai.x<3518. and absf(kai.y)<256.)
  if not city.zones.has(key) and not city.buildings.has(key) and not city.paths.blocks.has(k) and not shell_data.has(k) and not city.region.ridge_tiles.has(k):return
  var begin=Time.get_ticks_usec()
  var area=Node3D.new()
@@ -408,6 +410,9 @@ func load_cell(k:Vector2i,streamed:bool=false):
  city.crossings.roads(k,area,bank.mats.markings,lod)
  places[k]=[]
  var bb=city.buildings.get(key,{})
+ if on_field and bb.has("s"):
+  bb=bb.duplicate()
+  bb.s=bb.s.filter(func(front):return not city.Kai.reserved(city.Kai.coords(front[0],front[1])))
  var data=city.zones.get(key,{})
  var batches={}
  if lod>0:
@@ -431,7 +436,19 @@ func load_cell(k:Vector2i,streamed:bool=false):
   if not shell_cache.has(k):
    var polygon=ConcavePolygonShape3D.new()
    polygon.backface_collision=true
-   polygon.set_faces(shell_data[k])
+   var faces=shell_data[k]
+   if on_field:
+    var filtered=PackedVector3Array()
+    for j in range(0,faces.size(),3):
+     var skip=false
+     for v in [faces[j],faces[j+1],faces[j+2]]:
+      if city.Kai.reserved(city.Kai.coords(v.x,v.z)):
+       skip=true
+       break
+     if not skip:
+      for h in 3:filtered.append(faces[j+h])
+    faces=filtered
+   if faces.size():polygon.set_faces(faces)
    shell_cache[k]=polygon
   var base=CollisionShape3D.new()
   base.shape=shell_cache[k]
@@ -449,6 +466,7 @@ func load_cell(k:Vector2i,streamed:bool=false):
     if not is_instance_valid(area) or groups.get(k)!=area:return
     if force:streamed=false
     begin=Time.get_ticks_usec()
+   if on_field and kind!='subway' and city.Kai.reserved(city.Kai.coords(row[0],row[1])):continue
    # Former roadside trees and street furniture must not regenerate on
    # the finished T2 apron. Cull before props and their collision diverge.
    if row[0]< -23200. and row[0]> -24500. and city.airport:

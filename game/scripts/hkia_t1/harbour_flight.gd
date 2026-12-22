@@ -79,6 +79,8 @@ func _skyline(on:bool):
    if is_instance_valid(tower):tower.visibility_range_end=skyline_ranges[tower]
   skyline_ranges.clear()
  last=Vector3.INF
+const Kai=preload("res://scripts/hkia_t1/kai_tak.gd")
+var heritage=false
 var lamps
 var model=0
 var phase=""
@@ -274,6 +276,9 @@ func _plan_landing():
  approach=final_at+_flare_t
  land=approach+_roll_t
  end=land+TAXI_IN_T
+ if heritage:
+  var wheel=Kai.FLARE+FLARE_X-_x_land-LEVER[model]
+  end=land+Kai.taxi_length(wheel,LEVER[model])/V_LAND+TAXI_IN_T*.5
  brake_at=approach+.6
  stow_at=approach+_stow_dt
 
@@ -344,6 +349,7 @@ func _build_route():
  var route=[local_air(RUNWAY_END_X,_to_y,806.31),local_air(JOIN_X,_to_y+(RUNWAY_END_X-JOIN_X)*TO_VS[model]/_to_vend,806.31),Vector3(-21500,377,-3430),Vector3(-17600,665,-2160),Vector3(-9800,760,-720),Vector3(-4740,655,25),Vector3(-2380,471,209),Vector3(-800,416,236),Vector3(940,445,170),Vector3(3110,640,-720),Vector3(3810,801,-3000),Vector3(2080,942,-5650),Vector3(-5260,1020,-6830),Vector3(-15700,1080,-7100),Vector3(-24800,880,-4250),local_air(3670.,742.,-1750.),local_air(7340.,550.,-3480.),local_air(9310.,450.,-2960.),local_air(10100.,371.,-1250.),local_air(9540.,308.,219.)]
  for x in [8000.,6650.,5350.,4540.,FLARE_X]:
   route.append(local_air(x,_flare_y+(x-FLARE_X)*GLIDE,806.31))
+ if heritage:route=Kai.circuit(route,_flare_y)
  curve(route,path)
  _route_len=path.get_baked_length()
  # Time table for the varying speed profile (climb accel -> cruise -> decel to Vref).
@@ -471,6 +477,7 @@ func start(hall):
  flight_no=str(f[1])
  dest_cn=str(f[2])
  dest_en=str(f[3])
+ heritage=f[6]=="KAI"
  gate=str(f[4])
  airline=str(f[5])
  plane_start=source.transform
@@ -722,6 +729,7 @@ func tick(dt,base_rate=1.):
   var accel=yaw_delta*speed/(2.*response)
   var entry=smoothstep(0.,9.,secs)
   var exit=1.-smoothstep(final_at-28.,final_at-8.,clock)
+  if heritage:exit=1.-smoothstep(final_at-10.,final_at-3.,clock)
   bank=clampf(atan(accel/9.81),-.405,.405)*entry*exit
   # Small attitude and power correction for lift lost in a bank.
   var extra_load=1./cos(bank)-1.
@@ -736,6 +744,9 @@ func tick(dt,base_rate=1.):
   elif clock<flap_at:pname="返航香港国际机场"
   elif clock<final_at-20.:pname="进近    HKG"
   else:pname="最后进近    HKG"
+  if heritage and clock>pass_by+23.:
+   pname="环港    ·    东九龙与新界" if clock<flap_at else "启德 13    ·    西九龙进近"
+   if clock>final_at-30.:pname="棋盘山    ·    右转对正 13 跑道" if clock<final_at-8. else "启德 13    ·    短五边"
   thrust_t=.84+.45*extra_load-.22*smoothstep(cruise,cruise+24.,clock)-.25*smoothstep(flap_at-12.,gear_down_at,clock)
   shake_t=.007 if pstage=="cruise" else .014
  elif clock<approach:
@@ -797,10 +808,26 @@ func tick(dt,base_rate=1.):
   bank=0.
   grounded=true
   pstage="taxi_in"
-  pname="滑行入位" if tau<TAXI_IN_T-2.4 else "抵达香港国际机场"
+  pname="滑行减速" if tau<TAXI_IN_T-2.4 else ("抵达启德" if heritage else "抵达香港国际机场")
   thrust_t=.24
   brk_t=.10*(1.-smoothstep(0.,6.,tau))
   shake_t=.008*gvel/V_LAND
+ if heritage and clock>=final_at:
+  var landing_point=field.affine_inverse()*pos
+  pos=Kai.at(Kai.FLARE+FLARE_X-landing_point.x,landing_point.y)
+  forward=Kai.D.normalized()
+  if clock>=land:
+   var t0=clampf(clock-end+TAXI_IN_T,.0,TAXI_IN_T)
+   var travel=V_LAND*(clock-land-.5*t0*t0/TAXI_IN_T)
+   var wheel=Kai.FLARE+FLARE_X-_x_land-LEVER[model]
+   var pose0=Kai.taxi_sample(travel,wheel,LEVER[model])
+   pos=pose0[0]
+   forward=pose0[1]
+   gvel=V_LAND*(1.-t0/TAXI_IN_T)
+   thrust_t=.24+.092*gvel/V_LAND
+   shake_t=.008*gvel/V_LAND
+   pname="启德 13  ·  脱离跑道" if travel<Kai.EXIT_S-wheel+132. else "滑行道 A  ·  前往 R14"
+   if t0>.0:pname="抵达启德    ·    R14"
  # Slow gust response shared with the control surfaces. Zero attitude
  # correction at both runway contacts, including a direct phase seek.
  if not grounded:
@@ -977,6 +1004,7 @@ func camera():
   g.cam.global_position+=off
 
 func _skip_targets():
+ if heritage:return [take,cruise,pass_by-11.,final_at-50.,final_at-27.,final_at-7.,approach,land,land+108.,end-25.,end-.8]
  return [take,cruise,pass_by-11.,final_at-6.,approach,land,end-.8]
 
 func key(k):
@@ -1050,4 +1078,6 @@ func finish(return_to_hall=true):
  t.screened=false
  t.choose(t.flight_pick)
  t.land(Vector2(151.,21.6),t.h+t.LOWER,PI*.5)
- g.notice("已返回香港国际机场    ·    T1 抵港大堂")
+ if heritage and clock>=land:
+  g.call_deferred("visit",13)
+ else:g.notice("已返回香港国际机场    ·    T1 抵港大堂")

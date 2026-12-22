@@ -138,6 +138,8 @@ func _ready():
  for arg in debug_args:
   if arg.begins_with("--quality="):quality=clampi(int(arg.split("=")[1]),0,2)
  arrival=JSON.parse_string(FileAccess.get_file_as_string("res://world/arrival.hkd"))
+ var arrival13=preload("res://scripts/hkia_t1/kai_tak.gd").at(180.,0.,-439.)
+ arrival[13]=["启德机场","Kai Tak Airport",arrival13.x,arrival13.z,-.805]
  if not test_run:
   last_save=resume_file(SAVE_FILE,EARLIER_SAVE)
   quality=clampi(int(last_save.get("quality",quality)),0,2)
@@ -202,6 +204,11 @@ func boot():
  await stage(.58,"规划街上车流")
  if busy:return
  city.read_life()
+ var kai=preload("res://scripts/hkia_t1/kai_tak.gd").new()
+ kai.name="KaiTakAirport"
+ city.surface_root.add_child(kai)
+ city.kai_tak=kai
+ kai.build(self)
  atlas.build(city.stops)
  city.set_lod(quality)
  await stage(.72,"装配人物和车辆")
@@ -1496,7 +1503,14 @@ func update_camera(dt):
   cam.position=dolly.update(get_world_3d().direct_space_state,tgt,desired,dt,mask,hard_cut,driving,cars,inside and explore.current==7)
  if inside and explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station"):
   var cabin=explore.interior.stands.cabin
-  if cabin and (cabin.inside(explore.interior.local()) or cabin.code=="remote"):cabin.lens(cam,explore.interior.local(),first)
+  var coach=explore.interior.public_hall
+  if coach and coach.riding:
+   # The stair cabin is pre-built at the destination. Its local lens
+   # constraint must never pull the camera away from the moving bus.
+   cam.position=room_limit(desired)
+   dolly.valid=false
+  elif cabin and (cabin.inside(explore.interior.local()) or cabin.code=="remote"):
+   cabin.lens(cam,explore.interior.local(),first)
  if not driving and not first and cam.position.distance_to(tgt)<.846:
   avatar.visible=false
   shadow.visible=false

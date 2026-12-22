@@ -31,6 +31,7 @@ instance uniform float open_glass=0.;
 instance uniform float presence=1.;
 instance uniform float carrier=0.;
 instance uniform float registration=0.;
+uniform sampler2D kai_sheet:filter_linear_mipmap_anisotropic,repeat_disable;
 varying vec3 body;
 varying vec3 wn;
 varying flat vec3 axis;
@@ -181,7 +182,19 @@ void fragment(){
   }
   float split=max(wind,.044-frame);
   if(open_glass>.5 && split<-.007)discard;
-  if(id==1){
+  if(jumbo && carrier>89.){
+   bool landor=carrier<91.5;
+   float line=h+.48-.67*smoothstep(.71,.98,t);
+   col=mix(navy,landor?vec3(.733,.751,.732):vec3(.39,.42,.445),smoothstep(-.19,-.15,line));
+   col=mix(col,red,band(line+.157,landor?.082:.042,aa));
+   if(!landor){
+    col=mix(col,vec3(.998,.351,.047),band(line+.257,.042,aa));
+    col=mix(col,vec3(.964,.644,.048),band(line+.357,.042,aa));
+   }
+   vec2 q=label(vec2(side*(z-19.36),h-1.43),landor?vec2(15.44,1.06):vec2(10.92,1.32));
+   float mask=inside(q)*texture(kai_sheet,(vec2(6.,landor?737.:567.)+clamp(q,.0,1.)*vec2(632.,landor?95.:106.))/vec2(1536.,1024.)).a;
+   col=mix(col,landor?navy:white,mask);
+  }else if(id==1){
    float l=h-.09-.68*smoothstep(.73,.96,t);
    col=mix(col,navy,max(band(l,.253,aa),band(abs(l)-.481,.072,aa)));
    col=ca_flag(col,vec2(side*(z-13.54),1.48-h),aa);
@@ -197,23 +210,23 @@ void fragment(){
     col=mix(col,mix(vec3(.141,.197,.465),vec3(.451,.506,.808),smoothstep(-1.3,.45,h)),edge(line,aa)*wash);
     col=mix(col,vec3(.009,.025,.151),edge(line+1.635,aa)*wash);
     col=mix(col,vec3(.339,.366,.572),edge(h+1.97-1.518*smoothstep(.68,.96,t),aa)*(1.-wash));
-    vec2 q=label(vec2(side*(z-18.27)-side*7.19,h-1.46),vec2(.609,1.16));
+    vec2 q=label(vec2(side*(z-18.96)-side*7.19,h-1.46),vec2(.609,1.16));
     vec4 seal=texture(emblems,(vec2(7.)+clamp(q,0.,1.)*vec2(98.,192.))/vec2(2048.,1024.));
     col=mix(col,seal.rgb,inside(q)*seal.a);
    }else{
     float l=h-.54*smoothstep(.71,.94,t);
     col=mix(col,navy,band(l-.04,.371,aa));
     col=mix(col,red,band(l+.683,.264,aa));
-    col=mix(col,navy,ink(side>.0?0:1,label(vec2(side*(z-8.18),h-1.49),vec2(7.47,1.24))));
+    col=mix(col,navy,ink(side>.0?0:1,label(vec2(side*(z-8.94),h-1.49),vec2(7.77,1.21))));
    }
    // Both titles read left-to-right. The newer cut has raised C/A capitals.
-   vec2 mark=label(vec2(side*(z-(id==3?18.98:18.27)),h-(id==3?1.46:1.48)),vec2(id==3?11.77:12.95,id==3?.785:1.2));
+   vec2 mark=label(vec2(side*(z-(id==3?19.74:18.96)),h-(id==3?1.46:1.48)),vec2(id==3?11.72:13.13,id==3?.785:1.2));
    if(id==2){
-    mark.x+=.006*(mark.y-.5);
+    mark.x-=.004*(mark.y-.5);
     if((mark.x>.084 && mark.x<.429)||mark.x>.541)mark.y=(mark.y-.192)/.808;
     col=mix(col,black,ink(7,label(vec2(side*(z-51.72),h-1.06),vec2(3.06,.501))));
    }
-   col=mix(col,vec3(.007,.011,.123),id==3?ink(2,mark):stamp(mark,vec4(525.,12.,1506.,137.)));
+   col=mix(col,vec3(.007,.011,.123),id==3?inside(mark)*texture(kai_sheet,(vec2(9.,168.)+clamp(mark,.0,1.)*vec2(1518.,144.))/vec2(1536.,1024.)).a:inside(mark)*texture(kai_sheet,(vec2(7.,863.)+clamp(mark,.0,1.)*vec2(646.,132.))/vec2(1536.,1024.)).a);
   }else if(id==4){
    col=mix(col,navy,logo(33,label(vec2(side*(z-12.12)-.15*(h-1.66),h-1.66),vec2(9.11,1.43))));
   }else if(id==5){
@@ -298,7 +311,26 @@ void fragment(){
   float z0=jumbo?64.47:classic?58.77:superjet?65.05:55.72;
   float y0=jumbo?13.73:classic?12.03:superjet?16.68:11.6;
   vec2 p=vec2(z-z0,y-y0);
-  if(id==1){
+  if(jumbo && carrier>89.){
+   col=navy;
+   if(carrier<91.5){
+    float slash=p.y-.38*p.x;
+    col=mix(col,vec3(.697,.72,.75),smoothstep(.22,.31,slash));
+    col=mix(col,red,band(slash+.23,.52,aa));
+    col=mix(col,white,band(slash+1.12,.28,aa));
+    vec2 sig=vec2(p.x-1.45,p.y-2.11);
+    col=mix(col,navy,band(length(sig)-.63,.061,aa));
+   }else{
+    vec2 u=vec2(abs(p.x+.12),p.y+.43);
+    float path=length(vec2(u.x-.91,min(.0,u.y-.34)));
+    if(u.y<2.34&&u.x>.117&&path<.96)col=p.x<-.12?red:vec3(.89,.29,.042);
+    if(u.y<2.34&&path<.46)col=navy;
+    if(u.y<2.34&&u.x>.117&&path>.66&&path<.744)col=navy;
+    if(u.y<2.34&&u.y>-.77&&u.x<.61)col=navy;
+    if(u.y<2.34&&u.y>-1.65&&u.x<.53&&u.x>.081)col=white;
+    if(u.y<2.34&&u.y>-1.65&&u.x<.35&&u.x>.226)col=navy;
+   }
+  }else if(id==1){
    vec2 q=label(vec2(-p.x,p.y),vec2(13.88,12.23));
    q+=vec2(-.11,.125);
    vec4 badge=texture(tails,(vec2(3076.,4.)+clamp(q,.0,1.)*vec2(1016.,914.))/vec2(4096.,2048.));
@@ -319,8 +351,8 @@ void fragment(){
    d+=pow(max(k-abs(sweep+horizontal),.0),2.)/(4.*k);
    col=mix(col,navy,band(d,.058+taper*(.149+.666*smoothstep(53.,62.71,z)),aa));
    col=mix(col,red,band(z-(69.81-.451*(19.41-y)),.067+.52*taper,aa));
-   col=mix(col,black,ink(3,label(vec2(side*(z-62.66),y-12.25),vec2(1.52,.469))));
-   vec2 flag=vec2(side*(z-62.66)/2.32,(y-13.37)/1.547);
+   col=mix(col,black,ink(3,label(vec2(side*(z-62.66),y-12.48),vec2(1.28,.388))));
+   vec2 flag=vec2(side*(z-62.66)/1.63,(y-13.37)/1.087);
    if(max(abs(flag.x),abs(flag.y))<.5){
     col=red;
     if(flag.x<0. && flag.y>0.){
@@ -379,7 +411,7 @@ void fragment(){
    col*=1.-.35*hinge-.27*joint-.042*step(seam,z)*step(y,top);
   }
  }else if(tag==7){
-  col=id==11?papaya:white;
+  col=jumbo&&carrier>89.?navy:id==11?papaya:white;
   float l=UV.y;
   float line=min(abs(l-.84),min(abs(l-1.613),abs(l-2.61)));
   col*=1.-.41*band(line,.014,aa);

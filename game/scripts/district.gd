@@ -104,6 +104,7 @@ func clad_cell(origin:Vector3,preload_all:bool=false):
  var remaining=[]
  var at=Vector2(origin.x,origin.z)
  for item in deferred_envelopes:
+  if item[2]>1400. and item[2]<5400. and Kai.reserved(Kai.coords(item[2],item[4])):continue
   if not preload_all and at.distance_squared_to(Vector2(item[2],item[4]))>1240.*1240.:
    remaining.append(item)
    continue
@@ -146,6 +147,8 @@ func occlusion():
  faces.resize(6*n)
  for i in n:
   var x=i*4
+  var mid=(verts[x]+verts[x+2])*.5
+  if mid.x>1500. and mid.x<5300. and Kai.reserved(Kai.coords(mid.x,mid.z)):continue
   var j=i*6
   faces[j]=x
   faces[j+1]=x+2
@@ -268,6 +271,8 @@ func read_life():
  # This grid keeps the wall proximity query local, even in dense older streets.
  for block in buildings.values():
   for building in block.get("b",[]):
+   var poly0=building[6]
+   if poly0[0]>1580. and poly0[0]<5200. and Kai.reserved(Kai.coords(poly0[0],poly0[1])):continue
    if public_front.has(int(building[5])):building[3]=1
    heights[int(building[5])]=float(building[2])
    if decks.has(str(int(building[5]))) and not fronts.has(int(building[5])):continue
@@ -402,6 +407,7 @@ func background_warm(budget_usec:int=1400):
   if not library.models.has(mkey):library.model(mkey)
 
 var airport
+var kai_tak
 var avenue
 var machines=[]
 func promenade(pos:Vector3,seconds:float):
@@ -435,6 +441,7 @@ func promenade(pos:Vector3,seconds:float):
  machines[1].rotation.y=fmod(-seconds*.396,TAU)
 var overflights
 func air_traffic(pos:Vector3,seconds:float,force=false):
+ if is_instance_valid(kai_tak):kai_tak.traffic(pos,seconds,is_instance_valid(airport) and airport.clearance!=null)
  var near_harbour=absf(pos.x+838.)<13500. and absf(pos.z+550.)<8150.
  if near_harbour:
   if not is_instance_valid(overflights):
@@ -500,7 +507,11 @@ func ground(x:float,z:float)->float:
   return elevation[t]*(1.-u-v)+elevation[t+1]*u+elevation[t+1247]*v
  return elevation[t+1248]*(u+v-1.)+elevation[t+1247]*(1.-u)+elevation[t+1]*(1.-v)
 
+const Kai=preload("res://scripts/hkia_t1/kai_tak.gd")
 func street_y(x:float,z:float,reference=-5000.)->float:
+ if x>1600. and x<5000. and z< -810.:
+  var q=Kai.coords(x,z)
+  if Kai.site(q):return Kai.floor_at(q)
  var level=ground(x,z)+paths.rise(x,z)
  if x>=-12845.25 and x<=-12776.25 and z>=-2231. and z<=-2092.:return 2.142
  if (x>=minimum.x and x<=maximum.x and z>=minimum.y and z<=maximum.y) or region.bridge_map.is_empty():return level
@@ -514,6 +525,7 @@ func grounded(x:float,z:float)->Vector3:
  return Vector3(x,street_y(x,z)+.079,z)
 
 func is_land(x:float,z:float)->bool:
+ if x>1600. and x<5000. and z< -810. and Kai.site(Kai.coords(x,z)):return true
  # A short approach deck joins this waterfront doorway to the bank.
  if absf(x-7045.5)<3.49 and absf(z-855.)<3.76:
   var p=Vector2(x-7044.467,z-856.71)
@@ -555,6 +567,7 @@ func index_footprints():
     solids[k].append(entry)
 
 func in_shell(at:Vector3)->bool:
+ if at.x>1600. and at.x<5000. and at.z< -810. and Kai.site(Kai.coords(at.x,at.z)):return false
  var pt=Vector2(at.x,at.z)
  var key=Vector2i((pt/38.).floor())
  if not solids.has(key):return false
