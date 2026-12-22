@@ -207,7 +207,7 @@ void fragment(){
  }
  if(style==0){
   vec2 apron=v.xz;
-  float lane=texture(taxi_lane,(apron+vec2(512.,900.))/vec2(textureSize(taxi_lane,0))).r;
+  float lane=texture(taxi_lane,(apron+vec2(768.,900.))/vec2(textureSize(taxi_lane,0))).r;
   bool remote=(apron.x>66. && apron.x<3400. && abs(abs(apron.y)-635.)<48. && (apron.x<1925. || apron.x>2130.));
   remote=remote || (apron.x>409. && apron.x<543. && apron.y< -498. && apron.y> -598.);
   remote=remote || (apron.x>819. && apron.x<1702. && abs(abs(apron.y)-455.)<48.);

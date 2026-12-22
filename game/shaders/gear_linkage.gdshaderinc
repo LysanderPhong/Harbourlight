@@ -1,9 +1,49 @@
+instance uniform vec4 drive=vec4(0.);
+instance uniform vec4 control=vec4(0.);
+instance uniform vec4 truck=vec4(0.);
+
+// Hinge lines in the surveyed chord/span UV channel. Do not move the
+// stabiliser root, shared leading edge or navigation lights independently.
+void surfaces(inout vec3 pos,inout vec3 norm,vec2 uv,int part,int family){
+ if(part!=3 && part!=4 && part!=6) return;
+ bool small=family==4 || family==5;
+ float scale=small?.62:(family==8?1.19:1.);
+ float side=sign(pos.x);
+ float blend=smoothstep(.09,.24,uv.y)*(1.-smoothstep(.88,.996,uv.y));
+ float a=0.;
+ float reach=0.;
+ if(part==3){
+  float chord=8.55*scale*(1.-.69*uv.y);
+  a=control.z*side*smoothstep(.70,.78,uv.y)*(1.-smoothstep(.91,.99,uv.y));
+  reach=max(0.,uv.x-.716)*chord;
+  float top=smoothstep(.25,.76,norm.y);
+  float spoiler=control.w*smoothstep(.11,.2,uv.y)*(1.-smoothstep(.59,.725,uv.y))*top;
+  float arm=clamp(uv.x-.47,.0,.206)*(1.-smoothstep(.696,.79,uv.x))*chord;
+  pos.y+=arm*sin(.87*spoiler);
+  pos.z+=arm*(cos(.87*spoiler)-1.);
+  if(arm>.001)norm=normalize(norm+vec3(0.,0.,-.61*spoiler));
+ }else if(part==4){
+  a=control.x*blend;
+  reach=max(0.,uv.x-.648)*scale*(5.27-3.18*uv.y);
+ }else{
+  float angle=control.y*blend;
+  float arm=max(.0,uv.x-.66)*scale*(8.2-5.71*uv.y);
+  pos.x+=arm*sin(angle);
+  pos.z+=arm*(cos(angle)-1.);
+  if(arm>.001)norm.xz=mat2(vec2(cos(angle),-sin(angle)),vec2(sin(angle),cos(angle)))*norm.xz;
+  return;
+ }
+ pos.y+=reach*sin(a);
+ pos.z+=reach*(cos(a)-1.);
+ if(reach>.001)norm.yz=mat2(vec2(cos(a),-sin(a)),vec2(sin(a),cos(a)))*norm.yz;
+}
+
 // The mesh is in metres, +Z aft. One hinge per truck, in airframe space.
 // Keep tyre, rim and strut rigid even at intermediate deployment.
 void fold_gear(inout vec3 p, inout vec3 n, int family, float down) {
  bool nose=p.z<14.;
  if(family==5 && !nose) p.z+=4.26; // shared A320 undercarriage to A321 station
- if(down>=.99999) return;
+
  bool body_truck=(family==7 && abs(p.x)<2.) || ((family==6 || family==8) && abs(p.x)<3.76);
  float u=clamp((1.-down-(nose?.09:0.))/(nose?.91:.96),0.,1.);
  float a=u*1.54;
@@ -13,6 +53,18 @@ void fold_gear(inout vec3 p, inout vec3 n, int family, float down) {
  } else {
   pivot_y=family==0?4.54:family==1?4.38:family<=3?3.75:family<=5?2.78:family==6?4.58:family==7?4.08:5.52;
  }
+ float blend=1.-smoothstep(nose?.84:1.39,pivot_y,p.y);
+ float lever=family==0?33.29:family==1?37.11:family==2?31.55:family==3?31.24:family==4?17.71:family==5?21.97:family==6?33.35:family==7?32.55:36.85;
+ // Work in the tilted frame. Main axle centres stay level with the runway
+ // until positive climb. Tyre radius is never scaled by the oleo stroke.
+ if(!nose){
+  float tilt=truck.x*blend;
+  mat2 rock=mat2(vec2(cos(tilt),-sin(tilt)),vec2(sin(tilt),cos(tilt)));
+  p.yz=vec2(0.,lever)+rock*(p.yz-vec2(0.,lever));
+  n.yz=rock*n.yz;
+ }
+ p.y-=truck.y*blend;
+ if(down>=.99999) return;
  if(nose || body_truck) {
   float hub=nose?(family==0?5.05:family==1?6.31:family==2?7.09:family==3?5.83:family<=5?5.16:family==6?8.18:family==7?7.10:5.40):(family==6?33.35:family==7?33.04:36.85);
   float angle=nose?a:-a;

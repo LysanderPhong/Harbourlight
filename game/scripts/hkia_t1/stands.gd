@@ -117,7 +117,7 @@ func init(t):
   var center=pos*Vector3(0,0,32.)
   var clear=true
   for other in static_fleet:
-   if (other.position+other.basis.z*32.).distance_to(center)<72.:
+   if (other.position+other.basis.z*32.).distance_to(center)<(46. if int(code)>=305 and int(code)<=352 else 72.):
     clear=false
     break
   if not clear:continue
@@ -231,6 +231,7 @@ func model_id(row):
  # These now get the real narrowbody exterior + the 2-2/3-3 single-aisle cabin.
  if row[1] in ["BR 892","BR 852"]:return 1
  if gate>=301 and gate<=304:return 5
+ if gate>=305 and gate<=352:return 5 if code=="UO" else 4
  if gate>=201 and gate<=227 and code in ["UO","HX","HB"]:
   return 5 if code=="UO" else 4
  # T1 contact stands and the four published 5J bus stands.
@@ -271,7 +272,7 @@ func prepare(t,relief=""):
   if bridge:
    pose=stand(exits[key],kind)
    for c in centres:
-    if c.distance_to(pose*Vector3(0,0,32.))<(85. if dock_type==8 else 75.):
+    if c.distance_to(pose*Vector3(0,0,32.))<(46. if pose.origin.x>2300. else 85. if dock_type==8 else 75.):
      bridge=false
      break
   if not bridge:
@@ -291,7 +292,7 @@ func prepare(t,relief=""):
    assigned[i]=[key,boarding_plane]
    continue
   for jet in static_fleet:
-   if jet.visible and (jet.position+jet.basis.z*32.).distance_to(center)<75.:
+   if jet.visible and (jet.position+jet.basis.z*32.).distance_to(center)<(46. if pose.origin.x>2300. else 75.):
     jet.visible=false
     locks.append(jet)
   var jet=acquire(t,kind,carrier(row))
@@ -319,7 +320,7 @@ func dock(t,key):
   var pos=stand(tf,type)
   for other in static_fleet:
    var center=other.position+other.basis.z*32.
-   if center.distance_to(pos.origin+pos.basis.z*32.)<(85. if type==8 else 73.) or center.distance_to(tf.origin)<57.:
+   if center.distance_to(pos.origin+pos.basis.z*32.)<(46. if type in [4,5] and tf.origin.x>2300. else 85. if type==8 else 73.) or center.distance_to(tf.origin)<(42. if tf.origin.x>2300. else 57.):
     other.visible=false
     locks.append(other)
   boarding_plane=acquire(t,type,line)
@@ -376,6 +377,35 @@ func tick(t):
 var waiting_link
 var materials={}
 var cube=BoxMesh.new()
+var closed_links={}
+# Bake the closed bridge once per rise. The open ramp retains its own
+# collision and moving cap. A parked A320 adds one renderer, not 26.
+func closed_narrow(node,tf,drop):
+ var key=roundi(drop*1000.)
+ if not closed_links.has(key):
+  var batch=SurfaceTool.new()
+  batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+  var src=cube.get_mesh_arrays()
+  preload("res://scripts/hkia_t1/boarding_nb.gd").closed(self,node,tf,drop)
+  for piece in node.get_children():
+   var normal=piece.basis.inverse().transposed()
+   batch.set_color(piece.material_override.albedo_color)
+   for i in src[Mesh.ARRAY_INDEX]:
+    batch.set_normal((normal*src[Mesh.ARRAY_NORMAL][i]).normalized())
+    batch.add_vertex(piece.transform*src[Mesh.ARRAY_VERTEX][i])
+   piece.free()
+  var mat=StandardMaterial3D.new()
+  mat.vertex_color_use_as_albedo=true
+  mat.vertex_color_is_srgb=true
+  mat.metallic=.34
+  mat.roughness=.42
+  batch.set_material(mat)
+  closed_links[key]=batch.commit()
+ var model=MeshInstance3D.new()
+ model.layers=2
+ model.mesh=closed_links[key]
+ node.add_child(model)
+
 func skin_piece(root,pos,size,color,angle=.0):
  var part=MeshInstance3D.new()
  part.layers=2
@@ -405,7 +435,7 @@ func sleeve(jet,tf,type):
  node.position+=Vector3.UP*14.262
  var drop=Cabin.LEVEL[type]-.31-14.262-tf.origin.y
  if type in [4,5]:
-  preload("res://scripts/hkia_t1/boarding_nb.gd").closed(self,node,tf,drop)
+  closed_narrow(node,tf,drop)
   return node
  var angle=-atan(drop/15.5)
  var length=15.5/cos(angle)

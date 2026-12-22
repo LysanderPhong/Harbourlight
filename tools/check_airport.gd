@@ -40,6 +40,8 @@ func run():
   check_west_apron()
   check_boarding()
   check_t2()
+  check_satellite()
+  check_apron_routes()
   check_cabin_clearance()
   var flights=preload("res://scripts/flights.gd")
   for code in ["CZ","CA"]:
@@ -213,6 +215,102 @@ func check_t2():
   check(a.terminal_zone()=="takeoff","T2 cabin "+code)
   a.action()
  a.choose(old)
+
+func check_satellite():
+ var old=a.flight_pick
+ var field=g.city.airport.ground_routes
+ var served={}
+ var types={}
+ for row in a.schedule:
+  var n=int(row[4])
+  if not a.Satellite.has_gate(n):continue
+  var type=a.stands.model_id(row)
+  if row[9]=="T2" and type in [4,5]:served[row[4]]=row
+  types[type]=true
+ check(served.size()==48 and types.size()==2,"satellite timetable",served.size())
+ check(field.contact.size()==52,"T2 exterior stands",field.contact.size())
+ var aligned=0
+ for code in served:
+  if not (a.extra_ports.has(code) and field.contact.has(code) and a.gate_at.has(code)):continue
+  var tf=a.extra_ports[code]
+  tf.origin.z-=a.MID
+  var pose=a.stands.stand(tf,a.stands.model_id(served[code]))
+  if pose.origin.distance_to(field.contact[code].position)<.01 and pose.basis.z.dot(field.contact[code].basis.z)>.999:aligned+=1
+ check(aligned==48,"aligned satellite aircraft",aligned)
+ for n in [305,322,335,352]:
+  var code=str(n)
+  if not served.has(code):continue
+  a.choose(a.schedule.find(served[code]))
+  var dir=a.Satellite.side(n)
+  a.land(a.gate_at[code]-Vector2(dir*1.92,0.),a.h,-dir*PI*.5)
+  a.tick(.016)
+  check(a.goal_station()==5 and a.terminal_zone()=="scan"+code,"satellite reader "+code)
+  a.interact()
+  check(a.terminal_zone()=="takeoff","satellite boarding "+code)
+  a.action()
+ for i in 4:
+  var port=a.extra_ports[str(301+i)]
+  check(absf(a.height_at(port*Vector3(.0,.0,-.25))-a.h)<.01,"fixed pier seam "+str(301+i))
+ a.choose(old)
+
+func check_apron_routes():
+ var tr=preload("res://scripts/hkia_t1/harbour_flight.gd").new()
+ var field=g.city.airport.ground_routes
+ var inv=tr.field.affine_inverse()
+ var obstacles=[]
+ for k in field.contact:
+  var plane=field.contact[k]
+  var center=plane.transform*Vector3(0,0,21.)
+  obstacles.append(Vector2(center.x,center.z))
+ var total=0
+ var closest=INF
+ var wing=INF
+ var hot=Vector3.ZERO
+ for k in field.contact:
+  var row=a.schedule[a.schedule.find_custom(func(r):return r[4]==k)]
+  tr.gate=k
+  tr.flight_no=row[1]
+  tr.model=a.stands.model_id(row)
+  tr.plan(field.contact[k].transform)
+  var sep=INF
+  var wall=INF
+  for j in range(0,int(tr.taxi.get_baked_length()),6):
+   var q=inv*tr.taxi.sample_baked(j,true)
+   if q.z>600.:break
+   if q.x> -154. and q.x<2140.:continue
+   var here=Vector2(q.x,q.z)
+   total+=1
+   for h in obstacles:sep=minf(sep,here.distance_to(h))
+   for b in [Rect2(2531.,-338.,38.,676.),Rect2(3031.,-338.,38.,676.),Rect2(2569.,-12.,462.,24.),Rect2(-547.,-466.,39.,318.)]:
+    var d=here.distance_to(here.clamp(b.position,b.end))
+    if d<wing:hot=q
+    wall=minf(wall,d)
+    wing=minf(wing,d)
+  closest=minf(closest,sep)
+  check(sep>54. and wall>33.,"taxi "+k,[sep,wall])
+ print("TAXI AUDIT ",total," min ",closest," shell ",wing," at ",hot)
+ for m in 9:
+  tr.model=m
+  tr._plan_takeoff()
+  tr.cruise=tr.take+tr._to_T
+  check_runway_time(tr,m)
+
+func check_runway_time(tr,m):
+ # Numerically integrate thrust up to the same physical runway end.
+ var elapsed=0.
+ var remaining=tr.TAKEOFF_START_X-tr.RUNWAY_END_X
+ var vel=tr.TAXI_TO_V
+ var rotate=-1.
+ var lift=-1.
+ while remaining>.0 and elapsed<100.:
+  var step=.002
+  if rotate<0. and vel>=tr.TO_VR[m]:rotate=elapsed
+  if lift<0. and rotate>=0. and elapsed>=rotate+tr.TO_ROT[m]*.66:lift=elapsed
+  var delta=tr.TO_ACC[m]*step*(.5 if lift>=.0 else smoothstep(0.,tr.SPOOL_RAMP,elapsed+step*.5))
+  remaining-=(vel+delta*.5)*step
+  vel+=delta
+  elapsed+=step
+ check(absf(tr.cruise-tr.take-elapsed)<.008 and absf(tr.liftoff_at-tr.take-lift)<.006 and absf(tr.rotate_at-tr.take-rotate)<.004,"integrated runway end, lift and rotation "+str(m),[elapsed,tr.cruise-tr.take])
 
 func check_cabin_clearance():
  var old=a.flight_pick

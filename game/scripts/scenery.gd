@@ -449,6 +449,11 @@ func load_cell(k:Vector2i,streamed:bool=false):
     if not is_instance_valid(area) or groups.get(k)!=area:return
     if force:streamed=false
     begin=Time.get_ticks_usec()
+   # Former roadside trees and street furniture must not regenerate on
+   # the finished T2 apron. Cull before props and their collision diverge.
+   if row[0]< -23200. and row[0]> -24500. and city.airport:
+    var local0=city.airport.to_local(Vector3(row[0],0.,row[1]))
+    if local0.x> -646. and local0.x< -460. and local0.z> -514. and local0.z< -136.:continue
    var pos=city.grounded(row[0],row[1])
    var yaw:float=row[2]
    var ext=Vector3(row[3],row[4],row[5])

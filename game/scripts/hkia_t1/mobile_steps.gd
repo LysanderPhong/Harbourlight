@@ -8,10 +8,16 @@ const ENAMEL="ebf0ed"
 const NAVY_BLUE="163753"
 
 func level(q):
- return transform.origin.y+drop*smooth_grade((inverse*q).z)
+ var p=inverse*q
+ var t=smooth_grade(p.z)
+ var count=ceili(drop/.175)
+ # Place the soles on the real tread; blend only across its nosing.
+ var u=t*count
+ var mid=floorf(u+.5)
+ return transform.origin.y+drop*clampf((mid+smoothstep(-.19,.19,u-mid)-.5)/count,.0,1.)
 
 func foot():
- return 8.35 if model>=4 else START
+ return 8.35 if model in [4,5] else START
 
 func smooth_grade(z):
  return clampf((z-foot())/(TOP-foot()),0.,1.)
@@ -20,13 +26,16 @@ func camera_fit(q,player):
  var p=inverse*player
  # The waiting lane is wider than the stairs. Only cross to the cabin
  # clamp at the top landing, never when sidestepping beside the coach.
- if p.z>15.6 and p.x>(.88 if model>=4 else 1.4):return super.camera_fit(q,player)
+ if p.z>15.6 and p.x>.77:return super.camera_fit(q,player)
  var eye=inverse*q
  # The coach door is at -7.02 in the L1 frame. Leave room for the lens.
- eye.z=clampf(eye.z,-6.78,18.1)
- eye.y=maxf(eye.y,drop*smooth_grade(eye.z)+.35)
- if model>=4 and eye.z>foot():eye.x=clampf(eye.x,-.79,.79)
- else:eye.x=minf(eye.x,1.75 if eye.z>8. else 3.)
+ eye.z=clampf(eye.z,-6.78,17.77)
+ var rail=.716 if model in [4,5] else .936
+ if p.z<foot()-.26 and absf(p.x)>rail:eye.z=minf(eye.z,foot()-.32)
+ var width=rail if maxf(eye.z,p.z)>foot()-.29 else 2.37
+ eye.x=clampf(eye.x,-width,width)
+ eye.y=maxf(eye.y,drop*smooth_grade(eye.z)+.48)
+ if eye.z>14.5:eye.y=minf(eye.y,drop+2.25)
  return transform*eye
 
 func build():
@@ -58,7 +67,7 @@ func exterior(field,tf,kind,row):
    child.visibility_range_end_margin=35.
 
 func stair_frame():
- var nb=model>=4
+ var nb=model in [4,5]
  var bottom=foot()
  var half=.91 if nb else 1.17
  var count=ceili(drop/.175)
@@ -69,6 +78,8 @@ func stair_frame():
   if nb:
    for j in 3:box(at+Vector3(0,.0035,run*(.215*j-.218)),Vector3(1.714,.007,.014),"a6b3b7",METAL)
   strip(at+Vector3(0,.006,-run*.45),Vector3(2.*half-.02,.013,.04),GOLDEN,.72)
+ # A bevel bridges the half-riser between the top tread and L1 landing.
+ beam(Vector3(0,drop-drop*.5/count-.024,TOP-run*.56),Vector3(0,drop-.022,TOP+.045),2.*half,.052,ENAMEL,METAL)
  var a=Vector3(0,0,bottom)
  var b0=Vector3(0,drop,TOP)
  for sign0 in [-1.,1.]:
@@ -143,6 +154,7 @@ func stair_frame():
   box(Vector3(0,.62,11.05),Vector3(2.07,.54,7.37),NAVY_BLUE,METAL)
   box(Vector3(0,.967,11.16),Vector3(2.23,.29,7.03),ENAMEL,PANEL)
   box(Vector3(.88,drop-.11,16.91),Vector3(4.22,.22,2.88),"54677a",METAL)
+  box(Vector3(2.55,drop-.074,17.),Vector3(.96,.15,1.44),ENAMEL,METAL)
   block(Vector3(-1.17,drop+.55,16.9),Vector3(.13,1.1,2.86),ENAMEL,PANEL)
   box(Vector3(-1.17,drop+1.11,16.9),Vector3(.14,.082,2.91),GOLDEN,METAL)
   panel(Vector3(0,drop+.68,18.19),2.09,"←    "+flight[1],flight[3],PI,GOLDEN,.7,NAVY_BLUE)

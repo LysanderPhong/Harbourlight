@@ -112,14 +112,15 @@ void vertex(){
 	feature=int(UV2.x+.5);
 	model=int(UV2.y+.5);
 	// --- gear retract: features 12/13 fold into the belly fairing -----------
-	if(feature==12 || feature==13)fold_gear(VERTEX,NORMAL,model,gear);
+	surfaces(VERTEX,NORMAL,UV,feature,model);
+ if(feature==12 || feature==13)fold_gear(VERTEX,NORMAL,model,gear);
 	// --- wing flex: A320neo family bends over the outer 14 m ----------------
 	float span=abs(body.x);
  bool wick=feature==2 && UV.x< -1.5;
  bool wing_part=feature==3 || feature==8 || (feature==2 && span>5.4 && body.z>(model==4?16.1:20.4));
  bool engine_part=feature==5 || feature==7 || (feature>=9 && feature<=11) || (feature==2 && !wing_part && span>3.5 && span<6.2 && body.z>10. && body.z<22.);
  float raise=smoothstep(4.2,17.9,span);
- if(wing_part)VERTEX.y+=aloft*raise*raise*1.45;
+ if(wing_part)VERTEX.y+=(aloft+drive.z+sign(body.x)*drive.w*.034)*raise*raise*1.45;
  if(wick){
   float a=high_lift*.527*(1.-smoothstep(.68,.80,UV.y));
   float arm=.275*4.46*(1.-.71*UV.y);
@@ -138,14 +139,14 @@ void vertex(){
  if(feature==11||feature==10){
 		float off_x=4.85*sign(VERTEX.x);
 		float off_y=1.50;
-		float a=TIME*30.*power;
+		float a=power>.0 && drive.x>.0?drive.x:TIME*30.*power;
 		vec2 ctr=vec2(off_x,off_y);
 		VERTEX.xy=ctr+mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)))*(VERTEX.xy-ctr);
 	}
 	// Rotate the fan about its local axle before translating the full assembly.
  if(engine_part){
   float root=smoothstep(4.2,17.9,4.85);
-  VERTEX.y+=aloft*root*root*1.45;
+  VERTEX.y+=drive.y+(aloft+drive.z+sign(body.x)*drive.w*.034)*root*root*1.45;
  }
  local_n=NORMAL;
 	wn=normalize(MODEL_NORMAL_MATRIX*NORMAL);
@@ -632,6 +633,11 @@ void fragment(){
    rgb+=vec3(.056)*band(u-hinge-.008,.002,line_width);
    spec-=.085*trim;
   }
+ }
+ if(feature==13){
+  float tread=.5+.5*cos(93.*UV.y);
+  float stripe=pow(max(.0,cos(UV.x-truck.z)),74.)*(1.-smoothstep(.0,.42,truck.w));
+  rgb=mix(vec3(.019,.021,.022),vec3(.049,.052,.053),tread*.41+stripe*.54);
  }
  ALBEDO=rgb*(.985+.033*grain);
 	ROUGHNESS=spec+.041*(grain-.49);

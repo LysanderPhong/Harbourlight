@@ -55,6 +55,7 @@ void vertex(){
  bool b744=livery<=3;
  bool a343=livery>=4 && livery<=7;
  bool a388=livery>=8 && livery<=10;
+ surfaces(VERTEX,NORMAL,UV,tag,b744?6:a343?7:a388?8:3);
  bool outer=span>(b744?16.2:a343?14.2:20.3);
  float mount=b744?(outer?21.:11.68):a343?(outer?19.27:9.37):a388?(outer?25.7:14.8):9.91;
  float axis_y=b744?(outer?3.47:2.84):a343?(outer?3.61:2.47):a388?(outer?4.13:3.06):2.683;
@@ -63,12 +64,12 @@ void vertex(){
  bool engine=!track && span>5.6 && (tag==2 || tag==5 || tag==7 || (tag>=9 && tag<=11));
  if(tag==10 || tag==11){
   vec2 origin=vec2(sign(body.x)*mount,axis_y);
-  float a=TIME*36.*power;
+  float a=drive.x>.0?drive.x:TIME*36.*power;
   VERTEX.xy=origin+mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)))*(VERTEX.xy-origin);
  }
  if(tag==3 || tag==8 || track || engine){
   float weight=smoothstep(6.,a388?40.:33.,engine?mount:span);
-  VERTEX.y+=aloft*weight*weight*1.81;
+  VERTEX.y+=(aloft+drive.z+sign(body.x)*drive.w*.034)*weight*weight*1.81+(engine?drive.y:0.);
   float flap=high_lift*(1.-smoothstep(19.,29.,span));
   float arm=tag==3?max(.0,UV.x-.73)*5.2:track?.89:.0;
   VERTEX.y-=arm*sin(.416*flap);
@@ -477,6 +478,10 @@ void fragment(){
   coat=mix((tag==6?.32:.69)*lacquer,.29,alloy);
   coat_blur=tag==6?.265:.204;
   EMISSION+=field*gleam;
+ }
+ if(tag==13){
+  float stripe=pow(max(.0,cos(UV.x-truck.z)),74.)*(1.-smoothstep(.0,.42,truck.w));
+  col=vec3(.024,.025,.026)+vec3(.006*cos(UV.y*93.)+.014*stripe);
  }
  ALBEDO=col;
  ROUGHNESS=rough;

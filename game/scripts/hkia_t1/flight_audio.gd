@@ -1,6 +1,6 @@
 extends Node
 # Harbourlight flight sound stage.
-# Seven seamless procedural loops (fan / core / slipstream / runway rumble / cabin /
+# Eight recorded and procedural loops (fan / core / bypass / wind / rumble / cabin /
 # reverse wash / brake squeal) are mixed every frame from the flight telemetry that
 # harbour_flight publishes. Discrete events (spool, gear, spoilers, touchdown,
 # reverser, nose gear, brake chirp) are windowed against the flight clock so a
@@ -8,8 +8,9 @@ extends Node
 # Owned by sound.gd; all legacy sound APIs stay untouched.
 const RATE=32000
 const MIX=.80
-const LOOP_NAMES=["fan","core","wind","rumble","cabin","reverse","brake"]
-const STEREO={"wind":true,"cabin":true}
+const RECORDED=["fan","core","bypass","reverse"]
+const LOOP_NAMES=["fan","core","bypass","wind","rumble","cabin","reverse","brake"]
+const STEREO={"wind":true,"cabin":true,"fan":true,"bypass":true,"reverse":true}
 const EVENT_DB={"spool":-3.0,"gear_up":-7.5,"gear_down":-7.5,"spoiler":-5.0,"flap":-9.0,
  "touchdown":-1.0,"nosegear":-6.0,"reverser":-2.5,"chirp":-4.0,"stow":-8.0}
 const FX_COUNT=10
@@ -43,7 +44,7 @@ func build(owner):
   var p=AudioStreamPlayer.new()
   p.name="FlightLoop_"+name
   p.bus="HarbourFlight"
-  p.stream=_raw("flight_"+name+".hkd",STEREO.get(name,false),true)
+  p.stream=_raw(("turbine17/" if name in RECORDED else "flight_")+name+".hkd",STEREO.get(name,false),true)
   p.volume_db=-80.
   add_child(p)
   loops[name]=p
@@ -151,8 +152,16 @@ func _targets(tr):
  var ground=bool(tr.get("on_ground"))
  var mass=SPOOL[tr.model]*.5
  var t={}
- t.fan=.075+.36*pow(thrust,1.12)+(0.05 if rev>.15 else .0)
- t.core=.045+.40*pow(thrust,1.30)
+ # Intake harmonics project forward, the bypass roar peaks behind the wing.
+ var aft=.5
+ if inside(tr):
+  if tr.seats!=null and tr.seats.seated:aft=smoothstep(6.,tr.LEVER[tr.model]+4.,tr.seats.selected.z)
+ elif is_instance_valid(tr.jet):
+  var center=tr.jet.global_position+tr.jet.global_basis.z*tr.LEVER[tr.model]
+  aft=.5+.5*tr.jet.global_basis.z.dot((tr.g.cam.global_position-center).normalized())
+ t.fan=(.089+.305*thrust)*lerpf(1.22,.64,aft)
+ t.core=.061+.355*pow(thrust,1.24)
+ t.bypass=(.022+.49*pow(thrust,2.17))*lerpf(.61,1.1,aft)*(1.-.42*rev)
  t.wind=.34*pow(clampf(gs/135.,0.,1.),1.55)+(0.018 if ground else .0)
  t.rumble=(.42*pow(clampf(gs/72.,0.,1.),.82)+.022) if ground else .0
  t.cabin=.072+.024*smoothstep(150.,5000.,maxf(agl,gs))
@@ -169,10 +178,11 @@ func _targets(tr):
  if inside(tr):
   t.cabin*=1.66
   t.wind*=.57
-  t.core*=.51
-  t.fan*=.77
+  t.core*=.85
+  t.fan*=.43
+  t.bypass*=.45+.31*aft
   t.reverse*=.74
- return {"fan":t.fan*MIX,"core":t.core*MIX,"wind":t.wind*MIX,"rumble":t.rumble*MIX,"cabin":t.cabin*MIX,"reverse":t.reverse*MIX,"brake":t.brake*MIX}
+ return {"bypass":t.bypass*MIX,"fan":t.fan*MIX,"core":t.core*MIX,"wind":t.wind*MIX,"rumble":t.rumble*MIX,"cabin":t.cabin*MIX,"reverse":t.reverse*MIX,"brake":t.brake*MIX}
 
 func inside(tr):
  return tr.view!=0 or (tr.seats!=null and tr.seats.seated)
@@ -182,7 +192,7 @@ func _pitch(tr):
  var thrust=shaft
  var rev=clampf(float(tr.get("rev")),0.,1.)
  var th=clampf((thrust-.18)/.82,0.,1.)
- return {"fan":FAN[tr.model]*(.67+.59*th+.034*rev),"core":CORE[tr.model]*(.77+.37*th+.043*rev),"wind":.62+.55*clampf(gs/140.,0.,1.2),
+ return {"bypass":.78+.235*th+.071*rev,"fan":FAN[tr.model]*(.49+.66*th+.034*rev),"core":CORE[tr.model]*(.77+.37*th+.043*rev),"wind":.62+.55*clampf(gs/140.,0.,1.2),
   "rumble":.46+.74*clampf(gs/80.,0.,1.2),"cabin":.97+.03*smoothstep(40.,120.,gs),
   "reverse":FAN[tr.model]*(.9+.22*clampf(gs/72.,0.,1.2)),"brake":.78+.45*clampf(gs/70.,0.,1.)}
 
@@ -214,7 +224,7 @@ func tick(g,tr,dt):
  var demand=maxf(tr.thrust,.87*tr.rev)
  var tau=SPOOL[tr.model]*(1. if demand>shaft else 1.48)
  shaft=demand if jump else lerpf(shaft,demand,1.-exp(-maxf(.0,c-last_clock)/tau))
- var hz=2950. if inside(tr) else 18500.
+ var hz=1890. if inside(tr) else 18500.
  filter.cutoff_hz=hz if jump else lerpf(filter.cutoff_hz,hz,1.-exp(-dt*6.))
  var tg=_targets(tr)
  var pt=_pitch(tr)
@@ -252,14 +262,13 @@ func tick(g,tr,dt):
  last_clock=c
 
 func _events(tr,c:float,jump:bool):
- var take=float(tr.take)
  var lift=float(tr.get("liftoff_at"))
  var gd=float(tr.get("gear_down_at"))
  var fl=float(tr.get("flap_at"))
  var td=float(tr.approach)
  var land=float(tr.land)
  var wins=[
-  ["spool",take-.25,take+2.6,1.0],
+  # Spool now comes from the continuous fan and bypass layers.
   ["flap",fl-0.1,fl+5.0,1.0],
   ["gear_up",lift+2.0,lift+6.0,1.0],
   ["gear_down",gd-0.1,gd+6.0,1.0],
@@ -278,7 +287,7 @@ func _events(tr,c:float,jump:bool):
    continue
   if c>=float(w[1]):
    done[tag]=true
-   cue(tag,.0,CORE[tr.model] if tag in ["spool","reverser","touchdown","gear_up","gear_down"] else 1.)
+   cue(tag,-9. if tag=="reverser" else .0,CORE[tr.model] if tag in ["spool","reverser","touchdown","gear_up","gear_down"] else 1.)
  # brake chirp: short squeal when brakes bite after the reverser is stowed
  var bstart=float(tr.get("brake_at"))
  if not done.has("chirp2") and c>=bstart and c<=bstart+2.0:

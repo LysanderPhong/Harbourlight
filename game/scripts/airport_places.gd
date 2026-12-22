@@ -155,6 +155,7 @@ func click(g,n):
   p=t.gate_at[code]
   var normal=Vector2(0,-signf(p.y))
   if num<=12:normal=Vector2.RIGHT if num<=6 else Vector2.LEFT
+  if num>=305 and num<=352:normal=Vector2(-preload("res://scripts/hkia_t1/t2_satellite.gd").side(num),0.)
   if num>=301 and num<=304:normal=Vector2.LEFT
   if num>=201 and num<=230:normal=Vector2.RIGHT if num<=215 else Vector2.LEFT
   if num>=40 and num<=71 and p.x>754.:normal=normal.rotated(-normal.y*atan(.24))

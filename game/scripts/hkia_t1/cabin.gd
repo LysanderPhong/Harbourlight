@@ -38,7 +38,14 @@ func trim_lens(start:Vector3,end:Vector3):
 
 func lens(cam,player,first):
  var p=inverse*player-origin
- if p.z< -1. or p.x<(-2.79 if is_widebody() else -1.78):return
+ # The spring arm can lag behind a 90 degree turn or a steep ramp.
+ # Recheck the final eye in the actual door frame, after interpolation.
+ if p.z< -1. or p.x<(-2.79 if is_widebody() else -1.78):
+  var target=global_transform.affine_inverse()*cam.global_position
+  var resolved=inverse*camera_fit(transform*target,player)
+  if resolved.distance_squared_to(target)>.0004:cam.reset_physics_interpolation()
+  cam.global_position=global_transform*resolved
+  return
  var world=global_transform.translated_local(origin)
  var desired=world.affine_inverse()*cam.global_position
  # After the dolly spring, re-test the actual lens including near-plane corners.
@@ -108,11 +115,14 @@ func camera_fit(q,player):
  if p.z<15.8 or (p.x<1.07 and p.z<18.4):
   var width=1.23 if is_widebody() else .929
   v.x=clampf(v.x,-width,width)
-  v.z=clampf(v.z,-.02,18.1)
+  v.z=clampf(v.z,-.02,17.97)
+  # Limit the arm across the change of slope at the rotating head.
+  if p.z>14.4 or v.z>14.4:v.z=clampf(v.z,p.z-1.61,minf(17.97,p.z+1.61))
  elif p.x<AXIS-(2.84 if is_widebody() else 1.855):
   # Structural outside-left sliver only; all seat rows use the main branch.
-  v.z=clampf(v.z,16.47,17.53) if is_widebody() else clampf(v.z,16.54,17.46)
+  v.z=clampf(v.z,16.54,17.46)
   v.x=clampf(v.x,-1.12 if is_widebody() else -.91,5.44)
+  v.y=minf(v.y,drop+1.84)
  else:
   var hw=2.84 if is_widebody() else 1.855
   v.z=clampf(v.z,16.22,15.76+length_m())
@@ -344,7 +354,7 @@ func bridge():
    if i==0 or i==9:continue
    var sign_pos=run_at(0,2.304,z)
    panel(sign_pos,1.75,"↑   登機    Boarding",flight[1]+"    /    "+flight[3],PI,AMBER,.388,INK0)
-   panel(sign_pos+Vector3.BACK*.136,1.75,"↑   返回航站樓","To terminal   ·   T1",0.,JADE,.388,INK0)
+   panel(sign_pos+Vector3.BACK*.136,1.75,"↑   返回航站樓","To terminal   ·   "+str(flight[9]),0.,JADE,.388,INK0)
  for z in [3.,12.]:
   var top=transform.origin.y+14.262+z*drop/15.5
   # End below the sloping tread, even at the downhill rim of the post.

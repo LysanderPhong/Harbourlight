@@ -417,6 +417,9 @@ func mesh_from(path:String,region=null) -> ArrayMesh:
   arr[Mesh.ARRAY_INDEX]=buf.slice(offset,offset+ni*4).to_int32_array()
   offset+=ni*4
   var levels=streams.lookup(stem,idx,v,ni)
+  if path=="res://world/territory/b1586.hkm" and key in ["facade","roof"]:
+   preload("res://scripts/hkia_t1/t2_airside.gd").clear_lots(arr)
+   levels={}
   preload("res://scripts/tree_canopy.gd").refine(stem,key,arr,levels)
   if region!=null and path.begins_with("res://world/territory/d") and key in ["road","walk"]:
    if preload("res://scripts/pavement_grade.gd").conform(path,key,arr,region):levels={}

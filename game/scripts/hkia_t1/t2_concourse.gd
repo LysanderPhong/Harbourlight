@@ -12,6 +12,17 @@ static func timetable():
  var rows=JSON.parse_string(FileAccess.get_file_as_string("res://world/hkg_departures.hkd"))
  for row in rows:
   if FLIGHTS.has(row[1]):row[4]=FLIGHTS[row[1]]
+ # Redistribute narrowbody departures, leaving every existing gate served.
+ var count={}
+ for r in rows:count[r[4]]=count.get(r[4],0)+1
+ var next=305
+ for r in rows:
+  if next>352:break
+  if not r[1].left(2) in ["UO","HB","HX"] or r[1] in ["UO 616","HX 606"]:continue
+  if int(r[4])<201 or int(r[4])>227 or count[r[4]]<=1:continue
+  count[r[4]]-=1
+  r[4]=str(next)
+  next+=1
  return rows
 
 func build(w):
@@ -21,6 +32,7 @@ func build(w):
  w.glass(w.pt(CENTER,0.,400.),39.,10.4,0.)
  w.glass(w.pt(-304.,0.,72.),24.,10.4,.0)
  vault(w)
+ threshold(w)
  constellation(w,true)
  # A flight information island marks the bend, clear of through traffic.
  var f=w.pt(-305.,2.55,83.)
@@ -42,9 +54,10 @@ func build(w):
   lounge(w,i,z)
   apron_details(w,z)
  w.glass(w.pt(-277.,0.,(lo+400.)*.5),400.-lo,10.4,PI*.5)
- w.way(w.pt(-306.,4.8,1.),-PI*.5,"登機閘    301 – 304    ↗","T2 Gates    /    Turn right")
+ w.way(w.pt(-306.,4.8,1.),-PI*.5,"301 – 304  ↗    305 – 352  ↖","T2 Gates    /    Satellite via APM")
  w.way(w.pt(-284.,4.15,21.),PI,"登機閘    301 – 304    ↑","Gates     /    Terminal 2")
  w.way(w.pt(-284.,4.15,68.),PI,"客運廊   301 – 304   ↑","T2 Concourse")
+ w.panel(w.pt(-284.,4.15,68.16),7.33,"↑   轉機     •     捷運","Transfers    /    Automated People Mover",.0,GOLD,1.36,INK)
  for i in 4:
   var z=BAY[i]-16.
   var sign0=w.pt(CENTER,4.4,z)
@@ -104,6 +117,41 @@ func apron_details(w,z):
    for dx in [-1.,1.]:
     for dz in [-.81,.81]:
      w.part(1,at+Vector3(dx,.26,dz),Vector3(.53,.24,.53),Basis(Vector3.RIGHT,PI*.5),"262827",w.BASIC,.0)
+
+# Woven soffit carried through the junction. It drops from the check-in
+# roof to a narrow throat before following the sloping pier roof.
+func threshold(w):
+ for i in 14:
+  var u=(i+.5)/14.
+  var dx=lerpf(5.,19.5,u)
+  var h=14.2-3.8*pow(dx/19.5,2)
+  var crest=12.21+.53*sin(u*PI)
+  w.box(w.pt(CENTER+dx,(h+14.31)*.5,72.),Vector3(1.04,14.51-h,.14),"96b8c7",w.GLASS)
+  var prev=w.pt(-291.3+13.1*u,16.67,51.)
+  for j in range(1,23):
+   var v=j/22.
+   var z=51.+v*43.
+   var x=-291.3+13.1*u-(1.-u)*9.1*smoothstep(.49,1.,v)
+   var at_main=lerpf(16.67,crest, smoothstep(.0,.41,v))
+   var top=13.44-3.8*pow((x-CENTER)/19.5,2)
+   var y=lerpf(at_main,top,smoothstep(.25,.74,v))-.86*pow(sin(v*PI),2)
+   var at=w.pt(x,y,z)
+   var tone="d8a467" if i%3 else "a06c3e"
+   w.beam(prev,at,.225,.345,tone,w.WOOD)
+   if i in [1,5,9,12]:w.beam(prev-Vector3.UP*.185,at-Vector3.UP*.185,.079,.031,"ffe7b8",w.PANEL,2.05)
+   if j in [3,8,12,17,21]:
+    var soffit=w.ceiling(z,true) if z<72. else top+.93
+    w.rod(at,Vector3(at.x,w.origin.y+soffit,at.z),.017,w.INOX)
+   prev=at
+ for j in [57.,71.,87.]:w.lamp(w.pt(-285.,7.5,j),"ffedcf",1.88,12.)
+ # Carry the carpet and its brass edge around the turn beneath the canopy.
+ for s in [-1.,1.]:
+  var prior=w.pt(-284.3+3.24*s,.01,20.)
+  for j in range(1,27):
+   var z=20.+j*2.43
+   var next=w.pt(-284.3+3.24*s-(8. if s<0 else 4.7)*smoothstep(67.,94.,z),.01,z)
+   w.beam(prior,next,.124,.015,"a08152",w.METAL)
+   prior=next
 
 func vault(w):
  # Shallow, faceted barrel vault with clerestory and glulam ribs.

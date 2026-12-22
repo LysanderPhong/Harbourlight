@@ -11,6 +11,7 @@ const WEST=-PI*.5
 const DOOR=Vector3(-368.,0.,25.93)
 const SOUTH=[[-356,26],[-356,-411],[211,-411],[211,-500],[1718,-500]]
 const NORTH=[[210,143],[210,166],[580,166],[580,480],[1190,480],[1190,-500]]
+var contact={}
 var roster={}
 var slots={}
 var schedule=[]
@@ -35,6 +36,8 @@ func install(f):
  schedule=preload("res://scripts/hkia_t1/t2_concourse.gd").timetable()
  for row in schedule:
   if row[4] in Ops.GATES and not roster.has(row[4]):roster[row[4]]=row
+ preload("res://scripts/hkia_t1/t2_airside.gd").new().install(self)
+ preload("res://scripts/hkia_t1/t2_satellite.gd").new().field_build(self)
  signs()
  for code in Ops.GATES:bay(code)
  update_guides()

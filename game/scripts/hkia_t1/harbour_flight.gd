@@ -159,6 +159,10 @@ var _roll_t=0.
 var _stow_dt=0.
 var _x_land=0.
 var _last_tick_clock=-1e9
+var actuators=preload("res://scripts/hkia_t1/airframe_motion.gd").new()
+const Sat=preload("res://scripts/hkia_t1/t2_satellite.gd")
+const Pier=preload("res://scripts/hkia_t1/t2_airside.gd")
+const SPOOL_RAMP=4.4
 
 func local_air(x,y,z):
  return field*Vector3(x,y,z)
@@ -221,14 +225,23 @@ func _route_s_at(secs:float)->float:
  var f=clampf((secs-_tab_t[lo])/maxf(1e-5,_tab_t[hi]-_tab_t[lo]),0.,1.)
  return lerpf(_tab_s[lo],_tab_s[hi],f)
 
+# Integrate a smooth thrust rise twice, keeping rotation tied to airspeed.
+func roll_distance(u):
+ var r=SPOOL_RAMP
+ var d=u*u*u*u/(4.*r*r)-u*u*u*u*u/(10.*r*r*r) if u<r else .5*u*u-.5*u*r+.15*r*r
+ return TAXI_TO_V*u+TO_ACC[model]*d
+
+func roll_speed(u):
+ return TAXI_TO_V+TO_ACC[model]*_integ_smooth(u,SPOOL_RAMP)
+
 func _plan_takeoff():
  var v0=TAXI_TO_V
  var a=TO_ACC[model]
  var rot=TO_ROT[model]
- var t_rot=(TO_VR[model]-v0)/a
+ var t_rot=(TO_VR[model]-v0)/a+SPOOL_RAMP*.5
  var t_lift=t_rot+rot*.66
- var x_lift=TAKEOFF_START_X-(v0*t_lift+.5*a*t_lift*t_lift)
- var v_lift=v0+a*t_lift
+ var x_lift=TAKEOFF_START_X-roll_distance(t_lift)
+ var v_lift=roll_speed(t_lift)
  var a2=a*.5
  var s_end=(-v_lift+sqrt(v_lift*v_lift+2.*a2*(x_lift-RUNWAY_END_X)))/a2
  _to_trot=t_rot
@@ -268,6 +281,8 @@ func plan(origin):
  # different piers, so hand over at the first unobstructed marshalling point.
  var grid=FileAccess.get_file_as_bytes("res://world/taxi_clearance.hkd")
  var target=origin*Vector3(0,0,92.)
+ var t2=Pier.Pier.FLIGHTS.has(flight_no)
+ if t2:target=Vector3(-200.,0.,-480.)
  var cell=Vector2i.ZERO
  var best=INF
  for idx in grid.size():
@@ -279,8 +294,23 @@ func plan(origin):
    best=dist
    cell=Vector2i(cx,cz)
  var points=[]
+ if t2:
+  var z=Pier.bay_z(int(gate)-301)
+  for xz in [Vector2(Pier.RUN,z),Vector2(Pier.RUN,-452.),Vector2(-600.,-505.),Vector2(-547.,-529.),Vector2(-288.,-529.),Vector2(-233.,-516.)]:
+   points.append(local_air(xz.x,.0,xz.y))
+ var satellite=Sat.has_gate(int(gate))
+ if satellite:
+  var n=int(gate)
+  var x=Sat.cx(n)+140.*Sat.side(n)
+  var z=Sat.bay(n)
+  var route=[Vector2(x,z)]
+  if z<0.:
+   route.append_array([Vector2(x,-371.),Vector2(x+23.,-422.),Vector2(x+78.,-449.),Vector2(3380.,-449.),Vector2(3440.,-418.),Vector2(3460.,-363.)])
+   x=3460.
+  route.append_array([Vector2(x,511.),Vector2(x+26.,587.),Vector2(x+99.,615.)])
+  for xz in route:points.append(local_air(xz.x,.0,xz.y))
  var prev=0
- for step in 500:
+ for step in (0 if satellite else 500):
   var dir=int(grid[cell.x+cell.y*350])
   if dir!=prev or dir==5:
    points.append(local_air(cell.x*10.-500.,0.,cell.y*10.-900.))
@@ -290,7 +320,7 @@ func plan(origin):
  # Follow the parallel taxiway, then the end connector. The nose is
  # 32 m ahead of the tracked point on the final straight.
  for xz in [Vector2(2050.,564.),Vector2(2110.,615.),Vector2(3880.,615.),Vector2(3945.,639.),Vector2(3972.,699.),Vector2(3948.,772.),Vector2(3881.,806.31),Vector2(TAKEOFF_START_X+32.,806.31)]:
-  points.append(local_air(xz.x,.0,xz.y))
+  if not satellite or xz.x>2200.:points.append(local_air(xz.x,.0,xz.y))
  curve(points,taxi)
  _taxi_len=taxi.get_baked_length()
  _taxi_d_acc=.5*TAXI_V*TAXI_ACC
@@ -373,15 +403,14 @@ func _rotation(u:float)->float:
  return lerpf(TO_PMAX[model],_to_pitch,smoothstep(span,_to_T-_to_tlift,t))
 
 func _takeoff_at(u:float)->Array:
- var v0=TAXI_TO_V
  var a=TO_ACC[model]
  if u<=_to_trot:
-  return [TAKEOFF_START_X-(v0*u+.5*a*u*u),0.,0.,v0+a*u,0.,true]
+  return [TAKEOFF_START_X-roll_distance(u),0.,0.,roll_speed(u),0.,true]
  if u<=_to_tlift:
-  return [TAKEOFF_START_X-(v0*u+.5*a*u*u),0.,_rotation(u),v0+a*u,0.,true]
+  return [TAKEOFF_START_X-roll_distance(u),0.,_rotation(u),roll_speed(u),0.,true]
  var s=u-_to_tlift
- var xl=TAKEOFF_START_X-(v0*_to_tlift+.5*a*_to_tlift*_to_tlift)
- var vl=v0+a*_to_tlift
+ var xl=TAKEOFF_START_X-roll_distance(_to_tlift)
+ var vl=roll_speed(_to_tlift)
  var a2=a*.5
  var x=xl-(vl*s+.5*a2*s*s)
  var v=vl+a2*s
@@ -392,7 +421,7 @@ func _takeoff_at(u:float)->Array:
 
 func lay_lane():
  if DisplayServer.get_name()=="headless":return
- var mask=Image.create(4608,1800,false,Image.FORMAT_L8)
+ var mask=Image.create(4864,1800,false,Image.FORMAT_L8)
  var inv=field.affine_inverse()
  # Stamp outer shoulders first, then the centre. Stop short of runway paint.
  for r in [21,18,15]:
@@ -400,7 +429,7 @@ func lay_lane():
   for j in range(0,int(taxi.get_baked_length()),3):
    var at0=inv*taxi.sample_baked(j,true)
    if at0.z>762.:break
-   var x=roundi(at0.x)+512
+   var x=roundi(at0.x)+768
    var y=roundi(at0.z)+900
    mask.fill_rect(Rect2i(x-r,y-r,r*2,r*2),shade)
  g.bank.mats.ramp.set_shader_parameter("taxi_lane",ImageTexture.create_from_image(mask))
@@ -475,7 +504,9 @@ func start(hall):
  for pair in g.city.airport.planes:
   var obj=pair[0]
   var centre=field*(obj.position+obj.basis.z*32.)
-  if obj.visible and taxi.get_closest_point(centre).distance_to(centre)<78.:
+  var pier_jet=String(obj.name).begins_with("T2_")
+  var vacate=String(obj.name)=="T2_"+gate if pier_jet else taxi.get_closest_point(centre).distance_to(centre)<78.
+  if obj.visible and vacate:
    obj.visible=false
    hidden.append(obj)
  jet=t.b.instance(st.KEYS[model]+"_0",g,Vector3.ZERO,.0,Vector3.ONE,2)
@@ -714,6 +745,7 @@ func tick(dt):
  var flap=.41*smoothstep(take-18.,take-5.,clock)*(1.-smoothstep(cruise,cruise+24.,clock))
  flap+=smoothstep(flap_at,final_at-4.,clock)*(1.-smoothstep(land-3.,land+7.,clock))
  jet.set_instance_shader_parameter("high_lift",flap)
+ actuators.drive(self,clock-_last_tick_clock,bank,pitch,grounded,thrust_t,rev_t,gvel,gv,flex)
  var pp=.31+.69*clampf(thrust_t,.0,1.)
  jet.set_instance_shader_parameter("power",pp)
  stage=pstage
@@ -803,11 +835,23 @@ func camera():
   g.cam.global_position=eye
   g.cam.look_at(eye+line*150.,b.y)
  else:
-  g.cam.fov=56.
-  g.cam.global_position=center+b.z*85.+b.y*24.+b.x*37.
+  # Lower the eye before the threshold. More foreground crosses the frame
+  # without accelerating the clock or changing the touchdown station.
+  var landing=smoothstep(final_at-25.,final_at-3.,clock)*(1.-smoothstep(approach+12.,land,clock))
+  var narrow=model in [4,5]
+  var boom=Vector3(37.,24.,85.).lerp(Vector3(16.,6.1,48.) if narrow else Vector3(25.,9.1,69.),landing)
+  g.cam.fov=56.+10.*landing
+  g.cam.global_position=center+b*boom
   var look_down=smoothstep(125.,650.,height)*(.42 if clock<pass_by else 1.)
   g.cam.global_position+=Vector3.UP*look_down*32.
-  var aim=center-Vector3.UP*look_down*5.
+  var aim=center-Vector3.UP*look_down*5.+Vector3.UP*landing*2.65
+  if clock<take and (Pier.Pier.FLIGHTS.has(flight_no) or Sat.has_gate(int(gate))):
+   var weight=1.-smoothstep(15.,29.,clock)
+   var offset=b*Vector3(-54.,24.,20.)
+   if Pier.Pier.FLIGHTS.has(flight_no):
+    offset=field.basis*Vector3(-20.,41.,-57.)
+   var from=g.cam.global_position-center
+   g.cam.global_position=center+from.normalized().slerp(offset.normalized(),weight)*lerpf(from.length(),offset.length(),weight)
   if coast>.0:
    var dir=_outbound_line(center.x)
    var old=g.cam.global_position-center
@@ -873,6 +917,7 @@ func finish(return_to_hall=true):
  if g.sound!=null and g.sound.has_method("flight_end"):g.sound.flight_end()
  if is_instance_valid(line_mesh):line_mesh.queue_free()
  g.bank.mats.ramp.set_shader_parameter("taxi_lane",null)
+ actuators.reset()
  g.city.airport.clearance=null
  g.city.airport.crossing=Vector3.INF
  for obj in hidden:

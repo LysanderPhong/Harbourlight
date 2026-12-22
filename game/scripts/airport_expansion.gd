@@ -96,8 +96,9 @@ func build():
     for j in [-4.5,4.5]:post(f+Vector3(0,-2.,j),.117,2.44,INOX)
     if hall.boards:hall.boards.place(f-Vector3.RIGHT*.18,-PI*.5,9.81,4.11)
    way(pt(-391.,5.28,0.),PI*.5,"一號客運大樓    機場快綫","Terminal 1      Airport Express")
-   lift(-291.,-6.,"L1    旅客捷運系統","APM    /    T1   •   Midfield")
+   lift(-291.,-6.,"L1    旅客捷運系統","APM   /   305 – 352   •   T1")
    preload("res://scripts/hkia_t1/t2_concourse.gd").new().build(self)
+  "sat":preload("res://scripts/hkia_t1/t2_satellite.gd").new().build(self)
   "mid":
    enclosure(1724,1776,-357,357,11.,0)
    lift(1750.,-6.,"L1   旅客捷運系統","APM    /    T1")
@@ -205,6 +206,7 @@ func way(at,yaw,title,sub):
   var stem=at+b0*Vector3(s,.66,0)
   var limit=stem.y+5.1
   if kind=="T2" or (at.x>=32. and at.x<124.):limit=origin.y+ceiling(stem.z-origin.z,kind=="T2")
+  elif kind=="sat":limit=origin.y+(13.9 if absf(at.x-2800.)>231. else 8.41)
   elif kind=="mid":limit=origin.y+11.8
   elif kind=="east":limit=origin.y+10.2
   elif kind=="west":limit=origin.y+11.45
