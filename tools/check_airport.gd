@@ -95,6 +95,21 @@ func check_terminal():
 
 func check_west_apron():
  var field=a.apron
+ var paint=field.west_paint
+ check(paint==g.city.airport.west_paint,"shared west paint")
+ var sky=g.air
+ var saved=[sky.clock_id,sky.weather]
+ for hour in 4:
+  sky.set_time(hour)
+  check(paint.get_shader_parameter("sky_tex")==sky.sky_mat.get_shader_parameter("panorama"),"aircraft panorama "+str(hour))
+  check(paint.get_shader_parameter("solar").is_equal_approx(sky.sun.global_basis.z.normalized()),"aircraft sun "+str(hour))
+  check(is_equal_approx(paint.get_shader_parameter("night"),sky.night),"aircraft night "+str(hour))
+  if hour==1:check(paint.get_shader_parameter("mountain_sky")!=null and paint.get_shader_parameter("amber")==1.,"aircraft sunset")
+  else:check(paint.get_shader_parameter("amber")==.0,"sunset reset "+str(hour))
+ sky.set_weather(2)
+ check(paint.get_shader_parameter("showers")==1.,"wet sky on airframes")
+ sky.set_time(saved[0])
+ sky.set_weather(saved[1])
  var bounds={"b744":Vector3(64.44,19.41,70.67),"a343":Vector3(60.3,16.91,63.66),"a388":Vector3(79.75,24.09,72.73)}
  var ids={}
  var count=0

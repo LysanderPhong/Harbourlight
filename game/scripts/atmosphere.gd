@@ -255,7 +255,7 @@ func set_time(_t:int=1):
  bank.mats.sea.set_shader_parameter("sun_dir",ld)
  bank.mats.sea.set_shader_parameter("sky_tex",image)
  bank.mats.sea.set_shader_parameter("gain",gain)
- for key in ["facade","streetglass","coach","windscreen","quaypost","terrace_metal"]:
+ for key in ["facade","streetglass","coach","windscreen","quaypost","terrace_metal","west_airframe"]:
   if bank.mats.has(key):
    var glass=bank.mats[key]
    glass.set_shader_parameter("gain",gain)
@@ -263,6 +263,11 @@ func set_time(_t:int=1):
    glass.set_shader_parameter("sky_yaw",env.sky_rotation.y)
    glass.set_shader_parameter("showers",showers)
  vapour.switch(self)
+ # Sunset replaces both the sun transform and the normal panorama.
+ var paint=bank.mats.west_airframe
+ paint.set_shader_parameter("solar",sun.global_basis.z.normalized())
+ paint.set_shader_parameter("amber",1. if t==1 else .0)
+ if t==1:paint.set_shader_parameter("mountain_sky",sky_mat.get_shader_parameter("mountain_sky"))
  for edge in ["marine_alloy","marine_chrome"]:
   bank.mats[edge].set_shader_parameter("solar",sun.global_basis.z.normalized())
  if glazing and not vapour.linked:glazing.refresh_environment()

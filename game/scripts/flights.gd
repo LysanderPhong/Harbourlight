@@ -223,11 +223,11 @@ func assemble(lib,indoor=false):
  glazing.albedo_color=Color(.31,.435,.512,.53)
  glazing.metallic=.36
  glazing.roughness=.112
- west_paint=ShaderMaterial.new()
+ # The stand, the indoor apron and the flying jet share the current sky.
+ west_paint=lib.mats.west_airframe
  var west=west_paint
  west_glass=glazing
- west.shader=preload("res://shaders/west_fleet.gdshader")
- for k in ["ca_titles","airchina","tails","pacific","sunset","operating_logos","fleet_fins","EK_arabic","EK_calligraphy","emblems"]:
+ for k in ["ca_titles","airchina","tails","pacific","operating_logos","fleet_fins","EK_arabic","EK_calligraphy","emblems"]:
   west.set_shader_parameter(k,lib.mats.aero.get_shader_parameter(k))
  var alliance=Image.new()
  var alliance_path="res://art/livery_titles/alliance.svg.hkd"
