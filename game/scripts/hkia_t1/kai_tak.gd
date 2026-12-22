@@ -73,7 +73,7 @@ func box(p,size,tint,basis=AXES):
 func bar(s,y,w,l,h,b,color):
  box(at(s,y,w),Vector3(l,h,b),color)
 
-func flush():
+func flush(parent=self):
  for key in batches:
   var mm=MultiMesh.new()
   mm.transform_format=MultiMesh.TRANSFORM_3D
@@ -116,7 +116,7 @@ func flush():
    mat.emission=Color(key)
    mat.emission_energy_multiplier=1.17
   if key in ["f1efe4","e7bf46","4b5257"]:mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-  add_child(mi)
+  parent.add_child(mi)
  batches.clear()
 
 func build(g):
@@ -145,11 +145,11 @@ func build(g):
  bar(1695.,-.047,-84.,3390.,.082,23.,"777878")
  var lights=preload("res://scripts/hkia_t1/airfield_lights.gd").new()
  lights.st.begin(Mesh.PRIMITIVE_TRIANGLES)
- for s in [38.,470.,1050.,1680.,2250.,2815.,3350.]:
+ for s in [470.,1050.,1680.,2250.,2815.,3350.]:
   bar(s,-.054,-53.,24.,.092,55.,"777878")
   if s==2250.:continue
   bar(s,.012,-53.,.26,.015,62.,"e7bf46")
- bar(1695.,.016,-84.,3390.,.02,.34,"e7bf46")
+ bar(1716.,.016,-84.,3348.,.02,.34,"e7bf46")
  for side in [-1,1]:
   bar(1695.,.012,side*29.,3390.,.02,.86,"f1efe4")
   for k in range(0,3390,60):lights.lens(at(k,.2,side*30.),lights.WHITE if k<2790 else lights.AMBER)
@@ -194,6 +194,33 @@ func build(g):
  preload("res://scripts/hkia_t1/kai_blocks.gd").new().build(self,g)
  flush()
 
+func departure_lines():
+ var plan=load("res://scripts/hkia_t1/kai_outbound.gd").new()
+ # Take the common east loop and runway entry from the actual taxi spline.
+ for idx in [0,10]:
+  var track=Curve3D.new()
+  plan.bake(plan.plan(idx,22.),track)
+  var last=track.sample_baked(.0)
+  for i in range(3,ceili(track.get_baked_length()),3):
+   var next=track.sample_baked(i,true)
+   var mid=(last+next)*.5
+   var q=coords(mid.x,mid.z)
+   var u=(next-last).normalized()
+   var frame=Basis(u,Vector3.UP,u.cross(Vector3.UP))
+   if q.y< -84.1 or q.x<102.:
+    if q.y< -95. or q.x<110.:
+     box(mid-Vector3.UP*.031,Vector3(3.5,.046,31.),"777878",frame)
+    if idx==10 or q.x<42. or absf(q.y+84.)>.18:
+     box(mid+Vector3.UP*.049,Vector3(3.07,.013,.32),"e7bf46",frame)
+   last=next
+ for idx in 24:
+  plan.plan(idx,22.)
+  var dir=plan.sign0
+  for i in 20:
+   var a=(i+.5)*PI/40.
+   var p=at(plan.axle.x-dir*39.*(1.-cos(a)),.041,plan.axle.y+plan.run+39.*sin(a))
+   box(p,Vector3(.28,.013,3.12),"e7bf46",AXES*Basis(Vector3.UP,-a*dir))
+
 func digits():
  for end in [false,true]:
   var dir=-1. if end else 1.
@@ -206,6 +233,11 @@ func digits():
 
 func terminal(g):
  bar(145.,-2.75,-316.,1220.,5.38,492.,"858685")
+ # The east turn peaks at station 778. Reserve the wing sweep too.
+ bar(-490.,-2.75,-137.,70.,5.38,140.,"858685")
+ bar(795.,-2.75,-201.,80.,5.38,170.,"858685")
+ bar(-30.,-2.75,-47.,70.,5.38,64.,"858685")
+ departure_lines()
  bar(-90.,16.6,-451.,387.,1.,91.,"d7d6cd")
  bar(346.,16.6,-451.,91.,1.,91.,"d7d6cd")
  # Both extensions connect to the public gallery along the apron.
@@ -217,8 +249,8 @@ func terminal(g):
  for s in range(-278,393,12):
   if s>103. and s<300.:continue
   solid_bar(s,3.71,-434.,.64,7.58,.64,"b8b8aa")
-  bar(s,3.96,-405.,.24,7.98,.33,"b8b8aa")
-  bar(s+6.,3.96,-405.,.24,7.98,.33,"b8b8aa")
+  for col in [s,s+6.]:
+   if absf(fposmod(col-stand(0)+5.16+35.,70.)-35.)>1.8:bar(col,3.96,-405.,.24,7.98,.33,"b8b8aa")
   if s%48==-278%48:
    signboard(s,4.46,-430.,"登機閘口   •   K01 – K10",9.,.42,true)
  bank=g.bank
@@ -244,32 +276,18 @@ func terminal(g):
 
  for j in PARK.size():
   var s=stand(j)
-  var type=PARK[j][0]
-  var small=type in ["a20n","a21n"]
-  var door=3.57 if small else (5.1 if type=="a333" else 5.78)
-  var reach=-358.+(3.65 if small else 6.)
-  var sill=1.87 if small else 3.04
-  var lane=s-9.
-  var h=door+1.36
-  bar(lane,h,-378.,3.94,3.19,49.,"d7d6cd")
-  for u in range(12):
-   bar(lane,h,-400.+4.*u,4.07,1.66,3.79,"284050")
-  bar(lane,door*.5,reach,1.4,door,2.2,"54646d")
-  bar(lane,h,reach,4.73,3.46,4.47,"b8b8aa")
-  bar(s-(8.+sill)*.5,h,reach,8.-sill,3.07,2.97,"54646d")
-  bar(s-sill-.38,h,reach,.94,3.13,3.16,"153449")
-  signboard(lane,h,reach+2.28,"K%02d"%(j+1),3.9,1.03,true)
+  make_link(j,s)
   for side in [-1.,1.]:
-   bar(s+side*35.,.011,-301.,.25,.02,143.,"f1efe4")
+   bar(s+side*35.,.011,-331.,.25,.02,83.,"f1efe4")
    bar(s+side*25.,1.04,-369.,2.,2.12,5.9,"d7d6cd")
    bar(s+side*25.,1.53,-371.,2.06,.73,1.4,"284050")
   for side in [-1.,1.]:
-   for k in range(8):bar(s+side*30.,.023,-270.+k*3.,.19,.02,1.63,"cf3027")
-   bar(s+side*17.,.03,-246.,24.,.018,.23,"cf3027")
+   for k in range(8):bar(s+side*30.,.023,-294.+k*3.,.19,.02,1.63,"cf3027")
+   bar(s+side*17.,.03,-270.,24.,.018,.23,"cf3027")
    bar(s+side*4.,.046,-351.,4.73,.021,.28,"e7bf46")
   bar(s+26.,11.,-388.,.39,22.,.39,"46535a")
   bar(s+26.,22.,-388.,6.,.54,.54,"fff2c2")
-  bar(s,.021,-288.,.42,.02,187.,"e7bf46")
+  bar(s,.021,-323.,.32,.02,72.,"e7bf46")
   for u in range(3):service("carriage",s+14.+u*3.85,-370.)
   service("tractor",s+26.52,-370.)
  for j in 4:
@@ -307,7 +325,7 @@ func terminal(g):
   bar(j,.022,-105.,20.,.02,.32,"e7bf46")
  for j in 14:
   var s=remote_stand(j)
-  bar(s,.027,-157.,.29,.02,105.,"e7bf46")
+  bar(s,.027,-166.,.29,.02,86.,"e7bf46")
   bar(s,.03,-198.,11.,.021,.26,"e7bf46")
   for side in [-1.,1.]:
    bar(s+side*38.,.018,-167.,.29,.021,88.,"f1efe4")
@@ -323,7 +341,7 @@ func terminal(g):
   service("tractor",s+26.52,-201.)
   if j%2==0:service("bus",s-20.,-203.)
   else:service("highlift",s-16.,-201.)
- for j in 10:pavement_id(stand(j),-239.,"K%02d"%(j+1))
+ for j in 10:pavement_id(stand(j),-277.,"K%02d"%(j+1))
  control_tower()
  for i in range(5):
   var s=-380.+260.*i
@@ -332,7 +350,7 @@ func terminal(g):
    var x=s+side*10.
    panels.panel(Vector3(x,2.19,w),8.21,"客運大樓   /   遠機位","TERMINAL    •    R01 – R14",side*PI*.5,"ffce41",1.74,"0b3052")
    for dx in [-3.46,3.46]:bar(x,.78,w+dx,.166,1.62,.166,"54646d")
- for j in [38.,470.,1050.,1680.,2250.,2815.,3350.]:
+ for j in [470.,1050.,1680.,2250.,2815.,3350.]:
   if j==2250.:continue
   var num=str([38.,470.,1050.,1680.,2250.,2815.,3350.].find(j)+1)
   for sign0 in [-1.,1.]:
@@ -383,7 +401,48 @@ var departures=preload("res://scripts/hkia_t1/kai_departures.gd").new()
 var hall
 var game
 var dispatched=-1
-var at_gate=-1
+var sleeves=[]
+var at_gate=-1:
+ set(value):
+  if at_gate>=0 and at_gate<sleeves.size():sleeves[at_gate].visible=true
+  at_gate=value
+  if value>=0 and value<sleeves.size():sleeves[value].visible=false
+
+const Bridge=preload("res://scripts/hkia_t1/cabin.gd")
+func make_link(j,s):
+ var m=departures.rows[j][12]
+ var lane=s-Bridge.AXIS
+ var rise=Bridge.LEVEL[m]-.31
+ var end=-358.+Bridge.DOOR[m]-Bridge.DEPTH
+ var run=end+405.
+ var tilt=AXES*Basis(Vector3.RIGHT,-atan2(rise,run))
+ var center=at(lane,rise*.5,end-run*.5)
+ var span=Vector2(run,rise).length()
+ for side in [-1.,1.]:
+  for part in [[.29,.82,"b8b8aa"],[1.56,1.74,"24537688"],[2.51,.23,"d7d6cd"]]:
+   box(center+tilt*Vector3(side*1.5,part[0],0.),Vector3(.09,part[1],span),part[2],tilt)
+  for i in 13:
+   var z=span*(i/12.-.5)
+   box(center+tilt*Vector3(side*1.49,1.45,z),Vector3(.14,2.43,.11),"54646d",tilt)
+  for part in [[1.,.064,1.36,"54646d"],[.015,.018,1.23,"e7bf46"],[2.51,.038,1.11,"fff2c2"]]:
+   box(center+tilt*Vector3(side*part[2],part[0],0.),Vector3(.085,part[1],span),part[3],tilt)
+ box(center-tilt.y*.14,Vector3(3.24,.28,span+.12),"54646d",tilt)
+ box(center+tilt.y*2.66,Vector3(3.24,.22,span+.12),"d7d6cd",tilt)
+ signboard(lane,2.99,-405.35,"↑   K%02d    登機    Boarding"%(j+1),3.82,.237)
+ bar(lane,rise*.5-.12,end-1.,1.1,rise-.32,1.23,"54646d")
+ # Parked sleeve gives way to the cabin's walkable L1 assembly.
+ var main=batches
+ batches={}
+ var sleeve=Node3D.new()
+ sleeves.append(sleeve)
+ add_child(sleeve)
+ bar(lane,rise+1.21,end+8.98,3.31,2.97,18.02,"d7d6cd")
+ for n in 6:bar(lane,rise+1.42,end+1.45+n*2.93,3.37,1.44,2.77,"284050")
+ var reach=Bridge.AXIS-(1.9 if m in [4,5] else 2.99)
+ bar(lane+reach*.5,rise+1.22,end+17.,reach,2.74,2.29,"54646d")
+ flush(sleeve)
+ batches=main
+
 var jets=[]
 var outbound
 var refreshed=-INF
@@ -552,14 +611,14 @@ static func crop(obj,trim,approach,city):
  else:obj.visible=false
 
 static func reserved(q):
- return (q.x> -238. and q.x<739. and q.y>=-83. and q.y<278.) or (q.x> -35. and q.x<3420. and absf(q.y)<128.) or (q.x> -495. and q.x<785. and q.y> -597. and q.y< -36.) or (q.x>87. and q.x<313. and q.y> -747. and q.y<=-555.)
+ return (q.x> -528. and q.x<840. and q.y> -290. and q.y< -35.) or (q.x> -238. and q.x<739. and q.y>=-83. and q.y<278.) or (q.x> -35. and q.x<3420. and absf(q.y)<128.) or (q.x> -495. and q.x<785. and q.y> -597. and q.y< -36.) or (q.x>87. and q.x<313. and q.y> -747. and q.y<=-555.)
 
 static func coords(x,z):
  var off=Vector3(x,0.,z)-THR
  return Vector2(off.dot(D),off.dot(R))
 
 static func site(q):
- return (q.x>=-227. and q.x<=721. and q.y> -80. and q.y<212.) or (q.x>=0. and q.x<=3390. and q.y>=-116. and q.y<=92.) or (q.x> -465. and q.x<755. and q.y> -562. and q.y< -70.) or (q.x>120. and q.x<280. and q.y>=-710. and q.y<=-562.)
+ return (q.x>=-525. and q.x<=-455. and q.y>=-207. and q.y<=-67.) or (q.x>=750. and q.x<835. and q.y>=-286. and q.y<=-115.) or (q.x>=-227. and q.x<=721. and q.y> -80. and q.y<212.) or (q.x>=0. and q.x<=3390. and q.y>=-116. and q.y<=92.) or (q.x> -465. and q.x<755. and q.y> -562. and q.y< -70.) or (q.x>120. and q.x<280. and q.y>=-710. and q.y<=-562.)
 
 static func floor_at(q):
  if q.y>92. or (q.x<.0 and q.y> -70.):return THR.y-.13
@@ -613,27 +672,35 @@ func landside():
    bar(lane,.0,-562.+j*3.,6.,.018,1.24,"f1efe4")
  var glass=MeshInstance3D.new()
  var pane=BoxMesh.new()
- pane.size=Vector3(674.,7.6,.12)
+ pane.size=Vector3(674.,4.62,.12)
  glass.mesh=pane
  glass.layers=2
- glass.transform=Transform3D(AXES,at(54.,3.68,-405.))
+ glass.transform=Transform3D(AXES,at(54.,5.25,-405.))
  var tint=StandardMaterial3D.new()
  tint.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
  tint.albedo_color=Color(.24,.49,.59,.26)
  glass.material_override=tint
  glass.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  add_child(glass)
- solid_bar(54.,.51,-405.,674.,1.14,.3,"284050")
- solid_bar(54.,1.57,-405.,674.,.094,.3,"b8b8aa")
+ var edge=-283.
+ for j in 11:
+  var stop=stand(j)-Bridge.AXIS-1.51 if j<10 else 391.
+  var mid=(edge+stop)*.5
+  solid_bar(mid,.51,-405.,stop-edge,1.14,.3,"284050")
+  solid_bar(mid,1.57,-405.,stop-edge,.094,.3,"b8b8aa")
+  bar(mid,2.,-405.,stop-edge,1.89,.087,"24537688")
+  if j<10:bar(stop+1.51,1.43,-405.,3.02,2.95,.08,"24537688")
+  edge=stop+3.02
  for s in [103.,301.]:
   solid_bar(s,3.76,-466.,.42,7.7,61.,"c8c6b8")
   bar(s,14.28,-451.,.62,13.51,91.,"284050")
- for s in [137.,257.]:
-  signboard(s,4.28,-433.3,"←   K01 – K07   /   R01 – 07       K08 – K10   /   R08 – 14   →",21.,.68)
+ for s in [180.,220.]:
+  signboard(s,4.24,-432.,"←  K01–K07     巴士 A    R01–R07      |      K08–K10     巴士 B    R08–R14  →",20.,.49)
+  signboard(s,4.24,-431.52,"↑   出口    Exit    /    港鐵    MTR",20.,.48,true)
+  for dx in [-8.,8.]:bar(s+dx,12.25,-432.,.06,15.3,.06,"54646d")
  for j in PARK.size():
   var center=stand(j)
-  signboard(center,4.8,-406.5,"K%02d    •    "%(j+1)+["Air China","Cathay Dragon","China Airlines","China Airlines","Cathay Pacific","Cathay Dragon","Cathay Pacific","China Airlines","Cathay Dragon","Cathay Dragon"][j],13.,.63)
-  for side in [-1.,1.]:bar(center+side*5.5,6.47,-406.4,.09,3.46,.09,"54646d")
+  bar(center-Bridge.AXIS,3.38,-405.14,4.1,.042,.28,"fff2c2")
  for span in [[135.,62.],[200.,12.],[267.,66.]]:
   solid_bar(span[0],4.92,-496.,span[1],10.,.38,"284050")
  for z in [-496.,-405.]:
@@ -650,9 +717,9 @@ func landside():
  route_board()
  for w in [-481.,-467.,-443.,-424.]:
   bar(201.,19.11,w,196.,.24,.68,"fff2c2")
- for w in [-488.,-460.,-432.]:
+ for w in [-488.,-460.]:
   for s in [180.,220.]:
-   signboard(s,4.,w,"↑  值機  /  登機閘口    Gates" if w< -460. else "← K01–K07    登機閘口    K08–K10 →",10.,.52)
+   signboard(s,4.,w,"↑  值機  /  登機閘口    Gates" if w< -460. else "↑  登機閘口    All gates",10.,.52)
    signboard(s,4.,w+.48,"↑  出口    Exit     /    港鐵   MTR",10.,.48,true)
    for dx in [-4.,4.]:bar(s+dx,12.,w,.06,16.,.06,"54646d")
  for s in [180.,220.]:
@@ -803,14 +870,15 @@ func fence(x0,w0,x1,w1):
 
 func perimeter(_g):
  # Keep the public forecourt and the two station approaches outside the fence.
- var path=[[-283.,-490.],[-464.,-490.],[-464.,-76.],[-226.,-76.],[-226.,208.],[717.,208.],[717.,91.],[3389.,91.],[3389.,-115.],[752.,-115.],[752.,-507.],[391.,-507.],[391.,-488.]]
+ var path=[[-283.,-490.],[-464.,-490.],[-464.,-205.],[-520.,-205.],[-520.,-44.],[-226.,-44.],[-226.,208.],[717.,208.],[717.,91.],[3389.,91.],[3389.,-115.],[832.,-115.],[832.,-283.],[752.,-283.],[752.,-507.],[391.,-507.],[391.,-488.]]
  for i in range(1,path.size()):fence(path[i-1][0],path[i-1][1],path[i][0],path[i][1])
  bar(247.,-2.057,149.5,948.,3.85,123.,"647446")
  bar(-113.5,-2.063,7.,227.,3.85,169.,"647446")
+ bar(407.,-.055,-84.,885.,.059,31.,"777878")
  bar(1695.,-.054,60.,3390.,.055,59.7,"647446")
- bar(1695.,-.049,-51.,3390.,.055,41.2,"647446")
- bar(1695.,-.049,-105.,3390.,.055,20.,"647446")
- for x in [38.,470.,1050.,1680.,2250.,2815.,3350.]:
+ bar(1747.,-.049,-51.,3286.,.055,41.2,"647446")
+ bar(2112.,-.049,-105.,2556.,.055,20.,"647446")
+ for x in [470.,1050.,1680.,2250.,2815.,3350.]:
   bar(x,-.018,-52.,25.,.021,42.,"777878")
  for w in [83.,182.]:
   bar(244.,-.009,w,931.,.1,7.1,"777878")

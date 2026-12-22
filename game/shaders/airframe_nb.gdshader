@@ -122,21 +122,9 @@ void vertex(){
  bool engine_part=feature==5 || feature==7 || (feature>=9 && feature<=11) || (feature==2 && !wing_part && span>3.5 && span<6.2 && body.z>10. && body.z<22.);
  float raise=smoothstep(4.2,17.9,span);
  if(wing_part)VERTEX.y+=(aloft+drive.z+sign(body.x)*drive.w*.034)*raise*raise*1.45;
- if(wick){
-  float a=high_lift*.527*(1.-smoothstep(.68,.80,UV.y));
-  float arm=.275*4.46*(1.-.71*UV.y);
-  VERTEX.y-=arm*sin(a);
-  VERTEX.z+=arm*(cos(a)-1.+.44*a);
- }
- if(feature==3 && high_lift>.0){
-  float span_weight=smoothstep(.056,.156,UV.y)*(1.-smoothstep(.68,.80,UV.y));
-  float chord=(model>=4?4.46:8.25)*(1.-.71*UV.y);
-  float arm=max(.0,UV.x-.705)*chord;
-  float a=high_lift*span_weight*.527;
-  VERTEX.y-=arm*sin(a);
-  VERTEX.z+=arm*(cos(a)-1.+.44*a);
-  VERTEX.y-=max(.0,.118-UV.x)*chord*a*.51;
- }
+ if(wick)high_lift_panel(VERTEX,NORMAL,vec2(1.,UV.y),model,high_lift);
+ if(wing_part && feature==2 && !wick)follow_track(VERTEX,model,high_lift);
+ if(feature==3)high_lift_panel(VERTEX,NORMAL,UV,model,high_lift);
  if(feature==11||feature==10){
 		float off_x=4.85*sign(VERTEX.x);
 		float off_y=1.50;

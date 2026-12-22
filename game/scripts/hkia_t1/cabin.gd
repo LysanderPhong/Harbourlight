@@ -83,13 +83,19 @@ func link(t,key,tf,type):
  setup(t.e)
 func length_m():return [47.8,53.6,44.6,42.8,28.1,35.0,48.55,48.3,51.1][model]
 func entry_x():return AXIS if twin() else 4.31 if is_widebody() else AXIS
+var link_run=0.
+var link_rise=0.
+func entry_height(z):
+ return link_rise*clampf(z/link_run,-1.,0.) if link_run>0. else .0
 func inside(q):
  var v=inverse*q
+ if link_run>0. and v.z<0.:return v.z>=-link_run and absf(v.x)<1.38
  var hw=2.84 if is_widebody() else 1.855
  if not is_widebody():
   return (v.z>=-.05 and v.z<18.37 and absf(v.x)<1.29) or (absf(v.z-17.)<.748 and v.x>=0. and v.x<AXIS+hw) or (v.z>15.6 and v.z<17.35+length_m() and absf(v.x-AXIS)<hw)
  return (v.z>=-.05 and v.z<18.4 and absf(v.x)<1.72) or (v.z>15.98 and v.z<18.01 and v.x>=.0 and v.x<AXIS+hw) or (v.z>15.6 and v.z<17.35+length_m() and v.x>AXIS-hw and v.x<AXIS+hw)
 func level(q):
+ if link_run>0. and (inverse*q).z<0.:return position.y+entry_height((inverse*q).z)
  if twin() and (inverse*q).z>=16.:
   return transform.origin.y+drop+Upper.height(self,inverse*q-origin)
  return transform.origin.y+drop*clampf((inverse*q).z/15.5,.0,1.)
@@ -125,7 +131,7 @@ func camera_fit(q,player):
   var open_side=corner*smoothstep(-.22,1.45,p.x)
   v.x=clampf(v.x,-width,lerpf(width,5.44,open_side))
   var arm=lerpf(3.25,1.53,smoothstep(11.4,15.4,p.z))
-  v.z=clampf(v.z,maxf(-7.,p.z-arm),minf(17.97,p.z+arm))
+  v.z=clampf(v.z,maxf(-link_run+.15 if link_run>0. else -7.,p.z-arm),minf(17.97,p.z+arm))
   var cross=maxf(v.x,p.x)
   var seal=smoothstep(.55,1.09,cross)*corner
   v.z=lerpf(v.z,clampf(v.z,16.54,17.46),seal)
@@ -146,7 +152,7 @@ func camera_fit(q,player):
    v.y=minf(v.y,drop+lerpf(ceiling,1.492,smoothstep(edge-.22,edge,outer)))
   if v.z<17.89:v.x=minf(v.x,AXIS+1.22)
   if v.z>17.+length_m()-5.28 and absf(v.x-AXIS)<.76:v.y=minf(v.y,drop+1.625)
- var base=drop*clampf(v.z/15.5,.0,1.)
+ var base=drop*clampf(v.z/15.5,.0,1.)+entry_height(v.z)
  v.y=clampf(v.y,base+.19,base+(1.862 if not is_widebody() and v.x>1. else 2.015))
  return transform*v
 

@@ -73,10 +73,8 @@ void vertex(){
  if(tag==3 || tag==8 || track || engine){
   float weight=smoothstep(6.,a388?40.:33.,engine?mount:span);
   VERTEX.y+=(aloft+drive.z+sign(body.x)*drive.w*.034)*weight*weight*1.81+(engine?drive.y:0.);
-  float flap=high_lift*(1.-smoothstep(19.,29.,span));
-  float arm=tag==3?max(.0,UV.x-.73)*5.2:track?.89:.0;
-  VERTEX.y-=arm*sin(.416*flap);
-  VERTEX.z+=arm*.193*flap;
+  if(track)follow_track(VERTEX,b744?6:a343?7:a388?8:3,high_lift);
+ if(tag==3)high_lift_panel(VERTEX,NORMAL,UV,b744?6:a343?7:a388?8:3,high_lift);
  }
  axis=MODEL_NORMAL_MATRIX[0];
  wn=MODEL_NORMAL_MATRIX*NORMAL;

@@ -13,6 +13,7 @@ var rudder=.0
 var prev_roll=.0
 var prev_pitch=.0
 var mist=[]
+var spoilers:MeshInstance3D
 var contact_patch:MeshInstance3D
 var dust:MeshInstance3D
 var links:MeshInstance3D
@@ -25,7 +26,7 @@ func reset():
  for node in mist:
   if is_instance_valid(node):node.queue_free()
  mist.clear()
- for mark in [contact_patch,dust]:
+ for mark in [contact_patch,dust,spoilers]:
   if is_instance_valid(mark):mark.queue_free()
  contact_patch=null
  dust=null
@@ -48,7 +49,7 @@ func drive(tr,dt,bank,pitch,ground,thrust,rev,speed,gear,flex,clearance,steering
  var jump=dt<.0 or dt>.6
  var step=clampf(dt,.0,.25)
  var rate=tr.RESPONSE[m]
- var demand=maxf(thrust,rev*.87)
+ var demand=maxf(thrust,rev*.69)
  var tau=tr.g.sound.flight_audio.SPOOL[m] if tr.g.sound.flight_audio else 1.64
  shaft=demand if jump else lerpf(shaft,demand,1.-exp(-step/(tau if demand>shaft else 1.48*tau)))
  rotor=fposmod(rotor+step*(15.+shaft*95.),TAU)
@@ -91,6 +92,11 @@ func drive(tr,dt,bank,pitch,ground,thrust,rev,speed,gear,flex,clearance,steering
  var buffet=.0045*shaft*(sin(51.4*t)+.6*sin(77.2*t))+.012*noise*roll
  if is_instance_valid(tr.lamps):tr.lamps.set_instance_shader_parameter("flexion",Vector2(flex+bounce,lateral*.034))
  jet.set_instance_shader_parameter("drive",Vector4(rotor,buffet,bounce,lateral))
+ if dump>.001 and not is_instance_valid(spoilers):
+  spoilers=preload("res://scripts/hkia_t1/spoiler_panels.gd").mount(jet,m)
+ if is_instance_valid(spoilers):
+  spoilers.visible=dump>.001
+  spoilers.set_instance_shader_parameter("motion",Vector3(dump,flex+bounce,lateral*.034))
  jet.set_instance_shader_parameter("control",Vector4(elevator,rudder,aileron,dump))
  # Main trucks level out as the struts compress. Extend the unloaded oleos
  # after liftoff and spin the wheels down before they disappear into the bays.

@@ -150,7 +150,13 @@ func use(g):
  g.scenery.visible=true
  g.air.mode_inside(false)
  if bus:t.public_hall.kai_bus(site,i,c)
- else:t.enter_cabin()
+ else:
+  c.link_run=30.+c.DOOR[m]
+  c.link_rise=c.LEVEL[m]-.31
+  var start=c.transform*Vector3(0.,0.,1.05-c.link_run)
+  t.land(Vector2(start.x,start.z-t.MID),c.level(start),c.transform.basis.get_euler().y+PI)
+  g.update_camera(.0)
+  g.notice(rows[i][4]+"   沿廊桥直行，尽头左转进舱",4.)
  return true
 
 func draw(u,origin,zoom):

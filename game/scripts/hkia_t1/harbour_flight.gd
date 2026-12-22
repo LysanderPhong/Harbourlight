@@ -338,7 +338,8 @@ func plan(origin):
  schedule_departure(points)
 
 func schedule_departure(points):
- curve(points,taxi)
+ if outbound_kai:outbound_kai.bake(points,taxi)
+ else:curve(points,taxi)
  _taxi_len=taxi.get_baked_length()
  _build_track()
  _taxi_d_acc=.5*TAXI_V*TAXI_ACC
@@ -812,12 +813,12 @@ func tick(dt,base_rate=1.):
   pos=local_air(TD_X-dd,sin(maxf(pitch,0.))*LEVER[model],806.31)
   forward=-field.basis.x
   bank=0.
-  rev_t=smoothstep(.7,1.6,tt)*(1.-smoothstep(_stow_dt,_stow_dt+1.8,tt))
+  rev_t=smoothstep(.78,2.42,tt)*(1.-smoothstep(_stow_dt-.85,_stow_dt+1.86,tt))
   brk_t=smoothstep(.55,1.3,tt)*(1.-smoothstep(_roll_t-4.,_roll_t,tt))
   grounded=true
   pstage="rollout"
   pname="接地    ·    反推" if tt<maxf(2.8,_stow_dt+.4) else "着陆滑跑"
-  thrust_t=.17+.61*rev_t+.07*smoothstep(_roll_t-3.,_roll_t,tt)
+  thrust_t=.17+.52*rev_t+.07*smoothstep(_roll_t-3.,_roll_t,tt)
   shake_t=.010+.041*clampf(gvel/72.,0.,1.)+.069*exp(-tt*4.)
  else:
   var tt=clock-land
@@ -875,7 +876,10 @@ func tick(dt,base_rate=1.):
   flex=.6*(1.-smoothstep(.0,.87,since))-.064*sin(5.4*since)*since*exp(-1.52*since)
  jet.set_instance_shader_parameter("aloft",flex)
  var flap=.41*smoothstep(take-18.,take-5.,clock)*(1.-smoothstep(cruise,cruise+24.,clock))
- flap+=smoothstep(flap_at,final_at-4.,clock)*(1.-smoothstep(land-3.,land+7.,clock))
+ var stretch=maxf(.1,final_at-flap_at)
+ var progress=(clock-flap_at)/stretch
+ var landing_flap=.32*smoothstep(.0,.18,progress)+.35*smoothstep(.31,.52,progress)+.33*smoothstep(.64,.91,progress)
+ flap+=landing_flap*(1.-smoothstep(land-3.,land+7.,clock))
  jet.set_instance_shader_parameter("high_lift",flap)
  actuators.drive(self,clock-_last_tick_clock,bank,pitch,grounded,thrust_t,rev_t,gvel,gv,flex,h,steering)
  var pp=.31+.69*clampf(thrust_t,.0,1.)

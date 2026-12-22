@@ -392,7 +392,10 @@ void fragment(){
   // Filter individual panes to their luminous area when floors occupy
   // less than a pixel. One intensity is retained per tenancy and floor.
   float smooth_line=smoothstep(.19,.64,df.x*.37+df.y*.711);
-  float area=mix(pane*(1.-.89*spandrel),curtain?.596:.321,smooth_line*.641);
+  // Preserve dark floor slabs and mullions until the bay really is subpixel.
+  vec2 footprint=fwidth(st);
+  float unresolved_bay=smoothstep(.41,1.21,max(footprint.x,footprint.y));
+  float area=mix(pane*(1.-.94*spandrel),curtain?.424:.212,unresolved_bay);
   float glare=(.337+.663*angular)*area*occupied*open_blinds;
   float reflected_ceiling=desk_area*(.71+.421*row+.19*building);
   float luminous=glare*reflected_ceiling;
@@ -410,12 +413,22 @@ void fragment(){
   // Resolve the light on the far wall and ceiling, never on the glass.
   float unresolved=smoothstep(191.,508.,dist);
   vec3 bounce=indoor*indoor*.42+indoor*.16;
-  vec3 lamps=lit_colour*gain_lux*mix(bounce*glare*.46,vec3(luminous*.31),unresolved);
+  // Reproject the back wall behind the glass according to viewing angle.
+  vec2 ray=vec2(dot(dir,across),dir.y)/max(.24,cosine);
+  vec2 back=fract(st)-ray*vec2(.24,.19);
+  vec2 inset=smoothstep(vec2(-.08),vec2(.18),min(back,1.-back));
+  float aperture=inset.x*inset.y;
+  float shade=1.-smoothstep(.21,.26,back.y)*smoothstep(.61,.93,finish);
+  float recess=mix(.27,1.16,aperture)*mix(.47,1.,shade);
+  float partition=hash12(vec2(floor(cell.x/2.),cell.y)+floor(873.*rn));
+  float depth=mix(recess,.54,unresolved_bay)*mix(.3,1.36,partition);
+  vec3 lamps=lit_colour*gain_lux*mix(bounce*glare*.46,vec3(luminous*.4*depth),unresolved);
   float fins=rolled_width(st.x*.139+rn,.037,max(.003,df.x*.289/pitch_x));
   float axis_light=smoothstep(.643,.978,building)*fins*close;
   float landmark=office&&v>21.&&special?1.:.0;
   vec3 accent=mix(vec3(.293,.638,1.),vec3(1.,.468,.182),step(.514,rn));
   vec3 reflected=EMISSION-inside*pane*(.68+.32*shadow)*after*(1.-.54*use_pool);
+  reflected*=1.-unresolved*.68;
   EMISSION=clamp(reflected+lamps+accent*landmark*axis_light*after*.565,vec3(.0),vec3(4.2));
  }
  if(amber>.01){

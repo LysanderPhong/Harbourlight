@@ -2078,6 +2078,7 @@ func terminal_zone():
  return "gate"
 func label()->String:
  if trip.active:return ("机外跟拍" if trip.seats.seated else "回到座位")+"    ·    "+traveller()[1]
+ if not kai_service.is_empty() and terminal_zone()=="jetway" and (stands.cabin.inverse*local()).z<15.:return "沿廊桥前行    "+traveller()[4]
  if terminal_zone()=="jetway":return "进入客舱    "+traveller()[1]
  if terminal_zone()=="takeoff":return "入座起飞    ·    "+(traveller()[2] if not kai_service.is_empty() or traveller()[6]=="KAI" else "维港观光往返")
  if carts.active!="":return "电瓶车    "+str(roundi(absf(carts.speed)*3.6))+" km/h    ·    F 下车"
@@ -2191,6 +2192,9 @@ func interact():
  if carts.active!="":return
  var k=terminal_zone()
  if k in ["jetway","remote_door"]:
+  if k=="jetway" and not kai_service.is_empty() and (stands.cabin.inverse*local()).z<15.:
+   g.notice("沿廊桥直行，到尽头左转进舱")
+   return
   enter_cabin()
   return
  if k=="takeoff":

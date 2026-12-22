@@ -272,8 +272,8 @@ void fragment(){
    r+=.136*blend;
    float lane=asphalt*smoothstep(.28,.61,weather.g)*(1.-yard);
    float after=smoothstep(.61,1.,night);
-   float glow=lane*night*.151;
-   glow+=after*asphalt*(.042+.094*lane+.314*smoothstep(.56,.73,geology.g));
+   float glow=lane*night*.094;
+   glow+=after*asphalt*(.017+.052*lane+.162*smoothstep(.56,.73,geology.g));
    EMISSION=vec3(1.,.507,.158)*glow*blend;
   }
  }
@@ -504,7 +504,7 @@ void fragment(){
    float lit=texture(far_plot,scan).r;
    float lane=smoothstep(.064,.745,lit)*smoothstep(615.,1422.,d);
    color=mix(color,vec3(.065,.071,.073)*(.724+.48*weather.g),lane);
-   EMISSION=vec3(.884,.508,.192)*lane*night*(.079+.233*geology.g+.147*step(.75,weather.r));
+   EMISSION=vec3(.884,.508,.192)*lane*night*(.038+.125*geology.g+.108*step(.75,weather.r));
   }
   float hard=(1.-fx)*(.712+.288*near_vis)*(1.-steep);
   color*=mix(1.,.766,hard*wet);

@@ -18,12 +18,6 @@ void surfaces(inout vec3 pos,inout vec3 norm,vec2 uv,int part,int family){
   float chord=8.55*scale*(1.-.69*uv.y);
   a=control.z*side*smoothstep(.70,.78,uv.y)*(1.-smoothstep(.91,.99,uv.y));
   reach=max(0.,uv.x-.716)*chord;
-  float top=smoothstep(.25,.76,norm.y);
-  float spoiler=control.w*smoothstep(.11,.2,uv.y)*(1.-smoothstep(.59,.725,uv.y))*top;
-  float arm=clamp(uv.x-.47,.0,.206)*(1.-smoothstep(.696,.79,uv.x))*chord;
-  pos.y+=arm*sin(.87*spoiler);
-  pos.z+=arm*(cos(.87*spoiler)-1.);
-  if(arm>.001)norm=normalize(norm+vec3(0.,0.,-.61*spoiler));
  }else if(part==4){
   a=control.x*blend;
   reach=max(0.,uv.x-.648)*scale*(5.27-3.18*uv.y);
@@ -111,4 +105,48 @@ vec3 tyre_finish(vec2 uv,float station){
  float groove=smoothstep(.54,.96,cos(93.*uv.y));
  float stripe=pow(max(.0,cos(uv.x-phase)),74.)*(1.-blur);
  return vec3(.037,.039,.041)*(.98-.44*groove+.73*stripe);
+}
+
+// The fixed wing carries a sliding trailing panel, not the spoiler itself.
+float wing_chord(int family,float y){
+ float root=family==8?15.7:family==6?13.3:(family==4||family==5)?5.74:10.8;
+ return root*(1.-.81*y);
+}
+// Slide the fairings with the panels using the surveyed trailing edge.
+// Limit this to the aft wing so the engine mounts remain rigid.
+void follow_track(inout vec3 p,int m,float lift){
+ float x=abs(p.x);
+ float span=m==8?39.9:m==4||m==5?17.9:m==0||m==1||m==6?32.4:30.15;
+ float y=x/span;
+ float edge=m==0?36.+max(.0,x-13.)*.45:
+  m==1?39.55+max(.0,x-11.)*.43:
+  m==2?33.5+max(.0,x-12.)*.393:
+  m==3?34.2+max(.0,x-11.)*.426:
+  m==4||m==5?(m==4?17.1:21.43)+x*.291:
+  m==6?36.68+(x-6.)*.354+max(.0,x-12.)*.195:
+  m==7?33.6+max(.0,x-8.)*.37:38.6+max(.0,x-10.)*.412;
+ float chord=wing_chord(m,y);
+ float u=clamp(.31+(p.z-edge+.31)/chord,.0,.38);
+ float weight=smoothstep(.095,.18,y)*(1.-smoothstep(.682,.765,y));
+ float a=(.21*lift+.346*smoothstep(.33,1.,lift))*weight;
+ float slide=smoothstep(.0,.123,u)*smoothstep(.0,.78,lift)*weight;
+ p.y-=chord*(u*sin(a)+slide*.029);
+ p.z+=chord*(u*(cos(a)-1.)+slide*.073);
+}
+void high_lift_panel(inout vec3 p,inout vec3 n,vec2 uv,int family,float lift){
+ float y=uv.y;
+ float weight=smoothstep(.095,.18,y)*(1.-smoothstep(.682,.765,y));
+ float chord=wing_chord(family,y);
+ float hinge=.69;
+ float travel=smoothstep(.0,.78,lift)*weight;
+ float angle=(.21*lift+.346*smoothstep(.33,1.,lift))*weight;
+ float arm=max(.0,uv.x-hinge)*chord;
+ float slide=smoothstep(hinge,.813,uv.x)*travel;
+ p.y-=arm*sin(angle)+slide*chord*.015;
+ p.z+=arm*(cos(angle)-1.)+slide*chord*.073;
+ float slat=weight*(1.-smoothstep(.01,.149,uv.x))*lift;
+ p.y-=slat*chord*.029;
+ p.z-=slat*chord*.032;
+ float tilt=angle*smoothstep(.686,.759,uv.x)-slat*.21;
+ n.yz=mat2(vec2(cos(tilt),sin(tilt)),vec2(-sin(tilt),cos(tilt)))*n.yz;
 }

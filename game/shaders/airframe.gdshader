@@ -94,15 +94,8 @@ void vertex(){
  float raise=smoothstep(4.6,31.1,span);
  if(feature==3 || feature==8 || track)VERTEX.y+=(aloft+drive.z+sign(body.x)*drive.w*.034)*raise*raise*2.967;
  if(track && span<6.8)VERTEX.y+=.124;
- if(feature==3 && high_lift>.0){
-  float span_weight=smoothstep(.056,.156,UV.y)*(1.-smoothstep(.68,.80,UV.y));
-  float chord=(model>=4?4.46:8.25)*(1.-.71*UV.y);
-  float arm=max(.0,UV.x-.705)*chord;
-  float a=high_lift*span_weight*.527;
-  VERTEX.y-=arm*sin(a);
-  VERTEX.z+=arm*(cos(a)-1.+.44*a);
-  VERTEX.y-=max(.0,.118-UV.x)*chord*a*.51;
- }
+ if(track)follow_track(VERTEX,model,high_lift);
+ if(feature==3)high_lift_panel(VERTEX,NORMAL,UV,model,high_lift);
  if(feature==11||feature==10){
   float off_x=(model==0 ? 10.50:model==1?9.61:model==2?9.37:9.91)*sign(VERTEX.x);
   float off_y=model==0?3.009:model==1?2.932:model==2?2.383:2.683;

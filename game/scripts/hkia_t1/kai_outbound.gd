@@ -34,6 +34,17 @@ func plan(index,lever):
  route.append(K.at(START-lever))
  return route
 
+static func bake(points,c):
+ c.clear_points()
+ c.bake_interval=1.
+ for i in points.size():
+  var a=points[maxi(i-1,0)]
+  var b=points[i]
+  var d=points[mini(i+1,points.size()-1)]
+  var tan=(d-a).normalized()
+  var limit=minf(42.,minf(b.distance_to(a),b.distance_to(d))*.41)
+  c.add_point(b,-tan*minf(limit,b.distance_to(a)*.31),tan*minf(limit,b.distance_to(d)*.31))
+
 func push(clock):
  var alpha=clampf(clock/duration,0.,1.)
  var d=smoothstep(0.,1.,alpha)*(run+RADIUS*PI*.5)

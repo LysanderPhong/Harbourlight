@@ -439,6 +439,40 @@ func check_cabin_clearance():
 # includes both tips and the full tail, even in the two tightest turns.
 func check_kai_tak():
  var field=g.city.kai_tak
+ var tile=g.bank.mesh_from("res://world/territory/b1108.hkm")
+ for j in tile.get_surface_count():
+  var ar=tile.surface_get_arrays(j)
+  var invalid=0
+  for n in ar[Mesh.ARRAY_INDEX]:
+   if ar[Mesh.ARRAY_VERTEX][n].y>296.5:invalid+=1
+  check(invalid==0,"Sha Tin hillside "+tile.surface_get_name(j),invalid)
+ for m in 9:
+  var test_jet=MeshInstance3D.new()
+  test_jet.mesh=g.bank.model(a.stands.KEYS[m]+"_0")
+  var panel=preload("res://scripts/hkia_t1/spoiler_panels.gd").mount(test_jet,m)
+  check(panel!=null and panel.mesh.get_aabb().size.x>15.,"spoiler panels "+str(m))
+  test_jet.free()
+ var sim=load("res://scripts/hkia_t1/harbour_flight.gd").new()
+ var gear=preload("res://scripts/hkia_t1/gear_detail.gd")
+ for row in field.departures.rows:
+  var k=row[15]
+  sim.model=row[12]
+  var arm=sim.LEVER[sim.model]
+  var op=preload("res://scripts/hkia_t1/kai_outbound.gd").new()
+  sim.outbound_kai=op
+  op.bake(op.plan(k,arm),sim.taxi)
+  sim._taxi_len=sim.taxi.get_baked_length()
+  sim._build_track()
+  var outside=0
+  for j in range(-100,ceili(sim._taxi_len)):
+   var frame=op.push((100.+j)*op.duration/100.) if j<0 else sim._wheel_frame(j)
+   var main=frame[0]
+   var front=main+frame[1]*(arm-gear.FRONT[sim.model])
+   var across=frame[1].cross(Vector3.UP)*gear.TRACK[sim.model]
+   for pt in [front,main+across,main-across]:
+    var q=field.coords(pt.x,pt.z)
+    if not field.site(q) or q.x< -520. or (q.x>832. and q.y< -115.):outside+=1
+  check(outside==0,"Kai wheel footprint "+row[4],outside)
  check(g.city.checker_sites.size()==13,"Checkerboard Hill footprints",g.city.checker_sites.size())
  # Compare a conservative canopy envelope with the 13 glide plane.
  # Include wing sweep across the bend plus 12 m vertical bank allowance.

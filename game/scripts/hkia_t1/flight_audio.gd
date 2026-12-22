@@ -166,8 +166,13 @@ func _targets(tr):
  t.wind=.34*pow(clampf(gs/135.,0.,1.),1.55)+(0.018 if ground else .0)
  t.rumble=(.42*pow(clampf(gs/72.,0.,1.),.82)+.022) if ground else .0
  t.cabin=.072+.024*smoothstep(150.,5000.,maxf(agl,gs))
- t.reverse=.55*rev
- t.brake=.12*brk*clampf(gs/42.,0.,1.)
+ # Reverse noise follows fan speed after the sleeves open. Avoid
+ # restarting the takeoff whine when the roll slows to taxi speed.
+ var wash=smoothstep(.19,.66,shaft)*rev
+ t.reverse=(.055*rev+.37*wash)*lerpf(.86,1.12,aft)
+ t.fan*=1.-.38*rev
+ t.core*=1.-.33*rev
+ t.brake=.058*brk*clampf(gs/42.,0.,1.)
  if st=="takeoff":
   t.fan+=.06
   t.rumble*=1.06
@@ -195,7 +200,7 @@ func _pitch(tr):
  var th=clampf((thrust-.18)/.82,0.,1.)
  return {"bypass":.78+.235*th+.071*rev,"fan":FAN[tr.model]*(.49+.66*th+.034*rev),"core":CORE[tr.model]*(.77+.37*th+.043*rev),"wind":.62+.55*clampf(gs/140.,0.,1.2),
   "rumble":.46+.74*clampf(gs/80.,0.,1.2),"cabin":.97+.03*smoothstep(40.,120.,gs),
-  "reverse":FAN[tr.model]*(.9+.22*clampf(gs/72.,0.,1.2)),"brake":.78+.45*clampf(gs/70.,0.,1.)}
+  "reverse":FAN[tr.model]*(.81+.205*th),"brake":.78+.45*clampf(gs/70.,0.,1.)}
 
 func tick(g,tr,dt):
  if not built:return
@@ -224,7 +229,7 @@ func tick(g,tr,dt):
   _reset_events()
   active=false
   clock_jumps+=1
- var demand=maxf(tr.thrust,.87*tr.rev)
+ var demand=maxf(tr.thrust,.69*tr.rev)
  var tau=SPOOL[tr.model]*(1. if demand>shaft else 1.48)
  shaft=demand if jump else lerpf(shaft,demand,1.-exp(-maxf(.0,c-last_clock)/tau))
  # The smaller high pressure spool reacts before the bypass fan. Keep
@@ -304,14 +309,6 @@ func _events(tr,c:float,jump:bool):
   if c>=float(w[1]):
    done[tag]=true
    cue(tag,-9. if tag=="reverser" else .0,CORE[tr.model] if tag in ["spool","reverser","touchdown","gear_up","gear_down"] else 1.)
- # brake chirp: short squeal when brakes bite after the reverser is stowed
- var bstart=float(tr.get("brake_at"))
- if not done.has("chirp2") and c>=bstart and c<=bstart+2.0:
-  done["chirp2"]=true
-  cue("chirp",-7.0,1.06)
- elif not done.has("chirp2") and c>bstart+2.0:
-  done["chirp2"]=true
-
 func levels()->Dictionary:
  return gain_log.duplicate()
 

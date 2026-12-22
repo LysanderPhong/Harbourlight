@@ -30,7 +30,12 @@ void fragment(){
   color*=1.-.4*step(f.y,.12);
   float detail=1.-smoothstep(.53,1.35,length(fwidth(v)));
   color=mix(vec3(.22,.22,.194),color,detail);
-  glow=mix(vec3(.66,.85,1.),vec3(1.,.708,.395),weather)*night*step(.742,flat_id)*glass*(.25+.37*flat_id);
+  vec2 back=f-.21*VIEW.xy/max(.35,dot(NORMAL,VIEW));
+  float inset=smoothstep(-.03,.23,min(min(back.x,1.-back.x),min(back.y,1.-back.y)));
+  float unit=rand1(floor(v*vec2(.5,1.))+dims.w);
+  float occ=smoothstep(.6,.73,.67*unit+.33*flat_id);
+  float pool=mix(.19,.77,inset)*mix(.37,1.,weather);
+  glow=mix(vec3(.64,.81,1.),vec3(1.,.643,.303),unit*.5+weather*.5)*night*occ*mix(.042,glass*pool,detail);
  }
  ALBEDO=color;
  EMISSION=glow;
