@@ -69,5 +69,5 @@ void fragment(){
  METALLIC=.094;
  ROUGHNESS=mix(.66,.35,mask);
  SPECULAR=.21;
- EMISSION=(glass*.77+colour*light*(.063+night*.93)*(.24+slat*.62+inner*.73))*mask;
+ EMISSION=(glass*.77+colour*light*(.063+night*.45)*(.11+slat*.36+inner*.87)*(.53+.56*w))*mask;
 }

@@ -5,7 +5,7 @@ const ROOMS=["茶餐厅","写字楼大堂","酒店大堂","便利店","书店与
 const SHOP=["南風冰室","金海茶餐廳","榕記麵家","海岸咖啡","港匯大廈","雲庭中心","景泰商業","明川大廈","山海旅館","璟灣酒店","海風賓館","灣岸酒店","昌盛百貨","友利便利店","合興士多","好日鮮果","銀河唱片","浮光畫廊","半島書屋","拾光藝廊","海景大廈","東昇樓","寧安閣","翠園大廈","海港茶室","海鷗餅家","天際餐廳","海風小築"]
 var STOP_NAMES=["尖沙咀","中环","金钟","湾仔","铜锣湾","北角","上环","坚尼地城","旺角","红磡","九龙","观塘","太古","佐敦","西营盘","筲箕湾","中环码头","尖沙咀码头","湾仔码头","北角码头","西隧 · 港岛","西隧 · 九龙","红隧 · 港岛","红隧 · 九龙","东隧 · 港岛","东隧 · 九龙"]
 const AREA_NAMES=["尖沙咀","中环","金钟","湾仔","铜锣湾","北角","上环","坚尼地城","旺角","红磡","西九龙","观塘","太古","佐敦","西营盘","筲箕湾"]
-const EXTRAS=[["启德",3080,-2711],["九龙湾",4620,-3600],["何文田",1003,-2033],["九龙城",1505,-3722],["黄埔",1807,-1425],["鲤鱼门",7454,-300],["油麻地",85,-1730],["油塘",6933,-520],["深水埗",-990,-3747],["太子",-174,-3210],["土瓜湾",1890,-2451],["跑马地",1266,2792],["山顶",-2087,2660],["鰂鱼涌",3998,791],["天后",2306,1335],["小西湾",7842,2912],["西湾河",5490,1494]]
+const EXTRAS=[["启德机场",2735,-3642],["九龙湾",4620,-3600],["何文田",1003,-2033],["九龙城",1505,-3722],["黄埔",1807,-1425],["鲤鱼门",7454,-300],["油麻地",85,-1730],["油塘",6933,-520],["深水埗",-990,-3747],["太子",-174,-3210],["土瓜湾",1890,-2451],["跑马地",1266,2792],["山顶",-2087,2660],["鰂鱼涌",3998,791],["天后",2306,1335],["小西湾",7842,2912],["西湾河",5490,1494]]
 const ORIGIN=Vector3(0.,-170.,0.)
 var g
 var city
@@ -442,6 +442,7 @@ func stop_select(mode:int):
  g.open_panel("rail" if mode==0 else "ferry")
  g.hud.choice=1 if stop==0 else (17 if stop==16 else 16 if mode==1 else 0)
 
+var kai_boarding=[]
 func enter(idx:int,place:String):
  if current>=0 or g.cars.driving:return
  back_position=g.player.position
@@ -642,6 +643,9 @@ func make_room(idx:int):
    metro.exit_number=metro.primary
    metro.arrival=false
    metro.via_walk=false
+  if not kai_boarding.is_empty():
+   mount_room(preload("res://scripts/terminal.gd").new())
+   return
   rail=preload("res://scripts/railway.gd").new()
   room.add_child(rail)
   rail.station_start(self,id)
@@ -784,6 +788,7 @@ func leave(remember=true):
  # going through Q. The aircraft and window live outside the room subtree.
  if current==7 and is_instance_valid(interior) and interior.has_method("goal_station"):
   if interior.trip.active:interior.trip.finish(false)
+  if not interior.kai_service.is_empty():interior.release_kai()
   if interior.apm.active:interior.apm.reset(interior)
   if interior.public_hall and interior.public_hall.riding:interior.public_hall.release_rail()
   if g.indoor_cart():interior.carts.reset()

@@ -7,7 +7,7 @@ const MUTED = Color("#A5BEDA")
 const NAVY = Color("#06162F")
 const BLUE = Color("#123765")
 const Stands = preload("res://scripts/hkia_t1/stands.gd")
-const LABELS = ["離港時間  Time", "航空公司  Airline", "目的地  Destination", "彩繪機  Liveries", "特殊機型  Fleet"]
+const LABELS = ["離港時間  Time", "航空公司  Airline", "目的地  Destination", "彩繪機  Liveries", "特殊機型  Fleet","啟德  Kai Tak"]
 const LIVERIES = 3
 const FLEET = 4
 const BRANDS = {
@@ -25,17 +25,17 @@ var _zoom: float = 1.0
 var _origin: Vector2 = Vector2.ZERO
 
 func open(g,hall):
- _mode = 0
+ _mode = 5 if hall.traveller()[6]=="KAI" else 0
  _sort_rows(hall.schedule,hall.flight_pick)
  g.open_panel("departures")
 
 func _sort_rows(rows,selected):
- var fields = [0,5,3,0,0]
+ var fields = [0,5,3,0,0,0]
  var ranks: Array[String] = []
  _order.clear()
  for i in range(rows.size()):
   var r = rows[i]
-  if (_mode==LIVERIES and not Stands.is_painted(r)) or (_mode==FLEET and not Stands.scheme(r)):
+  if (_mode==5 and r[6]!="KAI") or (_mode==LIVERIES and not Stands.is_painted(r)) or (_mode==FLEET and not Stands.scheme(r)):
    ranks.append("")
    continue
   ranks.append(str(r[fields[_mode]]) + "|" + str(r[0]) + "|" + str(r[1]))
@@ -153,7 +153,7 @@ func draw(u):
  u.txt("T1 / T2",1410,53,27,GOLD,u.BOLD,0,130)
  u.fill(56,100,1488,3,GOLD)
  for j in range(LABELS.size()):
-  _button(u,56+j*214,116,206,46,3010+j,LABELS[j],_mode == j)
+  _button(u,56+j*180,116,174,46,3010+j,LABELS[j],_mode == j)
  u.txt("Tab  切換分類",1150,139,18,MUTED,u.REG,0,175)
  u.txt("%d 班航班  Flights" % total,1340,139,18,WHITE,u.BOLD,0,200)
  u.fill(56,176,1488,46,Color("#173E6B"))

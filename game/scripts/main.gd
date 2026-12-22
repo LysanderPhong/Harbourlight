@@ -138,6 +138,8 @@ func _ready():
  for arg in debug_args:
   if arg.begins_with("--quality="):quality=clampi(int(arg.split("=")[1]),0,2)
  arrival=JSON.parse_string(FileAccess.get_file_as_string("res://world/arrival.hkd"))
+ var arrival13=preload("res://scripts/hkia_t1/kai_tak.gd").at(180.,0.,-439.)
+ arrival[13]=["启德机场","Kai Tak Airport",arrival13.x,arrival13.z,-.805]
  if not test_run:
   last_save=resume_file(SAVE_FILE,EARLIER_SAVE)
   quality=clampi(int(last_save.get("quality",quality)),0,2)
@@ -202,6 +204,11 @@ func boot():
  await stage(.58,"规划街上车流")
  if busy:return
  city.read_life()
+ var kai=preload("res://scripts/hkia_t1/kai_tak.gd").new()
+ kai.name="KaiTakAirport"
+ city.surface_root.add_child(kai)
+ city.kai_tak=kai
+ kai.build(self)
  atlas.build(city.stops)
  city.set_lod(quality)
  await stage(.72,"装配人物和车辆")
@@ -704,6 +711,12 @@ func load_progression():
  notice("旧位置在开放范围外，已返回附近港铁站" if relocate else "已回到上次的位置")
 
 func warp(x:float,z:float,angle:float,keep_car=false,stream_neighbours=false):
+ # A bad destination cannot enter the road grid, terrain lookup or camera.
+ if not is_finite(x) or not is_finite(z):
+  x=arrival[0][2]
+  z=arrival[0][3]
+ if not is_finite(angle):angle=arrival[0][4]
+ atlas.foot.clear()
  taxi.stop(self)
  ding.reset()
  if not keep_car:
@@ -1096,6 +1109,13 @@ func _input(event):
  if key==KEY_M and explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station") and explore.interior.apm.active and not explore.interior.apm.on_board:
   explore.interior.apm.planner(explore.interior)
   return
+ if key in [KEY_F,KEY_Q,KEY_F3] and explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station") and not explore.interior.kai_service.is_empty():
+  explore.interior.return_kai()
+  if key==KEY_F3:airport_menu.open(self)
+  elif key==KEY_F:
+   airport_menu.kai_mode=true
+   city.kai_tak.departures.open(self,true)
+  return
  if key==KEY_F3 and airport_menu.available(self):
   airport_menu.open(self)
   return
@@ -1169,6 +1189,13 @@ func _input(event):
   return
  if free_cam:return
  if is_instance_valid(explore.interior) and explore.interior.moving_lift():return
+ if key in [KEY_E,KEY_F] and airport_menu.available(self) and city.kai_tak.departures.local_airport(self):
+  var kai=city.kai_tak.departures
+  if key==KEY_F:
+   airport_menu.kai_mode=true
+   kai.open(self,true)
+   return
+  if kai.use(self):return
  match key:
   KEY_X:
    if cars.driving and cars.type_id==0:taxi.toggle(self)
@@ -1362,7 +1389,10 @@ func walking(dt:float,axis:Vector2,run:bool):
   footsteps_cd=.172
   sound.step(minf(moving_now*.174,1.))
  sum_distance+=player.position.distance_to(before)
- if not inside:explore.follow_gate(want,dt)
+ if not inside:
+  if is_instance_valid(city.kai_tak) and player.position.distance_squared_to(city.Kai.THR)<810000.:
+   city.kai_tak.departures.walk_in(self,before)
+  if explore.current<0:explore.follow_gate(want,dt)
 
 func footprint():
  if not shadow.visible or not avatar.visible or first:return
@@ -1488,6 +1518,16 @@ func update_camera(dt):
   if driving:desired=dolly.clear_roof(cars,tgt,desired,dt,hard_cut)
   var mask=1 if driving else 5
   cam.position=dolly.update(get_world_3d().direct_space_state,tgt,desired,dt,mask,hard_cut,driving,cars,inside and explore.current==7)
+ if inside and explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station"):
+  var cabin=explore.interior.stands.cabin
+  var coach=explore.interior.public_hall
+  if coach and coach.riding:
+   # The stair cabin is pre-built at the destination. Its local lens
+   # constraint must never pull the camera away from the moving bus.
+   cam.position=room_limit(desired)
+   dolly.valid=false
+  elif cabin and (cabin.inside(explore.interior.local()) or cabin.code=="remote"):
+   cabin.lens(cam,explore.interior.local(),first)
  if not driving and not first and cam.position.distance_to(tgt)<.846:
   avatar.visible=false
   shadow.visible=false
@@ -1511,6 +1551,10 @@ func update_camera(dt):
 
 func clocked(dt:float):
  if not loaded or panel!="":return
+ if dt<=.0 or not is_finite(dt):return
+ if not player.position.is_finite() or not is_finite(pitch) or not is_finite(yaw):
+  visit(0)
+  return
  pad.camera(self,dt)
  time+=dt
  if explore.current<0:city.air_traffic(cam.position,time)
@@ -1560,9 +1604,12 @@ func clocked(dt:float):
    notice("已接管电车    W / S 驾驶    U 自动乘坐")
   if ding.active:ding.advance(self,dt)
   else:cars.drive(dt,-movement.y,-movement.x,down(KEY_SPACE)>0.)
-  sum_distance+=prev.distance_to(player.position)
+  if player.position.is_finite():sum_distance+=prev.distance_to(player.position)
   shadow.visible=false
  else:walking(dt,movement,down(KEY_SHIFT)>0. or run_toggle)
+ if explore.current<0 and (not player.position.is_finite() or player.position.y< -4.5):
+  visit(0)
+  return
  if explore.current<0 and explore.ride_id<0 and not ding.active and taxi.stage==0 and not cars.guide:
   limits.constrain(self,walking_from)
  taxi.tick(self,dt)
@@ -1570,15 +1617,13 @@ func clocked(dt:float):
  var p=player.position
  if explore.current<0:
   atlas.update(dt,Vector2(p.x,p.z),point_way)
+  atlas.guide(self,Vector2(p.x,p.z))
   city.update_area(p)
   scenery.spread(p)
   var a=scenery.architecture
   a.doors.tick(p,a.grid(p.x,p.z),dt,not cars.driving)
   scenery.tick(dt,p)
   cars.tick(dt,p)
-  if p.y< -4.5 or not p.is_finite():
-   visit(0)
-   return
  if (fired or press_pending) and not cars.driving and not avatar.balance.active:
   press_pending=false
   if melee:melee.trigger(1.0)
@@ -1594,7 +1639,7 @@ func clocked(dt:float):
   if explore.current<0:
    last_district=explore.name_at(p)
    var coordinate=Vector2(p.x,p.z)
-   if taxi.stage==0 and point_way!=Vector2.INF and coordinate.distance_to(point_way)<11.:
+   if taxi.stage==0 and point_way!=Vector2.INF and coordinate.distance_to(point_way)<(3.5 if atlas.on_foot() else 11.):
     point_way=Vector2.INF
     notice("已到达标记点")
    for i in arrival.size():

@@ -52,6 +52,7 @@ instance uniform float power = 0.;
 instance uniform float aloft = 0.;
 instance uniform float presence=1.;
 #include "festival.gdshaderinc"
+#include "res://shaders/kai_paint.gdshaderinc"
 #include "windscreen_neo.gdshaderinc"
 
 varying vec3 body;
@@ -101,6 +102,7 @@ bool white_crest(int op,bool fin){
 	return op==0||op==1||op==2||op==8||op==20||op==27||op==32||op==42||op==58||op==59||op==62||op==28||op==7||op==23||op==35||op==49||op==37||op==56||op==3||op==22||op==26||op==61;
 }
 
+#include "res://shaders/gear_linkage.gdshaderinc"
 void vertex(){
 	body=VERTEX;
  in_cabin=0.;
@@ -111,46 +113,39 @@ void vertex(){
 	feature=int(UV2.x+.5);
 	model=int(UV2.y+.5);
 	// --- gear retract: features 12/13 fold into the belly fairing -----------
-	if(feature>=12){
-		float retract=1.-gear;
-		float gy=model==4?2.62:2.66;
-		VERTEX.y=mix(VERTEX.y,gy,retract);
-		if(abs(VERTEX.x)>2.4)VERTEX.x*=1.-.72*retract;
-		else VERTEX.z+=retract*(model==4?1.25:1.4);
-	}
+	surfaces(VERTEX,NORMAL,UV,feature,model);
+ if(feature==12 || feature==13)fold_gear(VERTEX,NORMAL,model,gear);
 	// --- wing flex: A320neo family bends over the outer 14 m ----------------
 	float span=abs(body.x);
  bool wick=feature==2 && UV.x< -1.5;
  bool wing_part=feature==3 || feature==8 || (feature==2 && span>5.4 && body.z>(model==4?16.1:20.4));
  bool engine_part=feature==5 || feature==7 || (feature>=9 && feature<=11) || (feature==2 && !wing_part && span>3.5 && span<6.2 && body.z>10. && body.z<22.);
  float raise=smoothstep(4.2,17.9,span);
- if(wing_part)VERTEX.y+=aloft*raise*raise*1.45;
- if(wick){
-  float a=high_lift*.527*(1.-smoothstep(.68,.80,UV.y));
-  float arm=.275*4.46*(1.-.71*UV.y);
-  VERTEX.y-=arm*sin(a);
-  VERTEX.z+=arm*(cos(a)-1.+.44*a);
- }
- if(feature==3 && high_lift>.0){
-  float span_weight=smoothstep(.056,.156,UV.y)*(1.-smoothstep(.68,.80,UV.y));
-  float chord=(model>=4?4.46:8.25)*(1.-.71*UV.y);
-  float arm=max(.0,UV.x-.705)*chord;
-  float a=high_lift*span_weight*.527;
-  VERTEX.y-=arm*sin(a);
-  VERTEX.z+=arm*(cos(a)-1.+.44*a);
-  VERTEX.y-=max(.0,.118-UV.x)*chord*a*.51;
- }
+ if(wing_part)VERTEX.y+=(aloft+drive.z+sign(body.x)*drive.w*.034)*raise*raise*1.45;
+ if(wick)high_lift_panel(VERTEX,NORMAL,vec2(1.,UV.y),model,high_lift);
+ if(wing_part && feature==2 && !wick)follow_track(VERTEX,model,high_lift);
+ if(feature==3)high_lift_panel(VERTEX,NORMAL,UV,model,high_lift);
  if(feature==11||feature==10){
 		float off_x=4.85*sign(VERTEX.x);
 		float off_y=1.50;
-		float a=TIME*30.*power;
+		float a=power>.0 && drive.x>.0?drive.x:TIME*30.*power;
 		vec2 ctr=vec2(off_x,off_y);
 		VERTEX.xy=ctr+mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)))*(VERTEX.xy-ctr);
 	}
 	// Rotate the fan about its local axle before translating the full assembly.
  if(engine_part){
+  // Retain the nacelle datum. Broaden the existing fairing about its spar
+  // and blend the upper joint into the wing, also on the two coarser LODs.
+  float mount_z=body.z-(model==4?12.96:17.46);
+  bool pylon=feature==2 && abs(span-4.85)<.21 && mount_z>-.03 && mount_z<4.02 && body.y>2.18 && body.y<3.25;
+  float join=pylon?smoothstep(2.55,3.1,body.y):0.;
+  if(pylon){
+   VERTEX.x+=sign(body.x)*(span-4.85)*(.47+.43*join);
+   VERTEX.y+=.124*join-.046*(1.-join);
+   VERTEX.z-=.38*(1.-smoothstep(.33,1.71,mount_z));
+  }
   float root=smoothstep(4.2,17.9,4.85);
-  VERTEX.y+=aloft*root*root*1.45;
+  VERTEX.y+=drive.y*(1.-join)+(aloft+drive.z+sign(body.x)*drive.w*.034)*root*root*1.45;
  }
  local_n=NORMAL;
 	wn=normalize(MODEL_NORMAL_MATRIX*NORMAL);
@@ -241,6 +236,7 @@ vec3 nb_body(vec3 rgb,int scheme,float t,float b,float z,float aa,float sweep,ve
 }
 
 void fragment(){
+ if(gear<.015 && (feature==12 || feature==13)) discard;
 	// presence stipple (same ordered pattern as the legacy shader)
 	if(presence<.9999){
 		float sample_id=fract(52.982*fract(dot(floor(FRAGCOORD.xy),vec2(.06711056,.00583715))));
@@ -397,7 +393,7 @@ void fragment(){
 		darken+=.36*edge(wr-.020,aa)*row;
 		darken+=.11*edge(wr,aa)*row;
 		window=max(window,win);
-		lamps+=vec3(1.,.727,.414)*night*win*(.20+seat*.72);
+		lamps+=vec3(1.,.727,.414)*((.36+.64*night)*1.19)*win*(.34+seat*.72);
 
   // Recessed painted frames, gasket and an opening onto the physical flight deck.
   if(z<3.82){
@@ -446,6 +442,7 @@ void fragment(){
 
 		// ---- global form shading -------------------------------------------
 		rgb=festival(rgb,z,full,arc,rad,side);
+  if(edition>=21.)rgb=kai_body(z,b,arc,side,full,true);
   float facing=sat(.5+.5*local_n.y);
 		darken+=.105*(1.-facing)*sat(1.-abs(z/full-.46)*8.);
 		darken+=.126*sat(-local_n.y)+.082*sat(-local_n.y)*band(z-full*.5,9.,10.);
@@ -454,6 +451,7 @@ void fragment(){
 		rgb*=1.-min(.861,darken);
 		// windows: sky/ground reflection, glaze and highlight
 		float cockpit=step(z,3.36)*window;
+  lamps+=cockpit*vec3(.054,.082,.096);
 		vec3 glaze=vec3(.012,.018,.026)+landscape*(.157+.474*cockpit);
 		float highlight=.23*band(n.y-.423,.06,.133)+.745*pow(max(.0,dot(normalize(vec3(-.088,.447,-.88)),ray)),46.);
 		glaze+=cockpit*(.024+highlight)*vec3(.357,.529,.637);
@@ -526,7 +524,8 @@ void fragment(){
 		vec4 crest=texture(fleet_fins,(tile0+qt)/8.);
 		if(white_crest(op,fin))crest.rgb=white;
 		if(min(q.x,q.y)>.0&&max(q.x,q.y)<1.&&scheme!=6&&scheme!=12)rgb=mix(rgb,crest.rgb,crest.a);
-		// rudder hinge, leading-edge de-ice strip and the root fairing shadow
+		if(edition>22.)rgb=kai_fin(vec2(.47+(z_mid-z)/4.35+.27*(y_norm-.5),y_norm));
+  // rudder hinge, leading-edge de-ice strip and the root fairing shadow
 		darken+=.40*band(UV.x-(.834-.145*(1.-rise)),.0022,aa*.30);
 		darken+=.18*band(UV.x-.042,.006,aa*.25);
 		darken+=.22*band(UV.x-.955,.012,aa*.5);
@@ -558,6 +557,7 @@ void fragment(){
    vec3 tipcol=mix(paint,stripe,.87*band(wave-.201,.034,.009));
    if(op==28)tipcol=mix(paint,stripe,smoothstep(.56,.583,wave+.24*tc*tc));
    if(op==1)tipcol=mix(stripe,paint,smoothstep(.23,.248,wave-.18*tc*tc));
+   if(edition>22.)tipcol=vec3(.483,.004,.022);
    tipcol=mix(tipcol,vec3(.59,.61,.63),lip);
    rgb=mix(rgb,tipcol,tip);
    metal=mix(metal,.16+.63*lip,tip);
@@ -579,6 +579,7 @@ void fragment(){
 		if(op==15||op==13||op==29||op==51)rgb=mix(rgb,stripe,band(axial-1.02,.065,aa)*.92);
 		if(op==1)rgb=.79*white;
   if(op==58)rgb=mix(vec3(.05,.012,.105),paint,.53);
+  if(edition>22.)rgb=white;
   darken+=.36*band(axial-2.56,.012,aa)+.30*band(axial-.34,.010,aa);
 		rgb*=1.-darken;
 		metal=.20;spec=.29;cc=.45;
@@ -594,14 +595,46 @@ void fragment(){
 	}else if(part==12){
 		rgb=mix(pow(COLOR.rgb,vec3(2.2)),vec3(.33,.35,.37),.5);
 		metal=.66;spec=.345;cc=.28;
+  if(UV.x< -4.){
+   float r=UV.y;
+   float phase=body.z<14.?nose_leg.y:truck.z;
+   float angle=atan(body.y-(body.z<14.?.38:.56),body.z-(body.z<14.?5.07:17.71)+.00001)+phase;
+   float spokes=smoothstep(.29,.72,cos(angle*10.))*band(r-.362,.056,.024);
+   float bolts=smoothstep(.51,.87,cos(angle*12.))*band(r-.249,.019,.015);
+   rgb=vec3(.52,.544,.55)*(.74+.244*band(r-.443,.026,.013)-.66*spokes+.34*bolts-.47*band(r-.143,.027,.022));
+   spec=.41;metal=.54;
+  }else if(UV.x< -2.){
+   rgb=pow(COLOR.rgb,vec3(2.2));
+   float h=body.y;
+   float z0=body.z-(body.z<14.?5.07:17.71);
+   float seam=band(abs(z0)-.248,.009,.009)*band(h-1.876,.37,.029);
+   rgb*=1.-.18*seam;
+   metal=.27;spec=.371;
+  }
 	}else if(part==13){
-		rgb=vec3(.055,.058,.063);
-		spec=.722;metal=.0;cc=.0;
-		rgb*=.81+.23*grain;
-		rgb*=1.-.533*band(tile(UV.y,.059),.006,aa);
+  vec3 axle=vec3(body.z<14.?.25:3.795,body.z<14.?.38:.56,body.z<14.?5.07:17.71);
+  vec2 point=(body.yz-axle.yz)/axle.y;
+  float r=length(point);
+  float shoulder=abs(UV.y);
+  float phase=body.z<14.?nose_leg.y:truck.z;
+  float speed=body.z<14.?nose_leg.z:truck.w;
+  float t=UV.x-phase;
+  float aa0=clamp(fwidth(UV.y),.004,.26);
+  float grooves=min(abs(shoulder-.51),abs(shoulder-.173));
+  float cuts=(1.-smoothstep(.032,.051+aa0,grooves))*(1.-smoothstep(.09,.24,aa0));
+  float rib=band(r-.599,.012,.018)+band(r-.844,.011,.021);
+  float mark=band(r-.725,.063,.027)*smoothstep(.92,.98,cos(t*31.))*(1.-speed);
+  rgb=vec3(.038,.04,.043)*(.87+.13*grain+.36*rib+.85*mark+.49*smoothstep(.83,.99,r)-.76*cuts);
+  spec=.645+.247*cuts;metal=.013;cc=.0;
 	}else{
 		// fairings, pylons, flap-track canoes, aerials
 		rgb=vec3(.78,.81,.83);
+  float bracket=body.z-(model==4?12.96:17.46);
+  if(part==2 && abs(abs(body.x)-4.85)<.21 && bracket>-.03 && bracket<4.02 && body.y>2.18 && body.y<3.25){
+   float seam=band(bracket-1.44,.017,.016)+band(body.y-2.644,.013,.012);
+   rgb=mix(vec3(.244,.299,.334),vec3(.633,.673,.71),smoothstep(2.32,2.84,body.y));
+   rgb*=1.-.39*seam-.24*smoothstep(2.89,3.15,body.y);
+  }
 		darken+=.08*(1.-sat(.5+.5*local_n.y));
 		rgb*=1.-darken;
 		metal=.22;spec=.30;
@@ -611,14 +644,19 @@ void fragment(){
  if(part==1||part==6||part==7){
   float coated=(edition>.5 && edition<2.5)?0.:1.-window;
   float sheen=pow(max(.0,1.-abs(dot(n,eye))),2.);
-  float rim=exp(-abs(ray.y-.047)*11.);
+  float rim=exp2(-abs(ray.y-.047)*12.);
   float hv=smoothstep(-.20,.23,ray.y);
   vec3 env=landscape*(.046+.141*sheen)+vec3(.042,.053,.067)*rim;
-  rgb*=1.-coated*(.098+.091*(1.-hv));
+  // Diffuse falloff on the belly and a soft reflected sky edge at grazing angles.
+  float wrap=smoothstep(-.72,.54,n.y);
+  float sky_edge=ray.y-.53+.086*ray.x-.062*ray.z;
+  float width=.106+min(.38,fwidth(ray.y));
+  env+=vec3(.075,.085,.107)*exp2(-sky_edge*sky_edge/(width*width))*(.106/width)*(.57+sheen);
+  rgb*=1.-coated*(.081+.116*(1.-hv)+.172*(1.-wrap));
   lamps+=coated*env*(1.-.91*night);
-  spec=mix(spec,.257+.065*grain-.051*sheen,coated);
-  cc=mix(cc,.57,coated);
-  metal=mix(metal,.075,coated);
+  spec=mix(spec,.256+.026*grain-.031*sheen,coated);
+  cc=mix(cc,.49,coated);
+  metal=mix(metal,.028,coated);
   if(part==6){
    float u=UV.x;
    float v=UV.y;
@@ -637,8 +675,9 @@ void fragment(){
    spec-=.085*trim;
   }
  }
+ if(feature==13)rgb=tyre_finish(UV,body.z);
  ALBEDO=rgb*(.985+.033*grain);
-	ROUGHNESS=spec+.041*(grain-.49);
+	ROUGHNESS=spec+.021*(grain-.49);
 	METALLIC=metal;
 	CLEARCOAT_ROUGHNESS=.267;
 	CLEARCOAT=cc*(1.-lettering*.8);

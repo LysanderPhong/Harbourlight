@@ -10,6 +10,7 @@ var kind=""
 var origin=Vector3.ZERO
 func install(t,area:String):
  hall=t
+ annex=true
  kind=area
  t.add_child(self)
  setup(t.e)
@@ -28,6 +29,7 @@ func build():
   "aisles":
    enclosure(32,124,48,128,15.15,2)
    gallery_roof(false)
+   preload("res://scripts/hkia_t1/t2_concourse.gd").new().constellation(self,false)
    for i in 5:counter(73.,56.+16.*i,"GHJKL"[i],false)
    way(pt(39.,4.4,69.),PI,"G  H  J  K  L     旅客登記","Check-in     •     Terminal 1")
    way(pt(100.,4.4,60.),0.,"A – F     ↓    離港檢查","Departures    /    Security")
@@ -48,7 +50,7 @@ func build():
      plant(q+Vector3(0,0,1.96),1.52)
    # Absorb the former airfield proxy behind an exterior arrivals kerb.
    box(pt(-452.5,-.487,0.),Vector3(71.,.843,288.),"6e7376",PANEL)
-   box(pt(-241.5,-.487,0.),Vector3(71.,.843,288.),"6e7376",PANEL)
+   box(pt(-241.5,-.487,-36.),Vector3(71.,.843,216.),"6e7376",PANEL)
    for side0 in [-1.,1.]:box(pt(-347.,-.487,108.*side0),Vector3(140.,.843,72.),"6e7376",PANEL)
    arrivals_two()
    for i in 4:
@@ -95,7 +97,9 @@ func build():
     for j in [-4.5,4.5]:post(f+Vector3(0,-2.,j),.117,2.44,INOX)
     if hall.boards:hall.boards.place(f-Vector3.RIGHT*.18,-PI*.5,9.81,4.11)
    way(pt(-391.,5.28,0.),PI*.5,"一號客運大樓    機場快綫","Terminal 1      Airport Express")
-   lift(-291.,-6.,"L1    旅客捷運系統","APM    /    All gates")
+   lift(-291.,-6.,"L1    旅客捷運系統","APM   /   305 – 352   •   T1")
+   preload("res://scripts/hkia_t1/t2_concourse.gd").new().build(self)
+  "sat":preload("res://scripts/hkia_t1/t2_satellite.gd").new().build(self)
   "mid":
    enclosure(1724,1776,-357,357,11.,0)
    lift(1750.,-6.,"L1   旅客捷運系統","APM    /    T1")
@@ -202,7 +206,9 @@ func way(at,yaw,title,sub):
  for s in [-2.92,2.92]:
   var stem=at+b0*Vector3(s,.66,0)
   var limit=stem.y+5.1
-  if kind=="T2" or (at.x>=32. and at.x<124.):limit=origin.y+ceiling(stem.z-origin.z,kind=="T2")
+  if kind=="sat" or (kind=="T2" and stem.z-origin.z>80.):
+   limit=origin.y+preload("res://scripts/hkia_t1/t2_envelope.gd").anchor(stem.x,stem.z-origin.z)
+  elif kind=="T2" or (at.x>=32. and at.x<124.):limit=origin.y+ceiling(stem.z-origin.z,kind=="T2")
   elif kind=="mid":limit=origin.y+11.8
   elif kind=="east":limit=origin.y+10.2
   elif kind=="west":limit=origin.y+11.45
@@ -278,6 +284,7 @@ func enclosure(x0:float,x1:float,z0:float,z1:float,roof_y:float,gap:int):
    if gap==1 and s>0.:
     # Main hall curtain wall already borders both sides of this junction.
     box(pt(146.7,8.79,z1),Vector3(14.6,.821,.21),MILK,PANEL)
+   elif kind=="T2" and s>0.:glass(pt(-366.5,0.,72.),101.,roof_y,.0)
    elif kind=="bus" and s<0.:bus_frontage()
    else:glass(pt(x,0,z+length*s*.5),w,roof_y,.0)
   if kind in ["mid","east"]:
@@ -471,29 +478,11 @@ func gate(id:int,x:float,z:float,yaw:float,full=true):
  var ax=Basis(Vector3.UP,yaw)
  var code=str(id)
  hall.gate_at[code]=Vector2(x,z)
- var width=4. if full else 2.53
- block(at+Vector3.UP*.491,Vector3(width,.982,.924),MILK,PANEL,yaw)
- box(at+Vector3.UP*1.05,Vector3(width+.16,.142,1.115),INOX,MARBLE,yaw)
- box(at+ax*Vector3(0,.65,.485),Vector3(width-.14,.574,.043),BLUE,PANEL,yaw)
- var accent="15635f" if id<=12 else "9b6633" if id<=21 else "364979" if id<=40 else "346177" if id<=80 else "67495a"
- var badge=hall.logo_board(at+ax*Vector3(0,.65,.515),yaw,1.49,.42)
- badge.visible=false
- hall.gate_logos[code]=badge
- box(at+ax*Vector3(0,.19,.47),Vector3(width-.09,.24,.063),accent,PANEL,yaw)
- # Stand the support mullion just outside the display. The old inward offset
- # put its front face in front of the board and covered part of the flight text.
- var pillar=at-ax.x*(width*.5+.34)
- box(pillar+Vector3.UP*2.14,Vector3(.38,4.28,.631),INOX,METAL,yaw)
- var board=at+Vector3.UP*3.213
- box(board,Vector3(width+.294,1.65,.247),BLUE,PANEL,yaw,.28)
- strip(board+ax*Vector3(0,.796,.14),Vector3(width+.29,.056,.026),SUN,1.2,yaw)
- text3(code,board+ax*Vector3(0,.311,.142),.661,SUN,yaw,width)
- hall.gate_type(code,board+ax*Vector3(0,-.398,.142),yaw,width)
+ preload("res://scripts/hkia_t1/gate_furniture.gd").counter(self,code,at,yaw,full)
  if not full:return
+ var accent="15635f" if id<=12 else "9b6633" if id<=21 else "364979" if id<=40 else "346177" if id<=80 else "67495a"
+ var board=at+Vector3.UP*3.213
  for s in [-1.,1.]:
-  var reader=at+ax.x*(s*3.24)
-  block(reader+Vector3.UP*.527,Vector3(.41,1.054,1.88),INOX,METAL,yaw)
-  strip(reader+ax*Vector3(0,.893,.946),Vector3(.273,.049,.051),JADE)
   for row in 3:
    var chairs=at+ax*Vector3(9.*s,0,1.62+row*1.711)
    seats(chairs,7,yaw,accent if row!=1 else "6b8089",false)

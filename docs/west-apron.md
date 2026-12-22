@@ -32,6 +32,6 @@
 | A380-800 | 72.73 × 79.75 × 24.09 | [Airbus，第 34–35 页](https://www.aircraft.airbus.com/sites/default/files/2025-12/AC_A380_20251201.pdf) | [阿联酋新涂装](https://www.emirates.com/media-centre/emirates-unveils-new-signature-livery-for-its-fleet/)、[ANA 蓝色海龟](https://thepointsguy.com/news/ana-gets-its-first-a380/)、阿提哈德 |
 | 787-9 | 沿用原有机型 | 原机坪模型 | 阿提哈德赛车配色，ANA 保留常规版 |
 
-三视图侧面、俯视、正面投影与图纸掩膜的交并比依次为 747 的 0.921 / 0.945 / 0.726、A340 的 0.896 / 0.903 / 0.732、A380 的 0.907 / 0.922 / 0.736。图纸含标注和剖面线，正面细件误差较大。数值只用于轮廓检查。题字、彩绘、尾部弧线和位置均为照片估算，旧华航题字使用[霞鹜文楷](https://github.com/lxgw/LxgwWenKai)生成字形。特殊涂装为游戏近似，未使用实拍照片作纹理。
+三视图侧面、俯视、正面投影与图纸掩膜的交并比依次为 747 的 0.921 / 0.943 / 0.722、A340 的 0.896 / 0.903 / 0.732、A380 的 0.907 / 0.921 / 0.736。图纸含标注和剖面线，正面细件误差较大。数值只用于轮廓检查。题字、彩绘、尾部弧线和位置均为照片估算，旧华航题字使用[霞鹜文楷](https://github.com/lxgw/LxgwWenKai)生成字形。特殊涂装为游戏近似，未使用实拍照片作纹理。
 
 [马汉标志](https://commons.wikimedia.org/wiki/File:Mahan_Air_Logo.png) 和 [星盟标志](https://commons.wikimedia.org/wiki/File:Star_Alliance_Logo.svg) 分别按原文件及 GDilemma 重绘版本核对。商标归各自权利人，项目与相关公司无隶属或赞助关系。

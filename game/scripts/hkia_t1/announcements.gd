@@ -20,6 +20,7 @@ const SPEAKERS={
  "boarding":["登机广播","BOARDING CALL"],
  "checkin":["值机广播","CHECK-IN"],
  "captain":["机长广播","CAPTAIN"],
+ "deck":["驾驶舱广播","FLIGHT DECK"],
  "crew":["乘务长广播","CABIN CREW"],
 }
 const FIXED_SPEAKER={
@@ -194,6 +195,8 @@ func _digits(d:String,lang:String)->Array:
  return out
 
 func _make(id:String,info:Dictionary)->Dictionary:
+ if EXTRA_CREW.has(id):
+  return {"id":id,"kind":"cabin","speaker":"crew","zh":EXTRA_CREW[id],"en":FIELD_PA[id],"parts":["99_ding","gap:0.04","field_"+id]}
  var digits=str(info.digits)
  var code=str(info.code)
  var dz=str(info.dest_zh)
@@ -259,7 +262,7 @@ func _make(id:String,info:Dictionary)->Dictionary:
 
 # Optional local excerpts live outside the PCK. Only known 22.05 kHz mono PCM slots.
 func _local_clip(tag:String)->String:
- if not tag in ["99_hk_final_call","99_cn_final_call","99_hk_descent","99_cn_descent","99_hk_landing","99_cn_landing","99_en_landing","99_cx_welcome"]:return tag
+ if not tag in ["99_hk_final_call","99_cn_final_call"]:return tag
  var key="live_"+tag
  if frag_cache.has(key):return key
  var folder=OS.get_executable_path().get_base_dir().path_join("LocalPA")
@@ -273,11 +276,38 @@ func _local_clip(tag:String)->String:
  frag_cache[key]=data
  return key
 
-func trilingual(ann,info):
+# Edited live calls are deliberately independent of route and tail number.
+const EXTRA_CREW={
+ "exits":"紧急出口上方有标志，过道地板设有指引灯。",
+ "service":"乘务员稍后会到座位旁询问您的饮品选择。",
+ "collection":"我们将最后一次经过客舱，回收饮料罐和杯子。",
+ "stow":"即将着陆，请收好随身行李并系好安全带。"
+}
+const FIELD_PA={
+ "exits":"Look for the signs above emergency exits and the aisle lights that lead to them.",
+ "service":"Our crew will be taking your drink orders shortly.",
+ "collection":"We will make one last pass through the cabin to collect cups, cans and glasses.",
+ "stow":"As we prepare to land, please secure your carry-on items and fasten your seat belt.",
+ "landing":"Please stay buckled in your seat until we park at the gate and the seat belt sign goes out.",
+ "thankyou":"Before leaving, check the seat pocket, overhead bin and space under your seat for belongings.",
+ "takeoff":"Cabin crew, prepare for departure.",
+ "safety":"Please remain seated with your seat belt securely fastened whenever the seat belt sign is on.",
+ "descent":"We've begun our initial descent. If you haven't already, please do buckle up.",
+ "welcome_cabin":"Thank you so much. Enjoy the flight."
+}
+func playback_parts(ann,info):
  var parts=["99_ding","gap:0.04"]
- if ann.id=="welcome_cabin" and info.code=="CX":
-  var cx=_local_clip("99_cx_welcome")
-  if cx=="live_99_cx_welcome":return parts+[cx,"gap:0.205","99_cn_welcome_cabin"]
+ if ann.kind=="cabin":
+  # Never fall back to a mixed-language playlist, including local CX overrides.
+  var id=ann.id
+  if FIELD_PA.has(id) and FileAccess.file_exists("res://audio/pa_field_"+id+".hkd"):
+   ann.en=FIELD_PA[id]
+   if id=="descent":ann.speaker="deck"
+   if id=="landing":ann.speaker="crew"
+   return parts+["field_"+id]
+  for prefix in ["99_en_","en_"]:
+   if FileAccess.file_exists("res://audio/pa_"+prefix+id+".hkd"):return parts+[prefix+id]
+  return []
  for lang in ["hk","cn","en"]:
   var prefix="99_"+lang+"_"
   var tag=prefix+ann.id
@@ -301,7 +331,7 @@ func trilingual(ann,info):
 func announce(id:String,info:Dictionary,ctx:String=""):
  _stop_current()
  var ann=_make(id,info)
- ann.parts=trilingual(ann,info)
+ ann.parts=playback_parts(ann,info)
  var stream=_compose(ann.parts)
  var dur=0.
  if stream!=null and stream.data.size()>1000 and not muted:
@@ -431,14 +461,18 @@ func _build_cues(tr)->Array:
  return [
   {"id":"welcome","kind":"welcome_cabin","frm":1.4,"to":9.5},
   {"id":"safety","kind":"safety","frm":15.8,"to":maxf(22.,take-16.)},
+  {"id":"exits","kind":"exits","frm":38.,"to":minf(58.,take-49.)},
   {"id":"taxi","kind":"taxi","frm":maxf(22.,take*.40),"to":maxf(28.,take-14.)},
   {"id":"taxi2","kind":"taxi2","frm":maxf(26.,take*.66),"to":maxf(32.,take-20.)},
-  {"id":"takeoff","kind":"takeoff","frm":take-8.5,"to":take+4.0},
+  {"id":"takeoff","kind":"takeoff","frm":take-6.0*tr.PLAYBACK,"to":take+4.0},
   {"id":"climb","kind":"climb","frm":cruise+1.0,"to":cruise+18.0},
+  {"id":"service","kind":"service","frm":cruise+52.,"to":minf(cruise+90.,ps-50.)},
   {"id":"scenic","kind":"scenic","frm":ps-13.0,"to":ps+3.0},
+  {"id":"collection","kind":"collection","frm":ap-168.,"to":ap-136.},
+  {"id":"stow","kind":"stow","frm":ap-47.,"to":ap-33.},
   {"id":"descent","kind":"descent","frm":ap-99.0,"to":ap-40.0},
-  {"id":"landing","kind":"landing","frm":ap+1.8,"to":ap+12.0},
-  {"id":"thankyou","kind":"thankyou","frm":maxf(land-10.5,ap+8.0),"to":end-1.0},
+  {"id":"landing","kind":"landing","frm":ap+2.4*tr.PLAYBACK,"to":minf(land,ap+18.)},
+  {"id":"thankyou","kind":"thankyou","frm":maxf(land-6.,ap+19.),"to":end-1.0},
  ]
 
 func _tick_flight(g,dt):
@@ -456,7 +490,7 @@ func _tick_flight(g,dt):
   flight_suppress=0.
   flight_announced=0
   _cues=_build_cues(tr)
- var jump=(c<flight_last_clock-.6) or (c-flight_last_clock>1.4)
+ var jump=(c<flight_last_clock-.6) or (c-flight_last_clock>maxf(1.4,dt*tr.time_scale+.35))
  var boosting=bool(tr.get("hold_boost"))
  if jump:
   if not cur.is_empty():_stop_current()
@@ -474,7 +508,12 @@ func _tick_flight(g,dt):
   if c>float(cue.to):
    flight_fired[cue.id]=true
    continue
-  if c>=float(cue.frm):eligible.append(cue)
+  if c>=float(cue.frm):
+   # Leave enough real time for the takeoff call at the faster baseline.
+   if cue.id in ["taxi","taxi2"]:
+    if tr.take-c<13.*tr.PLAYBACK:continue
+    if tr.take>=87. and not flight_fired.has("exits"):continue
+   eligible.append(cue)
  if eligible.is_empty():return
  eligible.sort_custom(func(a,b):return float(a.frm)<float(b.frm))
  var pick=eligible.back()
@@ -482,6 +521,7 @@ func _tick_flight(g,dt):
   if r.id!=pick.id:flight_fired[r.id]=true
  flight_fired[pick.id]=true
  announce(pick.kind,_info(t),"cabin")
+ flight_wait=1.6
  flight_announced+=1
 
 # --------------------------------------------------------------------------- drawing
@@ -551,7 +591,7 @@ func _draw_hud(w:float,h:float):
  panel.draw_string(BOLD,Vector2(x+24.,y+31.),no+"   ·   "+dz+"  "+de,HORIZONTAL_ALIGNMENT_LEFT,cw-190.,22,PAPER)
  # phase + time scale
  panel.draw_string(BOLD,Vector2(x+24.,y+66.),str(tr.phase),HORIZONTAL_ALIGNMENT_LEFT,cw-180.,28,PAPER)
- var sc=float(tr.get("time_scale"));var hold=bool(tr.get("hold_boost"))
+ var sc=float(tr.get("time_scale"))/tr.PLAYBACK;var hold=bool(tr.get("hold_boost"))
  if sc>1.06:
   var tag=("×%.1f 快进" if hold else "×%.1f 倍速")%sc
   var tw=BOLD.get_string_size(tag,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x

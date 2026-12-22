@@ -146,6 +146,7 @@ void fragment(){
  if(any(isnan(c))||any(isinf(c))){c=vec3(.215);}
  if(any(isnan(e))||any(isinf(e))){e=vec3(0.);}
  if(style>=13)SPECULAR=.195;
+ if(style==1){float aerial=smoothstep(40.,215.,CAMERA_POSITION_WORLD.y-world.y);r=max(r,.8*aerial);m*=1.-.86*aerial;e*=1.-.53*aerial;}
  ALBEDO=clamp(c,vec3(.0001),vec3(1.));METALLIC=m;ROUGHNESS=r;EMISSION=clamp(e,vec3(0.),vec3(5.));
  CLEARCOAT=0.;CLEARCOAT_ROUGHNESS=.45;
  if(style==10){

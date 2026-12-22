@@ -74,6 +74,26 @@ func setup(c):
   for i in station.gates.size():station.gates[i]=int(station.gates[i])
   for i in station.lines.size():station.lines[i]=int(station.lines[i])
  codes=data.by_code
+ var kat=stops[int(codes.KAT)]
+ kat.cn="启德机场"
+ kat.zh="啟德機場"
+ kat.en="Kai Tak Airport"
+ for idx in kat.gates:
+  var gate=doors[idx]
+  var axis=preload("res://scripts/hkia_t1/kai_tak.gd").R
+  var p=preload("res://scripts/hkia_t1/kai_tak.gd").at(180. if gate.ref=="C" else 220.,0.,-699.)
+  gate.x=p.x
+  gate.z=p.z
+  gate.s=1.
+  gate.yaw=atan2(axis.x,axis.z)
+  gate.spawn=[p.x+axis.x*4.64,p.z+axis.z*4.64]
+  gate.label="啟德機場   Kai Tak Airport"
+  collars.erase(str(idx))
+ kat.xy=[doors[kat.gates[0]].x,doors[kat.gates[0]].z]
+ kat.exits=[]
+ for idx in kat.gates:
+  var gate=doors[idx]
+  kat.exits.append([gate.ref,gate.x,gate.z,gate.label,gate.node])
  # Kowloon E4 on the Elements side of Nga Cheung Road. Move the module,
  # walk-up axis and exit together, before indexing any spatial cells.
  var kow=gate_id(int(codes.KOW))

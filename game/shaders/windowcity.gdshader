@@ -62,7 +62,10 @@ void fragment(){
   col*=.775+.225*shadow;
   col=mix(col,vec3(.198,.288,.339)*(.178+.57*q),window);
   emission=glass*.367*window*(.221+.886*q);
-  emission+=window*step(.612,q)*night*mix(white,vec3(.436,.773,1.),t)*(.71+q*.79);
+  float strip=1.-smoothstep(.026,.13+grad.y,abs(fract(cells.y)-.72));
+  float unit=hash(floor(cells*vec2(.33,1.))+seed.y);
+  emission*=1.-night*.66;
+  emission+=window*smoothstep(.51,.65,q*.58+unit*.42)*night*mix(white,vec3(.436,.773,1.),t)*(.13+.36*strip)*(.44+.6*unit);
   rough=mix(.84,.207,window);
  }else if(k<1.5){
   col*=.711+.814*texture(grain,uv*.059).r;

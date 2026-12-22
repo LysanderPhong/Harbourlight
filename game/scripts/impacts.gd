@@ -420,6 +420,7 @@ func people_step(who:Dictionary,player_pos:Vector3,delta:float):
   var browse=apart<144. and who.cool<=.0 and rain<.1 and who.gait<.08 and who.seed<2.61 and ((who.arrived or who.has("window")) and who.hold>.51 or wait_here and host.d.crossings.phase(who.cross_at)<15.6)
   if browse and not m.onboard:m.journey_read(host.b,"chat" if who.seed<1.3 else "article",.0,who.seed*.35)
   elif not browse and m.onboard:m.stop_reading()
+  if apart<36. or m.social>.0:m.observe(player_pos,elapsed,not browse and apart<36.)
   if not browse and reuse and m.distant.sample(m,elapsed,who.gait,apart>1700.):return
   m.animate(elapsed,who.gait,false,false,.0)
 

@@ -417,6 +417,35 @@ func mesh_from(path:String,region=null) -> ArrayMesh:
   arr[Mesh.ARRAY_INDEX]=buf.slice(offset,offset+ni*4).to_int32_array()
   offset+=ni*4
   var levels=streams.lookup(stem,idx,v,ni)
+  if stem.begins_with("a333_") and key=="flightdeck":
+   # Keep the lower console and upper rear bulkhead inside the curved shell.
+   var deck=arr[Mesh.ARRAY_VERTEX]
+   for i in deck.size():
+    var p=deck[i]
+    var limit=lerpf(1.06,1.51,smoothstep(1.86,3.21,p.z))-.31*smoothstep(6.35,6.85,p.y)
+    p.x=clampf(p.x,-limit,limit)
+    deck[i]=p
+   arr[Mesh.ARRAY_VERTEX]=deck
+  if path=="res://world/territory/b1108.hkm" and key in ["facade","roof"]:
+   # A single 330 m hillside footprint was extruded down 183 m.
+   var ids=arr[Mesh.ARRAY_INDEX]
+   var kept=PackedInt32Array()
+   for i in range(0,ids.size(),3):
+    var bad=false
+    for j in 3:
+     var p=arr[Mesh.ARRAY_VERTEX][ids[i+j]]
+     if absf(p.y-296.565)<.01 and absf(p.x-5487.)<195. and absf(p.z+11490.)<195.:bad=true
+    if not bad:
+     for j in 3:kept.append(ids[i+j])
+   arr[Mesh.ARRAY_INDEX]=kept
+   levels={}
+  if key=="aero_nb" and stem in ["a20n_0","a20n_1","a20n_2","a21n_0","a21n_1","a21n_2"]:
+   var gear=preload("res://scripts/hkia_t1/narrow_gear.gd").new()
+   gear.rebuild(arr,4 if stem.begins_with("a20n") else 5,int(stem.right(1)))
+   levels={}
+  if path=="res://world/territory/b1586.hkm" and key in ["facade","roof"]:
+   preload("res://scripts/hkia_t1/t2_airside.gd").clear_lots(arr)
+   levels={}
   preload("res://scripts/tree_canopy.gd").refine(stem,key,arr,levels)
   if region!=null and path.begins_with("res://world/territory/d") and key in ["road","walk"]:
    if preload("res://scripts/pavement_grade.gd").conform(path,key,arr,region):levels={}

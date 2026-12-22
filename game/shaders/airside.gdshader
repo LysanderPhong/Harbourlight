@@ -207,7 +207,7 @@ void fragment(){
  }
  if(style==0){
   vec2 apron=v.xz;
-  float lane=texture(taxi_lane,(apron+vec2(512.,900.))/vec2(3200.,1800.)).r;
+  float lane=texture(taxi_lane,(apron+vec2(768.,900.))/vec2(textureSize(taxi_lane,0))).r;
   bool remote=(apron.x>66. && apron.x<3400. && abs(abs(apron.y)-635.)<48. && (apron.x<1925. || apron.x>2130.));
   remote=remote || (apron.x>409. && apron.x<543. && apron.y< -498. && apron.y> -598.);
   remote=remote || (apron.x>819. && apron.x<1702. && abs(abs(apron.y)-455.)<48.);
@@ -233,7 +233,8 @@ void fragment(){
  ALBEDO=base;
  NORMAL=normalize((VIEW_MATRIX*vec4(normal,0.)).xyz);
  METALLIC=metal;
- SPECULAR=spec;
- ROUGHNESS=clamp(rough,.218,.938);
+ float flight_height=smoothstep(22.,195.,CAMERA_POSITION_WORLD.y);
+ SPECULAR=spec*(1.-.67*flight_height);
+ ROUGHNESS=mix(clamp(rough,.218,.938),clamp(rough,.71,.938),flight_height);
  EMISSION=lum;
 }

@@ -22,6 +22,10 @@ static func add_services(schedule):
   if f[10]==5 and not FileAccess.file_exists("res://art/livery_titles/alliance.svg.hkd"):continue
   if f[10]==7 and not FileAccess.file_exists("res://art/livery_titles/mahan.png.hkd"):continue
   schedule.append(f)
+ # Append after all existing services so saved flight indices stay stable.
+ var pairs=load("res://scripts/hkia_t1/kai_departures.gd").new()
+ pairs.setup(load("res://scripts/hkia_t1/kai_tak.gd"))
+ pairs.append_inbound(schedule)
 
 const extensions=["13","16","19","23","24","35","36"]
 func port_key(id):
@@ -86,6 +90,7 @@ func init(t):
     var row=t.schedule[t.day_picks[code]]
     model=model_id(row)
     item[1]=KEYS[model]
+    preload("res://scripts/hkia_t1/aircraft_lights.gd").attach(jet,model)
     jet.mesh=t.b.model(item[1]+"_"+str(item[2]))
     jet.set_instance_shader_parameter("carrier",float(carrier(row)))
     repaint(jet,row)
@@ -117,7 +122,7 @@ func init(t):
   var center=pos*Vector3(0,0,32.)
   var clear=true
   for other in static_fleet:
-   if (other.position+other.basis.z*32.).distance_to(center)<72.:
+   if (other.position+other.basis.z*32.).distance_to(center)<(46. if int(code)>=305 and int(code)<=352 else 72.):
     clear=false
     break
   if not clear:continue
@@ -193,6 +198,7 @@ func acquire(t,kind,line):
 func minutes(row):
  return int(row[0].left(2))*60+int(row[0].right(2))
 func carrier(row):
+ if row.size()>15 and (row[9]=="KAI" or row[6]=="KAI"):return row[13]
  return preload("res://scripts/flights.gd").paint(row[1].left(2))
 # Fictional assignment in the published in-game timetable. Edition zero clears pooled jets.
 const EDITIONS={"JX 234":1,"JX 236":2,"CI 602":3,"CI 910":3,"CX 255":4,"CX 105":4,"CX 880":4,"CX 524":4,
@@ -201,7 +207,7 @@ const EDITIONS={"JX 234":1,"JX 236":2,"CI 602":3,"CI 910":3,"CX 255":4,"CX 105":
 const THEMES=["","空山基 · 银","空山基 · 金","碳纤维","翠峰维港","星夜","紫荆","群岛","白海豚","梅园","春日花海","云端派对"]
 # Heritage, Star Alliance, Alps, Flying Honu, Golden Dunes and McLaren.
 static func is_painted(row):
- return EDITIONS.has(row[1]) or scheme(row) in [3,5,6,9,10,11]
+ return (row.size()>15 and (row[14]>0 or row[13]>=91)) or EDITIONS.has(row[1]) or scheme(row) in [3,5,6,9,10,11]
 func aircraft_label(row):
  var id=model_id(row)
  var type="B777-300ER" if id==1 else Cabin.TYPES[id]
@@ -210,19 +216,30 @@ func aircraft_label(row):
 func apply_special(t,jet,row,flying=false):
  var id=scheme(row)
  if not id:return
- jet.material_override=t.apron.west_paint
+ var airport=t.apron if t.apron else t.g.city.airport
+ jet.material_override=airport.west_paint
  jet.set_instance_shader_parameter("scheme_id",float(id))
- if id==11:return
+ if id==11:
+  if flying:
+   # Leave the 787's canopy and flight deck on their native materials.
+   jet.material_override=null
+   jet.set_surface_override_material(0,airport.west_paint)
+   jet.set_instance_shader_parameter("open_glass",1.)
+  return
  if not jet.has_meta("visor"):
   var glass=t.b.instance(KEYS[model_id(row)]+"_glass",jet,Vector3.ZERO,.0,Vector3.ONE,2)
-  glass.material_override=t.apron.west_glass
+  glass.material_override=airport.west_glass
   glass.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   jet.set_meta("visor",glass)
  jet.get_meta("visor").visible=flying
  jet.set_instance_shader_parameter("open_glass",1. if flying else .0)
 func repaint(jet,row):
+ if row.size()>15 and (row[9]=="KAI" or row[6]=="KAI"):
+  if not scheme(row):jet.set_instance_shader_parameter("edition",float(row[14]))
+  return
  jet.set_instance_shader_parameter("edition",float(EDITIONS.get(row[1],0)))
 func model_id(row):
+ if row.size()>15 and (row[9]=="KAI" or row[6]=="KAI"):return row[12]
  var id=scheme(row)
  if id:return 6 if id<=3 else 7 if id<=7 else 8 if id<=10 else 3
  var code=row[1].left(2)
@@ -230,6 +247,8 @@ func model_id(row):
  # Midfield contact gates 201-227: UO flies the A321neo; HX/HB the A320neo.
  # These now get the real narrowbody exterior + the 2-2/3-3 single-aisle cabin.
  if row[1] in ["BR 892","BR 852"]:return 1
+ if gate>=301 and gate<=304:return 5
+ if gate>=305 and gate<=352:return 5 if code=="UO" else 4
  if gate>=201 and gate<=227 and code in ["UO","HX","HB"]:
   return 5 if code=="UO" else 4
  # T1 contact stands and the four published 5J bus stands.
@@ -270,7 +289,7 @@ func prepare(t,relief=""):
   if bridge:
    pose=stand(exits[key],kind)
    for c in centres:
-    if c.distance_to(pose*Vector3(0,0,32.))<(85. if dock_type==8 else 75.):
+    if c.distance_to(pose*Vector3(0,0,32.))<(46. if pose.origin.x>2300. else 85. if dock_type==8 else 75.):
      bridge=false
      break
   if not bridge:
@@ -290,7 +309,7 @@ func prepare(t,relief=""):
    assigned[i]=[key,boarding_plane]
    continue
   for jet in static_fleet:
-   if jet.visible and (jet.position+jet.basis.z*32.).distance_to(center)<75.:
+   if jet.visible and (jet.position+jet.basis.z*32.).distance_to(center)<(46. if pose.origin.x>2300. else 75.):
     jet.visible=false
     locks.append(jet)
   var jet=acquire(t,kind,carrier(row))
@@ -318,7 +337,7 @@ func dock(t,key):
   var pos=stand(tf,type)
   for other in static_fleet:
    var center=other.position+other.basis.z*32.
-   if center.distance_to(pos.origin+pos.basis.z*32.)<(85. if type==8 else 73.) or center.distance_to(tf.origin)<57.:
+   if center.distance_to(pos.origin+pos.basis.z*32.)<(46. if type in [4,5] and tf.origin.x>2300. else 85. if type==8 else 73.) or center.distance_to(tf.origin)<(42. if tf.origin.x>2300. else 57.):
     other.visible=false
     locks.append(other)
   boarding_plane=acquire(t,type,line)
@@ -345,7 +364,7 @@ func open(t,key):
  cabin.link(t,key,tf,type)
 func nearby(t):
  var p=t.local()
- if absf(p.y-t.h)>1.65 or p.x<30.:return ""
+ if absf(p.y-t.h)>1.65 or (p.x<30. and p.x> -258.):return ""
  for key in exits:
   var tr=exits[key]
   if tr.origin.distance_squared_to(p)>25.:continue
@@ -375,6 +394,35 @@ func tick(t):
 var waiting_link
 var materials={}
 var cube=BoxMesh.new()
+var closed_links={}
+# Bake the closed bridge once per rise. The open ramp retains its own
+# collision and moving cap. A parked A320 adds one renderer, not 26.
+func closed_narrow(node,tf,drop):
+ var key=roundi(drop*1000.)
+ if not closed_links.has(key):
+  var batch=SurfaceTool.new()
+  batch.begin(Mesh.PRIMITIVE_TRIANGLES)
+  var src=cube.get_mesh_arrays()
+  preload("res://scripts/hkia_t1/boarding_nb.gd").closed(self,node,tf,drop)
+  for piece in node.get_children():
+   var normal=piece.basis.inverse().transposed()
+   batch.set_color(piece.material_override.albedo_color)
+   for i in src[Mesh.ARRAY_INDEX]:
+    batch.set_normal((normal*src[Mesh.ARRAY_NORMAL][i]).normalized())
+    batch.add_vertex(piece.transform*src[Mesh.ARRAY_VERTEX][i])
+   piece.free()
+  var mat=StandardMaterial3D.new()
+  mat.vertex_color_use_as_albedo=true
+  mat.vertex_color_is_srgb=true
+  mat.metallic=.34
+  mat.roughness=.42
+  batch.set_material(mat)
+  closed_links[key]=batch.commit()
+ var model=MeshInstance3D.new()
+ model.layers=2
+ model.mesh=closed_links[key]
+ node.add_child(model)
+
 func skin_piece(root,pos,size,color,angle=.0):
  var part=MeshInstance3D.new()
  part.layers=2
@@ -404,7 +452,7 @@ func sleeve(jet,tf,type):
  node.position+=Vector3.UP*14.262
  var drop=Cabin.LEVEL[type]-.31-14.262-tf.origin.y
  if type in [4,5]:
-  preload("res://scripts/hkia_t1/boarding_nb.gd").closed(self,node,tf,drop)
+  closed_narrow(node,tf,drop)
   return node
  var angle=-atan(drop/15.5)
  var length=15.5/cos(angle)

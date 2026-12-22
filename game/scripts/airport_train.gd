@@ -1,9 +1,9 @@
 extends RefCounted
 # Distances in metres, time in seconds. The West Hall to Midfield span is an estimate.
-const X=[-1180.,-430.,0.,750.,1750.]
-const CN=["海天中轉大樓","二號客運大樓","一號客運大樓東大堂","一號客運大樓西大堂","T1 中場客運廊"]
-const EN=["SkyPier Terminal","Terminal 2","T1 East Hall","T1 West Hall","T1 Midfield Concourse"]
-const RETURN=[Vector2.ZERO,Vector2(-291.,-2.),Vector2(150.,-1.8),Vector2(628.,-2.),Vector2(1750.,-2.)]
+const X=[-1180.,-430.,0.,750.,1750.,2800.]
+const CN=["海天中轉大樓","二號客運大樓","一號客運大樓東大堂","一號客運大樓西大堂","T1 中場客運廊","T2 衛星廊"]
+const EN=["SkyPier Terminal","Terminal 2","T1 East Hall","T1 West Hall","T1 Midfield Concourse","T2 Satellite"]
+const RETURN=[Vector2.ZERO,Vector2(-291.,-2.),Vector2(150.,-1.8),Vector2(628.,-2.),Vector2(1750.,-2.),Vector2(2800.,-2.)]
 const FLOOR=-43.
 const SPEED=60./3.6
 const RAMP=11.
@@ -25,8 +25,8 @@ var ride_offset=3.
 var cabin_z=.0
 var selected=false
 var cursor=0
-const SHORT=["海天","T2","T1 东大堂","T1 西大堂","中场"]
-const HOTKEYS=[2,1,3,4,0]
+const SHORT=["海天","T2","T1 东大堂","T1 西大堂","中场","T2 卫星廊"]
+const HOTKEYS=[2,1,3,4,0,5]
 func planner(t):
  if not active or on_board:return
  cursor=dest
@@ -41,11 +41,11 @@ func map_key(t,k):
   t.g.close_panel()
  elif k in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D]:
   var step=-1 if k in [KEY_LEFT,KEY_A] else 1
-  cursor=posmod(cursor+step,5)
-  if cursor==station:cursor=posmod(cursor+step,5)
+  cursor=posmod(cursor+step,X.size())
+  if cursor==station:cursor=posmod(cursor+step,X.size())
   t.g.hud.hover=-1
  elif k in [KEY_ENTER,KEY_KP_ENTER,KEY_E,KEY_SPACE]:choose(t,cursor)
- elif k>=KEY_1 and k<=KEY_5:choose(t,HOTKEYS[k-KEY_1])
+ elif k>=KEY_1 and k<=KEY_6:choose(t,HOTKEYS[k-KEY_1])
 func at_door(t):
  var q=t.local()
  var axis=clampf(roundf((q.x-x-3.)/6.)*6.+3.,-21.,21.)
@@ -57,7 +57,7 @@ func enter(t,i:int,goal:int):
   t.add_child(model)
   model.position=Vector3(0,FLOOR,t.MID)
   model.build(X,CN,EN)
- selected=false
+ selected=goal==5 and i!=5
  request_exit=false
  active=true
  station=i

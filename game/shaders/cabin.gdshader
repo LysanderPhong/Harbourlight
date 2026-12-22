@@ -8,6 +8,9 @@ uniform vec3 mood_color : source_color;
 uniform vec3 accent_color : source_color;
 uniform float grade;
 uniform bool narrow_liner=false;
+uniform bool apron_door=false;
+uniform float upper_level=0.;
+uniform float upper_span=0.;
 uniform sampler2D divider : source_color,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform float collection=-1.;
 varying vec3 pos;
@@ -102,6 +105,17 @@ vec3 screen_ui(vec2 uv){
 void fragment(){
  // Hide only the cabin dressing outside the pressure hull when viewed from
  // the apron. Keep the bridge and mobile step geometry on the port side.
+ if(apron_door){
+  vec3 eye=(to_cabin*vec4(CAMERA_POSITION_WORLD,1.)).xyz;
+  // L1 is the only opening onto the stairs. In particular a camera
+  // looking aft from the platform must not see the scaled window liners.
+  float hull=narrow_liner?1.88:2.86;
+  if(eye.x< -hull && pos.x> -hull-.48 && abs(pos.z)>1.1){
+   float t=clamp((-hull-eye.x)/max(.001,pos.x-eye.x),0.,1.);
+   vec3 hit=mix(eye,pos,t);
+   if(abs(hit.z)>.82 || hit.y<-.05 || hit.y>2.13 || pos.x< -hull+.48)discard;
+  }
+ }
  if(narrow_liner && pos.x> -1.89 && pos.z> -1.26){
   vec3 cam=(to_cabin*vec4(CAMERA_POSITION_WORLD,1.)).xyz;
   bool doorway=cam.x<0. && abs(cam.z)<1.37 && cam.y>.0 && cam.y<2.49;
@@ -121,6 +135,10 @@ void fragment(){
  float x=abs(pos.x);
  float z=pos.z;
  float h=pos.y-grade*min(z+1.5,0.);
+ // The upper cabin has a separate lighting datum. Keep the shared
+ // stair opening continuous instead of applying the floor shadow to it.
+ bool upper=upper_level>1. && h>=upper_level-.12 && z>6.66;
+ if(upper)h-=upper_level;
 
  if(id>3.5 && id<4.5){
   // Sidewall window sheet: oval bezel around the aperture; the front
@@ -215,7 +233,7 @@ void fragment(){
   if(span.x>.40 && span.x<.50 && span.y>.68 && span.y<.84 && span.z<.08){
    // seatback shell: soft centre ridge and shoulder falloff
    base*=.86+.14*smoothstep(-.36,.34,at.y);
-   base*=1.+.10*exp(-pow(at.x/.16,2.));
+   base*=1.+.10*exp(-pow(abs(at.x)/.16,2.));
    rough=.48;
   }
   if(span.x>.31 && span.x<.36 && span.y>.19 && span.y<.25 && span.z<.035){
@@ -237,13 +255,24 @@ void fragment(){
  // little daylight near the front open windows, and restrained shadowing
  // under the bins and seat cushions.
  vec3 bounce=vec3(.085,.082,.078);
- if(z>-.94 && pos.x>-2.34){
+ if(z>-.94 && pos.x>(narrow_liner?-1.92:-2.92)){
   float roof=smoothstep(1.74,2.20,h);
-  float cove=exp(-6.5*abs(x-1.10));
+  float wall=upper?upper_span:(narrow_liner?1.84:2.815);
+  float strip_x=upper?wall-.844:(narrow_liner?.86:1.35);
+  float cove=exp(-6.5*abs(x-strip_x));
   float inner=exp(-8.*abs(x-.60));
-  float sidefill=smoothstep(.75,2.11,x);
+  float sidefill=smoothstep(wall-1.22,wall-.13,x);
+  float radius=abs(x-(upper?wall-.221:wall-.37));
+  float sill=exp(-4.2*radius-5.*abs(h-1.62));
+  float longitudinal=cos((z-1.35)*3.653);
+  float pool=.5+.5*longitudinal;
+  float shaft=exp(-1.42*abs(x-.31))*pool*pool;
+  bounce+=vec3(.25,.19,.127)*sill;
+  bounce+=vec3(.161,.142,.112)*shaft*(.44+.56*roof);
+  bounce+=mood_color*(.068*roof+.055*sidefill)*(.6+.4*pool);
+  base*=1.-.128*sidefill*exp(-8.*abs(h-1.54));
   bounce+=vec3(.140,.126,.106)*(.55+.45*smoothstep(.4,1.4,h));
-  bounce+=vec3(.185,.165,.135)*roof*cove;
+  bounce+=vec3(.253,.209,.157)*roof*cove;
   bounce+=mood_color*.10*roof*(.55+.9*inner);
   bounce+=vec3(.055,.065,.075)*sidefill*smoothstep(.55,1.6,h);
   bounce+=vec3(.05,.045,.035)*exp(-2.5*abs(x-1.35))*smoothstep(1.5,1.9,h);
@@ -255,7 +284,7 @@ void fragment(){
  }
  float e=props.w;
  if(id<8.5){
-  glow+=base*(e+bounce*(1.-.42*metal));
+  glow+=base*(1.09*e+1.12*bounce*(1.-.42*metal));
  }
  ALBEDO=base*(1.-min(e,.87));
  EMISSION=glow;

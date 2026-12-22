@@ -198,6 +198,7 @@ func assemble(lib,indoor=false):
  transform=Transform3D(Basis(Vector3.UP,ROT),WORLD) if not indoor else Transform3D(Basis.IDENTITY,Vector3(.0,-14.262,.0))
  lib.airside()
  paint_atlas(lib)
+ preload("res://scripts/hkia_t1/airfield_lights.gd").new().build(self,lib,indoor)
  if not indoor:
   lib.instance("cheklapkok",self,Vector3.ZERO,.0,Vector3.ONE,2)
   lib.instance("terminal_shell",self,Vector3.ZERO,.0,Vector3.ONE,2)
@@ -225,32 +226,10 @@ func assemble(lib,indoor=false):
  glazing.roughness=.112
  # The stand, the indoor apron and the flying jet share the current sky.
  west_paint=lib.mats.west_airframe
- var west=west_paint
  west_glass=glazing
- for k in ["ca_titles","airchina","tails","pacific","operating_logos","fleet_fins","EK_arabic","EK_calligraphy","emblems"]:
-  west.set_shader_parameter(k,lib.mats.aero.get_shader_parameter(k))
- var alliance=Image.new()
- var alliance_path="res://art/livery_titles/alliance.svg.hkd"
- var has_alliance=FileAccess.file_exists(alliance_path) and alliance.load_svg_from_string(FileAccess.get_file_as_string(alliance_path),24.)==OK
- if has_alliance:
-  alliance.generate_mipmaps()
-  west.set_shader_parameter("alliance",ImageTexture.create_from_image(alliance))
- var mahan=Image.new()
- var mahan_path="res://art/livery_titles/mahan.png.hkd"
- var has_mahan=FileAccess.file_exists(mahan_path) and mahan.load_png_from_buffer(FileAccess.get_file_as_bytes(mahan_path))==OK
- if has_mahan:
-  mahan.resize(1929,657,Image.INTERPOLATE_LANCZOS)
-  mahan.generate_mipmaps()
-  west.set_shader_parameter("mahan",ImageTexture.create_from_image(mahan))
- var ocean=Image.new()
- if ocean.load_svg_from_string(FileAccess.get_file_as_string("res://art/livery_titles/ocean.svg.hkd"))==OK:
-  ocean.generate_mipmaps()
-  west.set_shader_parameter("ocean",ImageTexture.create_from_image(ocean))
- var lettering=Image.new()
- var data=FileAccess.get_file_as_string("res://art/livery_titles/heritage.svg.hkd")
- if lettering.load_svg_from_string(data,1.)==OK:
-  lettering.generate_mipmaps()
-  west.set_shader_parameter("heritage",ImageTexture.create_from_image(lettering))
+ var heritage_ok=prepare_jumbos(lib)
+ var has_alliance=heritage_ok[0]
+ var has_mahan=heritage_ok[1]
  for i in OPERATORS.size():
   var code=OPERATORS[i]
   var parked=RESERVE_STANDS.has(code)
@@ -262,7 +241,7 @@ func assemble(lib,indoor=false):
   var plane0=plane(type if extra.is_empty() else extra[0],paint(code))
   plane0.name="Reserve_"+code
   if not extra.is_empty():
-   plane0.material_override=west
+   plane0.material_override=west_paint
    if extra[1]!=11:
     var visor=bank.instance(extra[0]+"_glass",plane0,Vector3.ZERO,.0,Vector3.ONE,2)
     visor.material_override=glazing
@@ -437,6 +416,7 @@ func plane(key:String,id:int):
  var m=bank.instance(key+"_2",self,Vector3.ZERO,.0,Vector3.ONE,2)
  m.set_instance_shader_parameter("carrier",float(id))
  m.set_instance_shader_parameter("registration",float(planes.size()))
+ preload("res://scripts/hkia_t1/aircraft_lights.gd").attach(m,["a359","b77w","a333","b789","a20n","a21n","b744","a343","a388"].find(key))
  planes.append([m,key,2])
  return m
 func place(m,origin:Vector3,yaw:float,pitch:float,r:float,alt:float,opacity=1.,landing=false):
@@ -444,8 +424,36 @@ func place(m,origin:Vector3,yaw:float,pitch:float,r:float,alt:float,opacity=1.,l
  m.transform=Transform3D(b,origin-b.z*r)
  m.set_instance_shader_parameter("aloft",smoothstep(.0,60.,alt))
  m.set_instance_shader_parameter("gear",1. if landing else 1.-smoothstep(22.,107.,alt))
+ var lenses=m.get_node_or_null("NavLenses")
+ if lenses:
+  lenses.set_instance_shader_parameter("flexion",Vector2(smoothstep(.0,60.,alt),0))
+  lenses.set_instance_shader_parameter("running",1.)
+  lenses.set_instance_shader_parameter("fade",opacity)
  m.set_instance_shader_parameter("presence",opacity)
  m.visible=opacity>.001
+# Build the conflict cells once per clearance. Only the moving taxi loop
+# needs a rolling hold. The parallel arrival runway exits south of it.
+var protected_cells={}
+func reserve(path):
+ clearance=path
+ protected_cells.clear()
+ if not path:return
+ var inv=global_transform.affine_inverse()
+ for d in range(0,int(path.get_baked_length()),8):
+  var v=inv*path.sample_baked(d,true)
+  var cell=Vector2i(roundi(v.x/20.),roundi(v.z/20.))
+  for x in range(-6,7):
+   for z in range(-6,7):
+    if x*x+z*z<=36:protected_cells[cell+Vector2i(x,z)]=true
+ # At handover, stage an already conflicting taxi slot outside the corridor.
+ var arc=route.get_baked_length()
+ for j in ceili(arc/10.):
+  if not conflicts(route.sample_baked(fposmod(164.+taxi_clock*7.42,arc))):break
+  taxi_clock-=10./7.42
+
+func conflicts(p):
+ return protected_cells.has(Vector2i(roundi(p.x/20.),roundi(p.z/20.)))
+
 func update(eye:Vector3,seconds:float,force=false):
  var cam=to_local(eye)
  if not local_flight:slide_entrances(cam,seconds)
@@ -512,7 +520,13 @@ func update(eye:Vector3,seconds:float,force=false):
  imprint(1,end,cam,turn,flare,visibility)
  var arc=route.get_baked_length()
  var test_point=route.sample_baked(fposmod(164.+(taxi_clock+4.)*7.42,arc))
- var yielding=clearance and crossing.is_finite() and test_point.distance_to(crossing)<121.
+ var yielding=clearance and crossing.is_finite() and test_point.distance_to(crossing)<134.
+ if clearance:
+  # A 4 s braking lookahead plus intermediate samples prevent skipping a
+  # narrow reserved cell. Re-open as soon as the aircraft clears the runway.
+  if crossing.y<100.:
+   for lead_s in [1.,2.,3.,4.]:
+    if conflicts(route.sample_baked(fposmod(164.+(taxi_clock+lead_s)*7.42,arc))):yielding=true
  traffic_hold=move_toward(traffic_hold,1. if yielding else .0,delta*.55)
  taxi_clock+=delta*(1.-traffic_hold)
  var q=fposmod(164.+taxi_clock*7.42,arc)
@@ -591,7 +605,7 @@ static func livery_image(folder:String,code:String)->Image:
     return ti
  return null
 
-func paint_atlas(lib):
+static func paint_atlas(lib):
  if not lib.mats.aero.get_shader_parameter("operating_logos"):
   for brand in ["CI","BR"]:
    lib.mats.aero.set_shader_parameter("word_"+brand.to_lower(),load("res://art/checkin/"+brand+".png"))
@@ -697,3 +711,46 @@ func paint_atlas(lib):
    for atlas_key in ["fleet_fins","operating_logos"]:
     var atlas_tex=lib.mats.aero.get_shader_parameter(atlas_key)
     if atlas_tex!=null:lib.mats.aero_nb.set_shader_parameter(atlas_key,atlas_tex)
+
+static func prepare_jumbos(lib):
+ var west=lib.mats.west_airframe
+ if west.get_shader_parameter("heritage"):
+  return [west.get_shader_parameter("alliance")!=null,west.get_shader_parameter("mahan")!=null]
+ for k in ["ca_titles","airchina","tails","pacific","operating_logos","fleet_fins","EK_arabic","EK_calligraphy","emblems"]:
+  west.set_shader_parameter(k,lib.mats.aero.get_shader_parameter(k))
+ var alliance=Image.new()
+ var alliance_path="res://art/livery_titles/alliance.svg.hkd"
+ var has_alliance=FileAccess.file_exists(alliance_path) and alliance.load_svg_from_string(FileAccess.get_file_as_string(alliance_path),24.)==OK
+ if has_alliance:
+  alliance.generate_mipmaps()
+  west.set_shader_parameter("alliance",ImageTexture.create_from_image(alliance))
+ var mahan=Image.new()
+ var mahan_path="res://art/livery_titles/mahan.png.hkd"
+ var has_mahan=FileAccess.file_exists(mahan_path) and mahan.load_png_from_buffer(FileAccess.get_file_as_bytes(mahan_path))==OK
+ if has_mahan:
+  mahan.resize(1929,657,Image.INTERPOLATE_LANCZOS)
+  mahan.generate_mipmaps()
+  west.set_shader_parameter("mahan",ImageTexture.create_from_image(mahan))
+ var ocean=Image.new()
+ if ocean.load_svg_from_string(FileAccess.get_file_as_string("res://art/livery_titles/ocean.svg.hkd"))==OK:
+  ocean.generate_mipmaps()
+  west.set_shader_parameter("ocean",ImageTexture.create_from_image(ocean))
+ var lettering=Image.new()
+ var data=FileAccess.get_file_as_string("res://art/livery_titles/heritage.svg.hkd")
+ if lettering.load_svg_from_string(data,1.)==OK:
+  lettering.generate_mipmaps()
+  west.set_shader_parameter("heritage",ImageTexture.create_from_image(lettering))
+ var jumbo=Image.new()
+ if jumbo.load_svg_from_string(FileAccess.get_file_as_string("res://art/livery_titles/kai_jumbo.svg.hkd"))==OK:
+  jumbo.generate_mipmaps()
+  west.set_shader_parameter("kai_jumbo",ImageTexture.create_from_image(jumbo))
+ var sheet=Image.new()
+ if sheet.load_svg_from_string(FileAccess.get_file_as_string("res://art/livery_titles/kai.svg.hkd"))==OK:
+  sheet.generate_mipmaps()
+  var atlas=ImageTexture.create_from_image(sheet)
+  for m in [lib.mats.aero,lib.mats.aero_nb]:
+   m.set_shader_parameter("kai_sheet",atlas)
+   m.set_shader_parameter("kai_heritage",lib.mats.west_airframe.get_shader_parameter("heritage"))
+   m.set_shader_parameter("kai_brush",lib.mats.aero.get_shader_parameter("tails"))
+  lib.mats.west_airframe.set_shader_parameter("kai_sheet",atlas)
+ return [has_alliance,has_mahan]

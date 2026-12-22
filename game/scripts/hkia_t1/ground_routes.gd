@@ -11,6 +11,7 @@ const WEST=-PI*.5
 const DOOR=Vector3(-368.,0.,25.93)
 const SOUTH=[[-356,26],[-356,-411],[211,-411],[211,-500],[1718,-500]]
 const NORTH=[[210,143],[210,166],[580,166],[580,480],[1190,480],[1190,-500]]
+var contact={}
 var roster={}
 var slots={}
 var schedule=[]
@@ -32,9 +33,11 @@ func install(f):
  for i in 8:box(Vector3(205.4+i*1.6,.043,-405.08),Vector3(.71,.012,2.65),WHITE,PANEL)
  terminal_front()
  west_parking()
- schedule=JSON.parse_string(FileAccess.get_file_as_string("res://world/hkg_departures.hkd"))
+ schedule=preload("res://scripts/hkia_t1/t2_concourse.gd").timetable()
  for row in schedule:
   if row[4] in Ops.GATES and not roster.has(row[4]):roster[row[4]]=row
+ preload("res://scripts/hkia_t1/t2_airside.gd").new().install(self)
+ preload("res://scripts/hkia_t1/t2_satellite.gd").new().field_build(self)
  signs()
  for code in Ops.GATES:bay(code)
  update_guides()
@@ -255,7 +258,7 @@ func terminal_front():
  panel(Vector3(-356.,2.37,37.),6.2,"T2    /    工作車迴旋處","Service vehicles    •    Turn back",PI,GOLD,1.13,NAVY)
  for side in [-1.,1.]:
   box(Vector3(-356.+side*2.75,.96,37.),Vector3(.14,1.93,.14),SILVER,METAL)
- panel(DOOR+Vector3(0,3.24,0),7.6,"二號客運大樓    T2","Departures    /    Check-in",EAST,GOLD,1.17,NAVY)
+ panel(DOOR+Vector3(0,2.57,0),4.03,"離港    ↑    Departures","Check-in    /    P – W",EAST,GOLD,.64,NAVY)
  for s in [-1.,1.]:
   box(DOOR+Vector3(0,1.36,s*3.52),Vector3(.32,2.72,.23),NAVY,METAL)
   strip(DOOR+Vector3(.2,1.36,s*3.52),Vector3(.06,2.67,.13),JADE,1.3)
@@ -332,6 +335,7 @@ func park(row):
  add_child(group)
  slot.group=group
  jet.transform=fleet.stand(Ops.portal(code),model)
+ jet.set_instance_shader_parameter("docking",1.)
  fleet.repaint(jet,row)
  var steps=preload("res://scripts/hkia_t1/mobile_steps.gd").new()
  group.add_child(steps)

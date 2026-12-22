@@ -63,6 +63,13 @@ var motion_bias=.0
 var head_yaw=.0
 var still=0.
 var rain_lens=.0
+# One resident profile reused for all poses. Do not advance the city's
+# random stream when adding variation to a passenger.
+var tailoring=Vector4.ZERO
+var bearing=.0
+var handed=.0
+var salutation=.0
+var weight_shift=.0
 var prior_yaw=0.
 var grip_spring=.0
 var target_heading=Vector3.BACK
@@ -101,6 +108,13 @@ func build(key:String, main_actor=false,wardrobe_dye:String=""):
   blink_next=1.631+2.531*phase_offset
   lid_clock=.471*phase_offset
   scale=Vector3.ONE*randf_range(.959,1.041)
+  var build_width=sin(phase*9.23)
+  bearing=sin(phase*7.09+.52)
+  handed=cos(phase*5.83)
+  # Alter the model under the actor, preserving the height, origin,
+  # collision and the coordinate system used by the route planner.
+  actor.scale*=Vector3(1.+.052*build_width,1.,1.+.041*build_width+.016*bearing)
+  tailoring=Vector4(.0,cos(phase*4.76),sin(phase*2.83),build_width)
  if suit:
   var evan=key=="evan"
   for mat_i in suit.mesh.get_surface_count():
@@ -166,7 +180,8 @@ func build(key:String, main_actor=false,wardrobe_dye:String=""):
    # Hair, brow, lashes, groom and eye materials are immutable within a
    # character. Keep them with the packed scene when a room unloads.
    var fiber_key=key+"@"+str(mat_i)
-   if wardrobe.has(fiber_key):
+   if wardrobe.has(fiber_key) and not (is_local and mat.resource_name.ends_with("_Skin")):
+    if mat.resource_name.ends_with("_Skin"):skin=wardrobe[fiber_key]
     suit.set_surface_override_material(mat_i,wardrobe[fiber_key])
     continue
    if mat.resource_name=="Evan_Groom":
@@ -199,6 +214,7 @@ func build(key:String, main_actor=false,wardrobe_dye:String=""):
      skin.set_shader_parameter("stubble",f.w)
      skin.set_shader_parameter("maturity",Vector3(f.x,f.y,f.z))
      skin.set_shader_parameter("skin_tint",Vector3(.846,.76,.671) if key in ["ho","wai","kwan","chi"] else Vector3(.895,.819,.773))
+    if not is_local:wardrobe[fiber_key]=skin
     suit.set_surface_override_material(mat_i,skin)
    if mat.resource_name.ends_with("_Eyes"):
     var eyes=ShaderMaterial.new()
@@ -241,6 +257,7 @@ func build(key:String, main_actor=false,wardrobe_dye:String=""):
      fiber.albedo_color=Color(.419,.339,.294,.557)
     wardrobe[fiber_key]=fiber
     suit.set_surface_override_material(mat_i,fiber)
+ if not is_local and suit and skin:suit.set_instance_shader_parameter("resident_detail",tailoring)
  for side in ["L","R"]:
   var hip=bones["Thigh"+side]
   var knee=bones["Shin"+side]
@@ -364,6 +381,12 @@ func reset_stride():
  airtime=.0
  past_air=false
  head_yaw=.0
+ salutation=.0
+ weight_shift=.0
+ social=.0
+ gaze=.0
+ greeting=.0
+ rest=.0
  palette_buffer.reset()
 
 func move_torso(local_dir:Vector3,dt:float,rain_amount:float):
@@ -376,7 +399,10 @@ func move_torso(local_dir:Vector3,dt:float,rain_amount:float):
  walk_dir=walk_dir.lerp(target_heading,1.-exp(-dt*30.))
  if absf(rain_amount-rain_lens)>.005 and skin:
   rain_lens=rain_amount
-  skin.set_shader_parameter("rain_amount",rain_amount)
+  if is_local:skin.set_shader_parameter("rain_amount",rain_amount)
+  else:
+   tailoring.x=clampf(rain_amount,.0,1.)
+   suit.set_instance_shader_parameter("resident_detail",tailoring)
 
 func palm(hand:String):
  var bone=rig.get_bone_global_pose(bones["Hand"+hand])
@@ -410,6 +436,30 @@ func weather(lib,intensity:float):
 var phase_offset=.0
 func rot(k:String,x:float,y:float=0.,z:float=0.):
  rig.set_bone_pose_rotation(bones[k],initial[k]*Quaternion.from_euler(Vector3(x,y,z)))
+
+# Brief eye contact as two walkers pass. Work, phone and seated poses
+# retain their own gaze. Decay in real time even on reduced pose cadence.
+var social=.0
+var gaze=.0
+var greeting=.0
+var rest=.0
+func observe(target:Vector3,dt:float,near:bool):
+ var yaw=.0
+ var strength=.0
+ rest=maxf(.0,rest-dt)
+ greeting=maxf(.0,greeting-dt)
+ if near and not onboard and flinch<.01 and stumble<.01:
+  var rel=to_local(target)
+  if absf(rel.y)<1.32 and rel.z>.16:
+   var angle=atan2(rel.x,rel.z)
+   strength=(1.-smoothstep(2.1,5.3,rel.length()))*(1.-smoothstep(.79,1.39,absf(angle)))
+   yaw=clampf(angle,-.59,.59)
+   if strength>.52 and rest<=.0:
+    greeting=.66
+    rest=5.+absf(sin(phase_offset*12.))*5.
+ social=lerpf(social,strength,1.-exp(-dt*6.5))
+ gaze=lerpf(gaze,yaw,1.-exp(-dt*8.))
+ if social<.002 and strength==.0:social=.0
 
 func animate(delta:float,speed:float,air:bool,armed:bool,tilt:float)->bool:
  if contact:shoeprints(delta,speed>.128)
@@ -501,16 +551,30 @@ func animate(delta:float,speed:float,air:bool,armed:bool,tilt:float)->bool:
  var frame_weight=load*(1.-.672*airtime)
  var guide=lerpf(1.,.39,aim)
  var idle=.0057*clampf(still*.39,.0,1.)*sin(breath*.45+phase_offset)
+ # Bias the pelvis towards the loaded foot. Use actual ankle contact from
+ # the previous solve so the transfer lags heel strike. The new centre
+ # still passes through the normal two-leg reach and contact constraints.
+ var free_body=task.is_empty() and not onboard and not reading and not is_local
+ var freedom=(1.-airtime)*(1.-quick)*(1.-maxf(jolt,maxf(f_curve,g_curve))) if free_body else .0
+ var stroll=freedom*pose_weight
+ var settled=freedom*smoothstep(.36,1.52,still)
+ var contact_bias=(steps.force[0]-steps.force[1])*stroll*(.009+.003*bearing)
+ var shift_phase=breath*(.36+.054*bearing)+phase_offset*TAU
+ var planted=clampf(1.6*sin(shift_phase),-1.,1.)*settled
+ var transfer=contact_bias+planted*(.023+.006*handed)
+ weight_shift=lerpf(weight_shift,transfer,1.-exp(-delta*(11. if cycle>.15 else 4.2)))
+ idle+=weight_shift*freedom
  var dip=.0033*v*(1.-.84*load)-.091*sink+.014*airtime-.124*jolt-.019*aim
  var sprint=quick*pose_weight*(1.-airtime)*(1.-aim)
  # The centre of mass rises between contacts and settles into mid-stance.
  # The planted ankle targets stay in world space throughout this motion.
  var flight=.5-.5*cos(2.*phase-.89)
  dip+=sprint*(.029*flight-.003)
+ dip-=absf(weight_shift)*.18*freedom
  var pad=minf(steps.terrain[0],steps.terrain[1])*.74
  var centre=base+mid_hip+steps.pelvis()*pose_weight+Vector3(idle+.009*sprint*sin(phase-.49),dip+pad,.018*sprint)
  hip_q=Quaternion.IDENTITY.slerp(steps.q(1),frame_weight*guide)
- hip_q=Quaternion.from_euler(Vector3(.116*airtime+steps.drive*.249,.0,-lean*.273))*hip_q
+ hip_q=Quaternion.from_euler(Vector3(.116*airtime+steps.drive*.249,-.046*planted,-lean*.273+weight_shift*freedom))*hip_q
  var left_foot=steps.foot(self,leg_data[0],0,delta,yaw_delta,is_local)
  var right_foot=steps.foot(self,leg_data[1],1,delta,yaw_delta,is_local)
  var origin=centre-hip_q*mid_hip
@@ -535,6 +599,14 @@ func animate(delta:float,speed:float,air:bool,armed:bool,tilt:float)->bool:
  var stoop=.039*(1.-frame_weight)+.136*airtime+.174*sink+.271*jolt+steps.drive*1.16+.105*sprint
  var spine=Vector3(stoop*.64+.008*v+.09*p_ext-.19*f_curve,(p_wind*.18-p_ext*.26)*p_hand-.16*f_curve*flinch_side,-lean*.42-.13*jolt*stumble_side+.11*f_curve*flinch_side)
  var chest=Vector3(stoop*.36+.009*v+.07*p_ext-.24*f_curve+fatigue,(p_wind*.24-p_ext*.34)*p_hand-.22*f_curve*flinch_side,-lean*.33-.18*jolt*stumble_side+.15*f_curve*flinch_side)
+ # Counter-rotate the ribs independently of pelvic tilt. A glance begins
+ # with the eyes and head; the chest follows without twisting planted feet.
+ var follow_gaze=gaze*social*freedom
+ spine.z-=weight_shift*freedom*.65
+ chest.z-=weight_shift*freedom*.86
+ spine.y+=.031*planted+.087*follow_gaze
+ chest.y+=.027*planted+.109*follow_gaze+.027*stroll*bearing*sin(phase-.21)
+ chest.x+=.032*bearing*freedom+.008*stroll*cos(2.*phase-.48)
  spine.y+=sin(phase-.073)*.034*sprint
  chest.y+=sin(phase-.113)*.045*sprint+lean*.32*guide
  # Shift the shoulders over the supporting leg and absorb braking.
@@ -554,8 +626,18 @@ func animate(delta:float,speed:float,air:bool,armed:bool,tilt:float)->bool:
   var glance_clock=.432*breath+phase_offset*19.3
   var look=smoothstep(.317,.987,cos(glance_clock*1.351))
   glance+=.329*look*sin(.81*glance_clock)-.061*sin(1.652*glance_clock+.81)
- var glance_q=Quaternion.from_euler(Vector3(-stoop*.87+.014*v-.344*tilt+.058*sink+.117*jolt-.24*f_curve,head_yaw+glance+flinch_look*f_curve,.119*lean+.21*jolt*stumble_side+.18*f_curve*flinch_side))
+ var nod=.0
+ if social>.0:
+  glance=lerpf(glance,gaze,social)-.196*follow_gaze
+  nod=.124*social*pow(sin(PI*greeting/.66),2)
+ var glance_q=Quaternion.from_euler(Vector3(nod-stoop*.87+.014*v-.344*tilt+.058*sink+.117*jolt-.24*f_curve,head_yaw+glance+flinch_look*f_curve,.119*lean+.21*jolt*stumble_side+.18*f_curve*flinch_side))
  rig.set_bone_pose_rotation(bones.Head,glance_q*Quaternion.IDENTITY.slerp(steps.q(4),frame_weight*guide))
+ # Some stationary residents return a nod with a small open-palm
+ # acknowledgement. Leave both hands to props, straps and reaction poses.
+ var hello=.0
+ if social>.18 and greeting>.0 and bearing>.22 and not (cover and cover.visible):
+  hello=settled*social*sin(PI*greeting/.66)
+ salutation=lerpf(salutation,hello,1.-exp(-delta*11.))
  for s in [-1.,1.]:
   var key="L" if s>0. else "R"
   var index=5 if s>0. else 8
@@ -613,6 +695,16 @@ func animate(delta:float,speed:float,air:bool,armed:bool,tilt:float)->bool:
   a_q=Quaternion.from_euler(Vector3(.136*drive_weight+.061*follow,-.046*drive_weight*s,roll*.37+.061*s*drive_weight))*a_q
   e_q=Quaternion.from_euler(Vector3(-elbow_flex*drive_weight-.112*follow,-.076*s*drive_weight,.0))*e_q
   w_q=Quaternion.from_euler(Vector3(.056*sin(phase-.83)*follow*s,.0,roll*.81))*w_q
+  if free_body:
+   var swing=.053*stroll*(bearing+.37*s*handed)*sin(phase-.19)*s
+   a_q=Quaternion.from_euler(Vector3(swing-.057*settled*s*handed,.0,s*(.031+.013*bearing)*freedom))*a_q
+   e_q=Quaternion(Vector3.RIGHT,-.094*freedom*(1.+.72*s*handed))*e_q
+   w_q=Quaternion(Vector3.RIGHT,.043*stroll*s*cos(phase-.43))*w_q
+   if s<.0 and salutation>.001:
+    var wave=salutation*freedom
+    a_q=a_q.slerp(Quaternion.from_euler(Vector3(-.59,.06,-.34)),wave)
+    e_q=e_q.slerp(Quaternion.from_euler(Vector3(-1.68,.18,.09)),wave)
+    w_q=w_q.slerp(Quaternion.from_euler(Vector3(-.25,-.17,.32)),wave)
   rig.set_bone_pose_rotation(bones["Arm"+key],a_q)
   rig.set_bone_pose_rotation(bones["Elbow"+key],e_q)
   rig.set_bone_pose_rotation(bones["Hand"+key],w_q)

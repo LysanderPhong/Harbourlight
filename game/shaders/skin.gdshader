@@ -1,5 +1,7 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley, specular_schlick_ggx;
+// Shared by the costume and face. Slot 5 belongs to eye fixation.
+instance uniform vec4 resident_detail : instance_index(6) = vec4(0.0);
 uniform sampler2D pigment:source_color,filter_linear_mipmap_anisotropic,repeat_disable;
 uniform sampler2D grain:filter_linear_mipmap,repeat_enable;
 uniform vec3 maturity=vec3(.0);
@@ -44,7 +46,8 @@ void fragment(){
  float flush=COLOR.b;
  vec3 skin=orig*skin_tint;
  if(!protagonist){
-  skin*=vec3(.982,.984,.967);
+  skin*=vec3(.982,.984,.967)+resident_detail.y*vec3(.072,.089,.097);
+  skin*=1.+resident_detail.z*.034;
   skin*=vec3(1.+blood*.041,1.-blood*.071,1.-blood*.059);
   skin*=.992+.061*micro.g;
  }
@@ -92,7 +95,7 @@ void fragment(){
  EMISSION=ALBEDO*(vec3(.022,.028,.037)*sky_fill+edginess*vec3(.048,.026,.019))*warmth;
  AO=1.-.347*cavity;
  AO_LIGHT_AFFECT=.717;
- ROUGHNESS=clamp(.539+oils*.294-.088*rain_amount+beard*.127+(.55-micro.g)*.149,.334,.824);
+ ROUGHNESS=clamp(.539+oils*.294-.088*max(rain_amount,resident_detail.x)+beard*.127+(.55-micro.g)*.149,.334,.824);
  SPECULAR=clamp((protagonist?.324:.311)-.082*beard-.194*brow+.026*mouth,.063,.369)*backing;
  SSS_STRENGTH=.32*(1.-max(beard,brow)*.894)*(1.-.62*folds);
  BACKLIGHT=skin*vec3(.19,.058,.026)*backing;

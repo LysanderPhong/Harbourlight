@@ -272,8 +272,8 @@ void fragment(){
    r+=.136*blend;
    float lane=asphalt*smoothstep(.28,.61,weather.g)*(1.-yard);
    float after=smoothstep(.61,1.,night);
-   float glow=lane*night*.151;
-   glow+=after*asphalt*(.042+.094*lane+.314*smoothstep(.56,.73,geology.g));
+   float glow=lane*night*.094;
+   glow+=after*asphalt*(.017+.052*lane+.162*smoothstep(.56,.73,geology.g));
    EMISSION=vec3(1.,.507,.158)*glow*blend;
   }
  }
@@ -435,6 +435,16 @@ void fragment(){
   scrub=mix(scrub,laurel*(.69+.63*fern),.47*(1.-rock));
   scrub*=.773+.281*grove.r+.32*seams.g;
   scrub*=mix(vec3(1.),vec3(1.046,1.014,.945),smoothstep(455.,825.,world.y)*(1.-rock));
+  // Broken granite, scrub and shaded gullies above the Kowloon basin.
+  float ridge=smoothstep(33.,161.,world.y)*(1.-smoothstep(4900.,9200.,distance(wp,vec2(3070.,-5250.))));
+  if(ridge>.0){
+   vec3 outcrop=texture(grain,fracture*.061+.042*grove).rgb;
+   float scree=smoothstep(.11,.38,slope+.21*(seams.g-.52)+.13*(cell.r-.47));
+   vec3 valley=mix(vec3(.022,.053,.023),vec3(.108,.146,.061),smoothstep(.22,.83,grove.g*.57+seams.g*.43));
+   valley*=.79+.48*cell.r+.19*grove.x;
+   vec3 bluff=mix(granite,outcrop,.38)*(.62+seams.x*.56);
+   scrub=mix(scrub,mix(valley,bluff,scree),ridge*.76);
+  }
   float joint=max(abs(fract(wp.x*.788)-.5),abs(fract(wp.y*.788)-.5));
   vec3 city=stone*vec3(.935,.971,1.036)*(.858+weather.r*.24+fine*.314);
   city*=1.-smoothstep(.487,.497,joint)*near_vis*.51*(1.-local_finish);
@@ -494,7 +504,7 @@ void fragment(){
    float lit=texture(far_plot,scan).r;
    float lane=smoothstep(.064,.745,lit)*smoothstep(615.,1422.,d);
    color=mix(color,vec3(.065,.071,.073)*(.724+.48*weather.g),lane);
-   EMISSION=vec3(.884,.508,.192)*lane*night*(.079+.233*geology.g+.147*step(.75,weather.r));
+   EMISSION=vec3(.884,.508,.192)*lane*night*(.038+.125*geology.g+.108*step(.75,weather.r));
   }
   float hard=(1.-fx)*(.712+.288*near_vis)*(1.-steep);
   color*=mix(1.,.766,hard*wet);
@@ -532,8 +542,23 @@ void fragment(){
    strip=max(max(white,center*dash),mark*touchdown);
    color*=.542+.458*abrasion;
    color=mix(color,vec3(.784,.757,.711),strip*(.561+.327*fine));
+   // Long tyre deposits, transverse paving joints and inset centre lights.
+   // Filter at the pixel footprint so the seams disappear before they alias.
+   float track=across+.19*sin(t*.018)+.11*weather.r;
+   float rubber=texture(variation,vec2(track*.29,t*.013)).r;
+   float skid=1.-smoothstep(.26,1.71,min(abs(track-5.51),abs(track-3.84)));
+   skid*=.55+.45*sin(t*.051+11.*rubber);
+   float pitch=abs(mod(t+3.055,6.11)-3.055);
+   float joint=1.-smoothstep(.027-along,.027+along,pitch);
+   float repair=.77+.23*sin(floor(t/6.11)*89.+.7);
+   color*=1.-.46*skid*rubber-.40*joint*repair*(1.-smoothstep(.06,.44,along));
+   color*=1.-.032*repair;
+   float inset=length(vec2(across-.64,mod(t+7.5,15.)-7.5));
+   float lens=1.-smoothstep(.10-blur,.10+blur,inset);
+   float rim=1.-smoothstep(.19-blur,.19+blur,inset);
+   color=mix(color,vec3(.079,.083,.086),rim*(1.-smoothstep(.24,1.2,blur)));
    float lamp=step(.42,verge)*step(verge,1.16)*step(59.6,mod(t,60.));
-   EMISSION=vec3(1.,.927,.785)*lamp*(1.64+night*5.1);
+   EMISSION=vec3(1.,.927,.785)*(lamp+lens*(1.-smoothstep(.16,.69,along)))*(1.64+night*5.1);
   }else{
    float edge=abs(abs(verge-.765)-.271);
    float taxi=1.-smoothstep(.102-blur,.102+blur,min(across,edge));
@@ -600,9 +625,11 @@ void fragment(){
  // Water is dielectric: use Clearcoat for thin wet film instead of metallic tinting.
  METALLIC=clamp(m,0.,.98);
  float wet_coat=clamp(puddles*.82+wet*.18+pool*.25,.0,1.)*(1.-casting_mask*.7);
- CLEARCOAT=wet_coat;
+ float aerial=smoothstep(32.,194.,CAMERA_POSITION_WORLD.y-world.y);
+ CLEARCOAT=wet_coat*(1.-aerial);
+ ROUGHNESS=mix(ROUGHNESS,max(ROUGHNESS,.78),aerial);
  CLEARCOAT_ROUGHNESS=clamp(.09+.28*(1.-puddles)+.06*sunset,.06,.45);
- SPECULAR=(.28+puddles*.14)*(1.-(.15+.18*dry)*sunset);
+ SPECULAR=(1.-aerial*.73)*(.28+puddles*.14)*(1.-(.15+.18*dry)*sunset);
  if((kind==0||kind==1||kind==2||kind==4||kind==8) && near_vis>0.){
   vec3 wave=texture(bump,uv).xyz*2.-1.;
   if(kind==4)wave.xy*=1.-m*.973;
@@ -622,7 +649,7 @@ void fragment(){
   if(has_road&&from_main>.5){
    vec2 noise=slope*2.71+vec2(weather.b-.5,geology.g-.5)*.31;
    float intensity=min(1.,puddles*.99+.073*wet+.14*pool);
-   EMISSION+=runoff(world,dist,SCREEN_UV,noise,intensity,ROUGHNESS,.91);
+   EMISSION+=(1.-aerial)*runoff(world,dist,SCREEN_UV,noise,intensity,ROUGHNESS,.91);
   }
   vec3 nw=normalize((INV_VIEW_MATRIX*vec4(NORMAL,.0)).xyz);
   vec3 tu=cross(vec3(.0,.0,1.),nw);

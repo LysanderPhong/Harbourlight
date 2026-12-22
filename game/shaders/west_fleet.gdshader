@@ -31,27 +31,25 @@ instance uniform float open_glass=0.;
 instance uniform float presence=1.;
 instance uniform float carrier=0.;
 instance uniform float registration=0.;
+uniform sampler2D kai_jumbo:filter_linear_mipmap_anisotropic,repeat_disable;
+uniform sampler2D kai_sheet:filter_linear_mipmap_anisotropic,repeat_disable;
 varying vec3 body;
 varying vec3 wn;
 varying flat vec3 axis;
 varying flat int tag;
+#include "res://shaders/gear_linkage.gdshaderinc"
 void vertex(){
  body=VERTEX;
  tag=int(UV2.x+.5);
  inside_eye=0.;
  if(docking>.5){
   vec3 eye=(inverse(MODEL_MATRIX)*vec4(CAMERA_POSITION_WORLD,1.)).xyz;
-  inside_eye=float(abs(eye.x)<3.42 && eye.y>3.8 && eye.y<10.85 && eye.z>4.);
+  float liner=scheme_id<3.5?2.89:scheme_id<7.5?2.47:scheme_id<10.5?3.02:2.57;
+  inside_eye=float(abs(eye.x)<liner && eye.y>3.8 && eye.y<10.85 && eye.z>4.);
  }
- if(gear<.99999 && (tag==12 || tag==13 || (scheme_id>10.5 && tag>=14))){
-  float u=1.-gear;
-  bool front=body.z<14.;
-  float pivot=front?3.15:3.94;
-  float angle=u*1.53;
-  float travel=max(.0,pivot-body.y);
-  VERTEX.y+=travel*(1.-cos(angle))+.55*u;
-  if(front)VERTEX.z+=travel*sin(angle);
-  else VERTEX.x-=sign(body.x)*min(abs(body.x)*.604,travel*sin(angle));
+ if(tag==12 || tag==13 || (scheme_id>10.5 && tag>=14)){
+  int family=scheme_id<3.5?6:scheme_id<7.5?7:scheme_id<10.5?8:3;
+  fold_gear(VERTEX,NORMAL,family,gear);
  }
  // Apply the same wing displacement to the flap fairing and its metal spine.
  // Engine, pylon and fan share a single rigid mount at each span station.
@@ -60,6 +58,7 @@ void vertex(){
  bool b744=livery<=3;
  bool a343=livery>=4 && livery<=7;
  bool a388=livery>=8 && livery<=10;
+ surfaces(VERTEX,NORMAL,UV,tag,b744?6:a343?7:a388?8:3);
  bool outer=span>(b744?16.2:a343?14.2:20.3);
  float mount=b744?(outer?21.:11.68):a343?(outer?19.27:9.37):a388?(outer?25.7:14.8):9.91;
  float axis_y=b744?(outer?3.47:2.84):a343?(outer?3.61:2.47):a388?(outer?4.13:3.06):2.683;
@@ -68,16 +67,14 @@ void vertex(){
  bool engine=!track && span>5.6 && (tag==2 || tag==5 || tag==7 || (tag>=9 && tag<=11));
  if(tag==10 || tag==11){
   vec2 origin=vec2(sign(body.x)*mount,axis_y);
-  float a=TIME*36.*power;
+  float a=drive.x>.0?drive.x:TIME*36.*power;
   VERTEX.xy=origin+mat2(vec2(cos(a),sin(a)),vec2(-sin(a),cos(a)))*(VERTEX.xy-origin);
  }
  if(tag==3 || tag==8 || track || engine){
   float weight=smoothstep(6.,a388?40.:33.,engine?mount:span);
-  VERTEX.y+=aloft*weight*weight*1.81;
-  float flap=high_lift*(1.-smoothstep(19.,29.,span));
-  float arm=tag==3?max(.0,UV.x-.73)*5.2:track?.89:.0;
-  VERTEX.y-=arm*sin(.416*flap);
-  VERTEX.z+=arm*.193*flap;
+  VERTEX.y+=(aloft+drive.z+sign(body.x)*drive.w*.034)*weight*weight*1.81+(engine?drive.y:0.);
+  if(track)follow_track(VERTEX,b744?6:a343?7:a388?8:3,high_lift);
+ if(tag==3)high_lift_panel(VERTEX,NORMAL,UV,b744?6:a343?7:a388?8:3,high_lift);
  }
  axis=MODEL_NORMAL_MATRIX[0];
  wn=MODEL_NORMAL_MATRIX*NORMAL;
@@ -126,10 +123,14 @@ void fragment(){
  bool superjet=id>=8 && id<=10;
  float full=jumbo?70.67:classic?63.66:superjet?72.73:62.81;
  float x=abs(body.x);float z=body.z;float y=body.y;
+ if(open_glass>.5 && id!=11 && tag==15)discard;
  if(gear<.015 && (tag==12 || tag==13 || (id==11 && tag>=14)))discard;
  if(tag==1 && docking>.5){
   float entry=jumbo?9.47:classic?5.87:superjet?6.4:6.311;
-  if(docking>1.5 || inside_eye>.5 || (body.x<0. && abs(z-entry)<.87 && y>3.85 && y<7.27))discard;
+  // L1 sill = Cabin.LEVEL - .31. Keep the opening inside the jambs
+  // and header so that a low eye on the upper steps cannot see the void.
+  float sill=jumbo?4.68:classic?4.85:superjet?5.03:4.771;
+  if(docking>1.5 || inside_eye>.5 || (body.x<0. && abs(z-entry)<.739 && y>sill-.03 && y<sill+2.043))discard;
  }
  float side=-sign(body.x);
  float t=z/full;
@@ -174,9 +175,37 @@ void fragment(){
   float post1=jumbo?.473:classic?.599:.61;
   float post2=jumbo?1.14:classic?1.247:1.297;
   float frame=min(x,min(abs(dz+post1-.027*dy),abs(dz+post2-.79*dy)));
+  if(id==11 && open_glass>.5){
+   float a=abs(UV.x);
+   float sill=5.6+.083*cos(a*3.19)+.104*smoothstep(.77,.991,a);
+   float top=sill+.78+.073*sin(a*3.38)-.047*a;
+   float limit=3.477+.124*(top-y-.215);
+   wind=max(box_d(vec2(z-limit+1.34,y-(sill+top)*.5),vec2(1.34,(top-sill)*.5),.174),(a-1.146)*1.57);
+   frame=min(x,abs((a-.606)*1.878-.071*(y-sill)));
+  }
   float split=max(wind,.044-frame);
   if(open_glass>.5 && split<-.007)discard;
-  if(id==1){
+  if(jumbo && carrier>89.){
+   bool landor=carrier<91.5;
+   // Keep the baseline between both decks. Mirror station offsets,
+   // never the lettering, on the opposite side of the aircraft.
+   if(landor){
+    col=mix(navy,vec3(.813,.818,.76),smoothstep(-.40,-.36,h));
+    float speedwing=band(max(h+.75,-2.57),.108,aa)*smoothstep(10.9,17.,z)*(1.-smoothstep(48.,59.,z));
+    float cut=z-12.4+1.22*(h+.64);
+    float slash=band(cut,.74,aa)*step(-2.72,h)*step(h,-.62);
+    col=mix(col,red,max(speedwing,slash));
+   }else{
+    col=mix(vec3(.50,.53,.55),white,smoothstep(-.96,-.88,h));
+    col=mix(col,navy,band(h+.54,.31,aa));
+    col=mix(col,vec3(.67,.026,.016),band(h-.015,.249,aa));
+    col=mix(col,vec3(.982,.25,.013),band(h-.46,.20,aa));
+   }
+   vec2 pt=vec2(side*(z-(landor?18.3:21.65)),h-(landor?1.69:1.58));
+   vec2 q=label(pt,landor?vec2(13.45,1.39):vec2(10.06,1.37));
+   vec2 source=landor?vec2(7.,3.)+clamp(q,.0,1.)*vec2(1414.,108.):vec2(3.,146.)+clamp(q,.0,1.)*vec2(1370.,127.);
+   col=mix(col,navy,inside(q)*texture(kai_jumbo,source/vec2(1536.,768.)).a);
+  }else if(id==1){
    float l=h-.09-.68*smoothstep(.73,.96,t);
    col=mix(col,navy,max(band(l,.253,aa),band(abs(l)-.481,.072,aa)));
    col=ca_flag(col,vec2(side*(z-13.54),1.48-h),aa);
@@ -192,23 +221,25 @@ void fragment(){
     col=mix(col,mix(vec3(.141,.197,.465),vec3(.451,.506,.808),smoothstep(-1.3,.45,h)),edge(line,aa)*wash);
     col=mix(col,vec3(.009,.025,.151),edge(line+1.635,aa)*wash);
     col=mix(col,vec3(.339,.366,.572),edge(h+1.97-1.518*smoothstep(.68,.96,t),aa)*(1.-wash));
-    vec2 q=label(vec2(side*(z-18.27)-side*7.19,h-1.46),vec2(.609,1.16));
+    vec2 q=label(vec2(side*(z-18.96)-side*7.19,h-1.46),vec2(.609,1.16));
     vec4 seal=texture(emblems,(vec2(7.)+clamp(q,0.,1.)*vec2(98.,192.))/vec2(2048.,1024.));
     col=mix(col,seal.rgb,inside(q)*seal.a);
    }else{
     float l=h-.54*smoothstep(.71,.94,t);
-    col=mix(col,navy,band(l-.04,.371,aa));
-    col=mix(col,red,band(l+.683,.264,aa));
-    col=mix(col,navy,ink(side>.0?0:1,label(vec2(side*(z-8.18),h-1.49),vec2(7.47,1.24))));
+    col=mix(col,navy,band(l-.247,.217,aa));
+    col=mix(col,red,band(l+.244,.219,aa));
+    vec2 stencil=label(vec2(side*(z-57.65),l-.241),vec2(3.12,.244));
+    col=mix(col,white,inside(stencil)*texture(kai_sheet,(vec2(1008.,481.)+clamp(stencil,.0,1.)*vec2(408.,72.))/vec2(1536.,1024.)).a);
+    col=mix(col,navy,ink(side>.0?0:1,label(vec2(side*(z-11.93),h-1.553),vec2(8.28,1.24))));
    }
    // Both titles read left-to-right. The newer cut has raised C/A capitals.
-   vec2 mark=label(vec2(side*(z-(id==3?18.98:18.27)),h-(id==3?1.46:1.48)),vec2(id==3?11.77:12.95,id==3?.785:1.2));
+   vec2 mark=label(vec2(side*(z-(id==3?23.47:18.96)),h-(id==3?1.492:1.48)),vec2(id==3?12.04:13.13,id==3?.711:1.2));
    if(id==2){
-    mark.x+=.006*(mark.y-.5);
+    mark.x-=.004*(mark.y-.5);
     if((mark.x>.084 && mark.x<.429)||mark.x>.541)mark.y=(mark.y-.192)/.808;
     col=mix(col,black,ink(7,label(vec2(side*(z-51.72),h-1.06),vec2(3.06,.501))));
    }
-   col=mix(col,vec3(.007,.011,.123),id==3?ink(2,mark):stamp(mark,vec4(525.,12.,1506.,137.)));
+   col=mix(col,vec3(.007,.011,.123),id==3?inside(mark)*texture(kai_sheet,(vec2(9.,168.)+clamp(mark,.0,1.)*vec2(1518.,144.))/vec2(1536.,1024.)).a:inside(mark)*texture(kai_sheet,(vec2(7.,863.)+clamp(mark,.0,1.)*vec2(646.,132.))/vec2(1536.,1024.)).a);
   }else if(id==4){
    col=mix(col,navy,logo(33,label(vec2(side*(z-12.12)-.15*(h-1.66),h-1.66),vec2(9.11,1.43))));
   }else if(id==5){
@@ -274,7 +305,10 @@ void fragment(){
   col=mix(col,vec3(.19,.21,.22),edge(box_d(vec2(dw,b+.19),vec2(.12,.034),.03),aa));
   col=mix(col,vec3(.34,.37,.41),edge(min(win-.038,wind-.044),aa));
   col=mix(col,black,edge(wind-.045,aa));
-  glass=max(edge(win,aa),edge(wind,aa)*smoothstep(.042,.082,frame));
+  float windshield=edge(wind,aa)*smoothstep(.042,.082,frame);
+  glass=max(edge(win,aa),windshield);
+  float shade=.74+.23*cos(floor(z/pitch)*4.713+floor(y*.5));
+  EMISSION=vec3(1.,.754,.485)*edge(win,aa)*shade*((.36+.64*night)*1.19)+windshield*vec3(.058,.086,.104);
   col=mix(col,mix(vec3(.005,.009,.016),vec3(.041,.087,.134),smoothstep(-.38,.36,dy)),glass);
   if(abs(b)<.31 && fract(sin(floor(z/pitch)*24.67)*354.4)>.69)col=mix(col,vec3(.15,.176,.205),glass*smoothstep(.015,.074,b));
   if(wind<.0){
@@ -290,7 +324,24 @@ void fragment(){
   float z0=jumbo?64.47:classic?58.77:superjet?65.05:55.72;
   float y0=jumbo?13.73:classic?12.03:superjet?16.68:11.6;
   vec2 p=vec2(z-z0,y-y0);
-  if(id==1){
+  if(jumbo && carrier>89.){
+   if(carrier<91.5){
+    col=vec3(.818,.813,.742);
+    float slash=p.y+.604*(p.x-1.02);
+    if(p.y>.05 || (p.y<-.54 && slash>-.23))col=navy;
+    if(p.y<-.54)col=mix(col,red,band(slash+1.19,.51,aa));
+    vec2 q=label(vec2(side*(p.x-2.06),p.y-2.76),vec2(2.99,3.06));
+    col=mix(col,white,inside(q)*texture(kai_jumbo,(vec2(41.,310.)+clamp(q,.0,1.)*vec2(398.,405.))/vec2(1536.,768.)).a);
+   }else{
+    col=white;
+    // Split tulip, leaning into the leading edge of the swept fin.
+    vec2 u=vec2((p.x-.57*p.y-.31)*1.06,p.y-1.15);
+    float d=length(vec2(abs(u.x)-.04,min(.0,u.y+.23)));
+    float edge0=abs(u.x);
+    vec3 ink=u.x>.0?vec3(.018,.061,.19):vec3(.703,.022,.019);
+    if(u.y<2.45 && edge0>.068 && d<2.0 && (d>1.13 || d<.984))col=ink;
+   }
+  }else if(id==1){
    vec2 q=label(vec2(-p.x,p.y),vec2(13.88,12.23));
    q+=vec2(-.11,.125);
    vec4 badge=texture(tails,(vec2(3076.,4.)+clamp(q,.0,1.)*vec2(1016.,914.))/vec2(4096.,2048.));
@@ -311,8 +362,8 @@ void fragment(){
    d+=pow(max(k-abs(sweep+horizontal),.0),2.)/(4.*k);
    col=mix(col,navy,band(d,.058+taper*(.149+.666*smoothstep(53.,62.71,z)),aa));
    col=mix(col,red,band(z-(69.81-.451*(19.41-y)),.067+.52*taper,aa));
-   col=mix(col,black,ink(3,label(vec2(side*(z-62.66),y-12.25),vec2(1.52,.469))));
-   vec2 flag=vec2(side*(z-62.66)/2.32,(y-13.37)/1.547);
+   col=mix(col,black,ink(3,label(vec2(side*(z-62.66),y-12.48),vec2(1.28,.388))));
+   vec2 flag=vec2(side*(z-62.66)/1.63,(y-13.37)/1.087);
    if(max(abs(flag.x),abs(flag.y))<.5){
     col=red;
     if(flag.x<0. && flag.y>0.){
@@ -371,7 +422,7 @@ void fragment(){
    col*=1.-.35*hinge-.27*joint-.042*step(seam,z)*step(y,top);
   }
  }else if(tag==7){
-  col=id==11?papaya:white;
+  col=jumbo&&carrier>89.?(carrier<91.5?navy:vec3(.49,.53,.57)):id==11?papaya:white;
   float l=UV.y;
   float line=min(abs(l-.84),min(abs(l-1.613),abs(l-2.61)));
   col*=1.-.41*band(line,.014,aa);
@@ -400,7 +451,7 @@ void fragment(){
   float bay=abs(fract(span*(tag==3?10.:5.)+.14)-.5);
   float slots=band(bay,.008,ds*(tag==3?10.:5.))*(1.-box);
   col*=1.-.47*cut-.27*slots-.085*band(chord-.59,.0016,dc);
-  if(tag==3 && x>(jumbo?31.48:classic?29.:superjet?39.65:29.))col=id==6?red:id==4||id==1?navy:white;
+  if(tag==3 && x>(jumbo?31.48:classic?29.:superjet?39.65:29.))col=id==6?red:id==4||(id==1&&carrier<91.5)?navy:white;
  }else if(tag==13){rough=.87;metal=.0;}
  else if(tag==11){metal=.61;rough=.315;}
  else if(tag==8){EMISSION=col*2.2;}
@@ -448,7 +499,7 @@ void fragment(){
   field+=mix(vec3(.64,.83,1.),haze,.33)*edge_light*(1.16+.38*min(1.,photopic(sky)));
   float sun=clamp(dot(ray,solar),.0,1.);
   vec3 light=mix(vec3(.96,.976,1.),vec3(1.,.71,.39),warmth);
-  field+=light*(1.-night)*(1.-showers)*(1.15*pow(sun,22.)+3.6*pow(sun,170.));
+  field+=light*(1.-night)*(1.-showers)*(.81*pow(sun,22.)+1.94*pow(sun,128.));
   field*=visibility*(1.-.73*night*night);
   float lacquer=skin?1.-glass:.0;
   float finish=foil?.52:tag==6?.38:1.;
@@ -477,12 +528,13 @@ void fragment(){
   if(foil)col*=.93;
   col=mix(col,vec3(.56,.598,.63),alloy);
   metal=mix(foil?.17:.025,.88,alloy);
-  rough=mix(foil?.32:tag==6?.247:.188,.116,glass);
+  rough=mix(foil?.32:tag==6?.273:.248,.116,glass);
   rough=mix(rough,.177,alloy);
-  coat=mix((tag==6?.32:.69)*lacquer,.29,alloy);
-  coat_blur=tag==6?.265:.204;
+  coat=mix((tag==6?.32:.49)*lacquer,.29,alloy);
+  coat_blur=tag==6?.294:.258;
   EMISSION+=field*gleam;
  }
+ if(tag==13)col=tyre_finish(UV,body.z);
  ALBEDO=col;
  ROUGHNESS=rough;
  METALLIC=metal;

@@ -104,6 +104,7 @@ func clad_cell(origin:Vector3,preload_all:bool=false):
  var remaining=[]
  var at=Vector2(origin.x,origin.z)
  for item in deferred_envelopes:
+  if item[2]>1400. and item[2]<5400. and Kai.reserved(Kai.coords(item[2],item[4])):continue
   if not preload_all and at.distance_squared_to(Vector2(item[2],item[4]))>1240.*1240.:
    remaining.append(item)
    continue
@@ -146,6 +147,8 @@ func occlusion():
  faces.resize(6*n)
  for i in n:
   var x=i*4
+  var mid=(verts[x]+verts[x+2])*.5
+  if mid.x>1500. and mid.x<5300. and Kai.reserved(Kai.coords(mid.x,mid.z)):continue
   var j=i*6
   faces[j]=x
   faces[j+1]=x+2
@@ -223,12 +226,23 @@ func main_entrance(line:Array)->bool:
  var site=addresses[id]
  return absf(site[0]-line[0])<.028 and absf(site[1]-line[1])<.028
 
+const Checker=preload("res://scripts/hkia_t1/kai_hill.gd")
+var checker_sites=[]
+func cleared_for_hill(x,z):
+ if x<1210. or x>1780. or z< -4690. or z> -4010.:return false
+ if Checker.contains(x,z):return true
+ var pt=Vector2(x,z)
+ for site in checker_sites:
+  if site[0].has_point(pt) and Geometry2D.is_point_in_polygon(pt,site[1]):return true
+ return false
+
 func read_life():
  var tenant=library.json_file("res://world/tenancy.hkd")
  var portals=library.json_file("res://world/fronts.hkd")
  portals.append_array(library.json_file("res://world/range_fronts.hkd"))
  for row in portals:
   var tag=int(row[0])
+  if tag in Checker.CLEARED:continue
   fronts[tag]=row
   if tag==623740603:
    for dx in [-5.08,.0,5.08]:
@@ -261,6 +275,19 @@ func read_life():
   for part in terraces[tile]:
    if not zones[tile].has(part):zones[tile][part]=[]
    zones[tile][part].append_array(terraces[tile][part])
+ for block in buildings.values():
+  if not block.has("b"):continue
+  for i in range(block.b.size()-1,-1,-1):
+   var f=block.b[i]
+   if int(f[5]) not in Checker.CLEARED:continue
+   var poly=PackedVector2Array()
+   var rect=Rect2(Vector2(f[6][0],f[6][1]),Vector2.ZERO)
+   for j in range(0,f[6].size(),2):
+    var pt=Vector2(f[6][j],f[6][j+1])
+    poly.append(pt)
+    rect=rect.expand(pt)
+   checker_sites.append([rect.grow(.05),poly])
+   block.b.remove_at(i)
  index_footprints()
  metro.deploy()
  traffic=library.json_file("res://world/traffic.hkd")
@@ -268,6 +295,8 @@ func read_life():
  # This grid keeps the wall proximity query local, even in dense older streets.
  for block in buildings.values():
   for building in block.get("b",[]):
+   var poly0=building[6]
+   if poly0[0]>1580. and poly0[0]<5200. and Kai.reserved(Kai.coords(poly0[0],poly0[1])):continue
    if public_front.has(int(building[5])):building[3]=1
    heights[int(building[5])]=float(building[2])
    if decks.has(str(int(building[5]))) and not fronts.has(int(building[5])):continue
@@ -402,6 +431,7 @@ func background_warm(budget_usec:int=1400):
   if not library.models.has(mkey):library.model(mkey)
 
 var airport
+var kai_tak
 var avenue
 var machines=[]
 func promenade(pos:Vector3,seconds:float):
@@ -433,7 +463,18 @@ func promenade(pos:Vector3,seconds:float):
  avenue.visible=true
  machines[0].rotation.y=fmod(seconds*.274,TAU)
  machines[1].rotation.y=fmod(-seconds*.396,TAU)
+var overflights
 func air_traffic(pos:Vector3,seconds:float,force=false):
+ if is_instance_valid(kai_tak):kai_tak.traffic(pos,seconds,is_instance_valid(airport) and airport.clearance!=null)
+ var near_harbour=absf(pos.x+838.)<13500. and absf(pos.z+550.)<8150.
+ if near_harbour:
+  if not is_instance_valid(overflights):
+   overflights=preload("res://scripts/hkia_t1/harbour_traffic.gd").new()
+   surface_root.add_child(overflights)
+   overflights.setup(library)
+  overflights.visible=true
+  overflights.update(pos,seconds,is_instance_valid(airport) and airport.clearance!=null)
+ elif is_instance_valid(overflights):overflights.visible=false
  promenade(pos,seconds)
  if absf(pos.x+25640.)>8300. or absf(pos.z+2211.)>7100.:
   if is_instance_valid(airport):airport.visible=false
@@ -490,8 +531,14 @@ func ground(x:float,z:float)->float:
   return elevation[t]*(1.-u-v)+elevation[t+1]*u+elevation[t+1247]*v
  return elevation[t+1248]*(u+v-1.)+elevation[t+1247]*(1.-u)+elevation[t+1]*(1.-v)
 
+const Kai=preload("res://scripts/hkia_t1/kai_tak.gd")
 func street_y(x:float,z:float,reference=-5000.)->float:
+ if x>1600. and x<5000. and z< -810.:
+  var q=Kai.coords(x,z)
+  if Kai.site(q):return Kai.floor_at(q)
  var level=ground(x,z)+paths.rise(x,z)
+ if x>1341. and x<1641. and z> -4581. and z< -4239. and is_instance_valid(kai_tak):
+  level=kai_tak.hill.surface(x,z,level)
  if x>=-12845.25 and x<=-12776.25 and z>=-2231. and z<=-2092.:return 2.142
  if (x>=minimum.x and x<=maximum.x and z>=minimum.y and z<=maximum.y) or region.bridge_map.is_empty():return level
  if reference< -4000. and region.land_at(x,z):
@@ -504,6 +551,7 @@ func grounded(x:float,z:float)->Vector3:
  return Vector3(x,street_y(x,z)+.079,z)
 
 func is_land(x:float,z:float)->bool:
+ if x>1600. and x<5000. and z< -810. and Kai.site(Kai.coords(x,z)):return true
  # A short approach deck joins this waterfront doorway to the bank.
  if absf(x-7045.5)<3.49 and absf(z-855.)<3.76:
   var p=Vector2(x-7044.467,z-856.71)
@@ -537,6 +585,7 @@ func index_footprints():
    var pt=Vector2(row[i],row[i+1])
    bounds=bounds.expand(pt)
    vertices.append(pt)
+  if cleared_for_hill(row[0],row[1]) or cleared_for_hill(bounds.get_center().x,bounds.get_center().y):continue
   var entry=[bounds.grow(.003),vertices]
   for i in range(floori(bounds.position.x/38.),floori(bounds.end.x/38.)+1):
    for j in range(floori(bounds.position.y/38.),floori(bounds.end.y/38.)+1):
@@ -545,6 +594,7 @@ func index_footprints():
     solids[k].append(entry)
 
 func in_shell(at:Vector3)->bool:
+ if at.x>1600. and at.x<5000. and at.z< -810. and Kai.site(Kai.coords(at.x,at.z)):return false
  var pt=Vector2(at.x,at.z)
  var key=Vector2i((pt/38.).floor())
  if not solids.has(key):return false
