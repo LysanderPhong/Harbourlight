@@ -272,7 +272,7 @@ void fragment(){
  }
  float e=props.w;
  if(id<8.5){
-  glow+=base*(e+bounce*(1.-.42*metal));
+  glow+=base*(1.09*e+1.12*bounce*(1.-.42*metal));
  }
  ALBEDO=base*(1.-min(e,.87));
  EMISSION=glow;

@@ -43,6 +43,7 @@ func run():
   check_satellite()
   check_apron_routes()
   check_cabin_clearance()
+  check_harbour_slots()
   var flights=preload("res://scripts/flights.gd")
   for code in ["CZ","CA"]:
    var rows=a.schedule.filter(func(row):return row[1].begins_with(code+" "))
@@ -55,6 +56,36 @@ func run():
  print("AIRPORT CHECK failures=",failed)
  g.shutdown()
  if failed:quit(1)
+
+func check_harbour_slots():
+ var point=Vector3(-838.,1.65,1016.)
+ var sky=preload("res://scripts/hkia_t1/harbour_traffic.gd").new()
+ root.add_child(sky)
+ sky.setup(g.bank)
+ var worst=.0
+ var gap=INF
+ var floor_y=INF
+ for t in range(1,3601,2):
+  sky.update(point,float(t),false)
+  var nearest=INF
+  for i in sky.fleet.size():
+   var jet=sky.fleet[i]
+   if not jet.visible:continue
+   nearest=minf(nearest,point.distance_to(jet.position))
+   for j in i:
+    var other=sky.fleet[j]
+    if other.visible:gap=minf(gap,other.position.distance_to(jet.position))
+  worst=maxf(worst,nearest)
+  sky.update(point,float(t),true)
+  for jet in sky.fleet:
+   if jet.visible:floor_y=minf(floor_y,jet.position.y)
+ var before=sky.epoch
+ sky.update(point,.0,true)
+ check(sky.epoch==before,"no schedule rewind on forced refresh")
+ check(worst<2200.,"Central traffic coverage, one hour",worst)
+ check(gap>1100.,"opposing traffic separation",gap)
+ check(floor_y>=1360. and is_finite(floor_y),"protected cruise levels",floor_y)
+ sky.free()
 
 func check_terminal():
 
@@ -274,6 +305,17 @@ func check_apron_routes():
   tr.plan(field.contact[k].transform)
   var sep=INF
   var wall=INF
+  var side_slip=.0
+  var end=tr._wheel_frame(tr._taxi_len)
+  var seam=(end[0]+end[1]*tr.LEVER[tr.model]).distance_to(tr.local_air(tr.TAKEOFF_START_X,0.,806.31))
+  for j in range(2,int(tr._taxi_len)-2,4):
+   var wheel=tr._wheel_frame(j)
+   var move=tr._wheel_frame(j+1.)[0]-tr._wheel_frame(j-1.)[0]
+   side_slip=maxf(side_slip,absf(move.dot(wheel[1].cross(Vector3.UP))))
+   var axle=inv*wheel[0]
+   if axle.z>600. or (axle.x> -154. and axle.x<2140.):continue
+   for h in obstacles:sep=minf(sep,Vector2(axle.x,axle.z).distance_to(h))
+  check(side_slip<.05 and seam<.03,"wheel tracking "+k,[side_slip,seam])
   for j in range(0,int(tr.taxi.get_baked_length()),6):
    var q=inv*tr.taxi.sample_baked(j,true)
    if q.z>600.:break

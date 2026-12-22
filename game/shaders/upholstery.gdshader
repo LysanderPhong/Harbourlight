@@ -311,7 +311,7 @@ void fragment(){
  ao*=clamp(seams,.19,1.);
  ALBEDO=color*ao*.88;
  NORMAL=n;
- EMISSION=glow+color*fill*ao*(1.-.67*metal)+highlights*(coat+.44*metal)*ao;
+ EMISSION=glow+color*(fill+vec3(1.,.86,.69)*(.072+.127*top))*ao*(1.-.67*metal)+highlights*(coat+.44*metal)*ao;
  METALLIC=metal;
  ROUGHNESS=rough;
  SPECULAR=spec;

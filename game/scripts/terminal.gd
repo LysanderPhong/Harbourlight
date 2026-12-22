@@ -591,7 +591,7 @@ func adapt():
  var env=air.env
  var local_sun=[Vector3(-.42,.73,-.53),Vector3(.829,.236,-.548),Vector3(.892,.145,-.514),Vector3(.23,.48,-.46)][clock].normalized()
  env.ambient_light_color=Color(["d1e4ef","abc4dd","a8c9e9","a6bfe8"][clock])
- env.ambient_light_energy=[.304,.221,.197,.153][clock]
+ env.ambient_light_energy=[.304,.221,.197,.176][clock]
  env.background_energy_multiplier=[1.47,.79,.692,.294][clock]*(1.-.244*rain)
  if clock==1:
   air.sky_mat.set_shader_parameter("solar",local_sun)
@@ -599,7 +599,7 @@ func adapt():
    if b.mats.has(matkey):b.mats[matkey].set_shader_parameter("solar",local_sun)
  sunbeam.rotation=Basis.looking_at(-local_sun,Vector3.UP).get_euler()
  sunbeam.light_color=Color(["fff2db","ffce8c","ffc599","96b8e2"][clock])
- sunbeam.light_energy=[2.44,3.739,1.113,.264][clock]*(1.-.797*rain)
+ sunbeam.light_energy=[2.44,3.739,1.113,.282][clock]*(1.-.797*rain)
  sunbeam.light_angular_distance=.76
  sunbeam.light_volumetric_fog_energy=1.791
  sunbeam.light_specular=.719
@@ -2392,7 +2392,7 @@ func walk_out():
 func tick(dt:float):
  if trip.active:
   detail=trip.phase+"   /   "+trip.flight_no
-  trip.tick(dt)
+  trip.advance(dt)
   return
  if walk_out():return
  carts.recover(dt)

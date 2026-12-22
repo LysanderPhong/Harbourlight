@@ -53,7 +53,7 @@ vec3 suite(vec2 s,vec2 grid,vec2 slope,float beds,float vheight,float deep,float
   float spot=1.-smoothstep(.014,.04,length(cell*vec2(1.38,1.)));
   float gridlamp=lobby?max(.74*spot,band(cross_section(ceiling.y/2.68),.008,.004)):strip;
   float air=band(cross_section(ceiling.y/3.732),.049,.009);
-  room=pear*(.261-.054*seam-.093*air)*(.67+.33*corner)+vec3(1.,.969,.936)*gridlamp*3.1;
+  room=pear*(.261-.054*seam-.093*air)*(.67+.33*corner)+vec3(1.,.969,.936)*gridlamp*mix(3.1,1.52,night);
  }else if(end.y<=min(end.x,end.z)&&dir.y<0.){
   vec2 g=fract(ceiling*.777);
   room=vec3(.088,.087,.085)*(.671+corner*.33)+.015*step(.953,max(g.x,g.y));
@@ -294,7 +294,7 @@ void fragment(){
  float fresnel=mix(curtain?(office?.431+.119*assembly:.277):.292,.954,angle);
  fresnel*=.976-.143*dirt;
  vec3 filter_color=mix(vec3(.818,.979,1.),normalize(.041+wall)*1.77,.398);
- vec3 reflection=light*filter_color*fresnel*(.921+.071*w+.042*row);
+ vec3 reflection=light*filter_color*fresnel*(.921+.071*w+.042*row)*(1.-.52*night);
  // Lighting is assigned per suite or per floor. A dark floor still reflects the sky.
  float lit=office?smoothstep(.498,.606,zone*.51+row*.426+.067*w):smoothstep(.725,.829,w*.681+zone*.319);
  float kelvin=clamp(.137+.768*zone+.34*(row-.5),.0,1.);
@@ -307,11 +307,12 @@ void fragment(){
  }
  float ceiling=band(pixel.y-.787,.033,df.y/headroom);
  vec3 indoor=light_color*(.257+.31*pixel.y+.211*ceiling);
- if(near_detail>.001&&cosine>.071&&v>.0){
+ float room_detail=max(near_detail,night*(1.-smoothstep(155.,345.,dist)));
+ if(room_detail>.001&&cosine>.071&&v>.0){
   float graze_fade=smoothstep(.08,.32,cosine);
   vec2 slope=-vec2(dot(dir,across),dir.y)/max(.14,cosine);
   vec3 actual=suite(plane,measure,slope,lobby?5.:suite_width,headroom,lobby?9.78:5.71,zone,row,light_color,lobby,office);
-  indoor=mix(indoor,actual,near_detail*graze_fade);
+  indoor=mix(indoor,actual,room_detail*graze_fade);
  }
  float blind_slat=.416+.064*cos(plane.y*133.)*(1.-smoothstep(.002,.037,df.y));
  indoor=mix(indoor,light_color*blind_slat,blind*.786);
@@ -377,6 +378,12 @@ void fragment(){
   float lease_light=hash12(vec2(floor(993.*rn),floor(cell.y/3.)));
   float evening_desk=office?mix(.44,1.03,smoothstep(.19,.68,lease_light)):.94;
   float occupied=on*tenant_scale*evening_desk;
+  // Neighbouring suites share hours, but blinds, desk pools and partitions
+  // break up long bands. Average out individual bays below pixel scale.
+  float bay=hash12(vec2(floor(cell.x*.51),cell.y)+floor(217.*rn));
+  float desk_pool=mix(.26,1.19,smoothstep(.15,.76,room*.57+bay*.43));
+  float use_pool=mix(1.,desk_pool,after*smoothstep(61.,183.,dist)*(1.-smoothstep(850.,2200.,dist)));
+  occupied*=use_pool;
   float open_blinds=1.-.761*blind;
   float angular=smoothstep(.022,.48,cosine);
   float transom=rolled_width((v-plinth)/pitch_y-.826,.081,max(.028,df.y*1.88/pitch_y));
@@ -400,12 +407,15 @@ void fragment(){
   float suite_band=sin((v-plinth)*.263+rn*7.32);
   gain_lux*=mix(.69,1.21,smoothstep(-.91,.88,suite_band+finish*.42));
   // Keep the original parallax interiors at the pavement camera.
-  vec3 lamps=lit_colour*luminous*gain_lux;
+  // Resolve the light on the far wall and ceiling, never on the glass.
+  float unresolved=smoothstep(191.,508.,dist);
+  vec3 bounce=indoor*indoor*.42+indoor*.16;
+  vec3 lamps=lit_colour*gain_lux*mix(bounce*glare*.46,vec3(luminous*.31),unresolved);
   float fins=rolled_width(st.x*.139+rn,.037,max(.003,df.x*.289/pitch_x));
   float axis_light=smoothstep(.643,.978,building)*fins*close;
   float landmark=office&&v>21.&&special?1.:.0;
   vec3 accent=mix(vec3(.293,.638,1.),vec3(1.,.468,.182),step(.514,rn));
-  vec3 reflected=EMISSION*(1.-close*after*.23);
+  vec3 reflected=EMISSION-inside*pane*(.68+.32*shadow)*after*(1.-.54*use_pool);
   EMISSION=clamp(reflected+lamps+accent*landmark*axis_light*after*.565,vec3(.0),vec3(4.2));
  }
  if(amber>.01){

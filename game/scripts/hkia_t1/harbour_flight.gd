@@ -79,6 +79,7 @@ func _skyline(on:bool):
    if is_instance_valid(tower):tower.visibility_range_end=skyline_ranges[tower]
   skyline_ranges.clear()
  last=Vector3.INF
+var lamps
 var model=0
 var phase=""
 var saved={}
@@ -318,11 +319,12 @@ func plan(origin):
   prev=dir
   cell+=Vector2i((dir-1)%3-1,(dir-1)/3-1)
  # Follow the parallel taxiway, then the end connector. The nose is
- # 32 m ahead of the tracked point on the final straight.
- for xz in [Vector2(2050.,564.),Vector2(2110.,615.),Vector2(3880.,615.),Vector2(3945.,639.),Vector2(3972.,699.),Vector2(3948.,772.),Vector2(3881.,806.31),Vector2(TAKEOFF_START_X+32.,806.31)]:
+ # one model-specific main-gear arm ahead at line-up.
+ for xz in [Vector2(2050.,564.),Vector2(2110.,615.),Vector2(3880.,615.),Vector2(3945.,639.),Vector2(3972.,699.),Vector2(3948.,772.),Vector2(3881.,806.31),Vector2(TAKEOFF_START_X+LEVER[model],806.31)]:
   if not satellite or xz.x>2200.:points.append(local_air(xz.x,.0,xz.y))
  curve(points,taxi)
  _taxi_len=taxi.get_baked_length()
+ _build_track()
  _taxi_d_acc=.5*TAXI_V*TAXI_ACC
  _taxi_d_dec=.5*(TAXI_V+TAXI_TO_V)*TAXI_DEC
  _taxi_t_cruise=maxf(.0,(_taxi_len-_taxi_d_acc-_taxi_d_dec)/TAXI_V)
@@ -455,6 +457,7 @@ func lay_lane():
  line_mesh.layers=2
  line_mesh.transform=field
  g.add_child(line_mesh)
+ preload("res://scripts/hkia_t1/airfield_lights.gd").new().guidance(line_mesh,g.bank,taxi,inv)
 
 func start(hall):
  if active:return
@@ -500,7 +503,7 @@ func start(hall):
  g.cam.far=24000.
  g.cam.near=.08
  g.city.air_traffic(field*plane_start.origin,g.time,true)
- g.city.airport.clearance=taxi
+ g.city.airport.reserve(taxi)
  for pair in g.city.airport.planes:
   var obj=pair[0]
   var centre=field*(obj.position+obj.basis.z*32.)
@@ -510,6 +513,9 @@ func start(hall):
    obj.visible=false
    hidden.append(obj)
  jet=t.b.instance(st.KEYS[model]+"_0",g,Vector3.ZERO,.0,Vector3.ONE,2)
+ lamps=preload("res://scripts/hkia_t1/aircraft_lights.gd").attach(jet,model)
+ lamps.set_instance_shader_parameter("running",1.)
+ preload("res://scripts/hkia_t1/aircraft_lights.gd").cockpit(jet,model,g.bank)
  jet.set_instance_shader_parameter("carrier",float(st.carrier(t.traveller())))
  st.apply_special(t,jet,t.traveller(),true)
  st.repaint(jet,t.traveller())
@@ -550,12 +556,69 @@ func make_frame():
 func at(c,d):
  return c.sample_baked(clampf(d,0.,c.get_baked_length()),true)
 
-func tick(dt):
+# Keep painted centreline and traffic reservations intact. Smooth the
+# bogie path in local metres so the main wheels cut inside tight turns.
+var _track=PackedVector3Array()
+var _step=2.
+func _build_track():
+ var n=ceili(_taxi_len/2.)
+ _step=_taxi_len/n
+ var inv=field.affine_inverse()
+ _track.resize(n+1)
+ for i in n+1:_track[i]=inv*at(taxi,i*_step)
+ var radius=roundi((9.+LEVER[model]*.32)/_step)
+ for pass_id in 3:
+  var next=_track.duplicate()
+  for i in range(1,n):
+   var r=radius
+   var centre=_track[i]
+   var delta=Vector3.ZERO
+   for j in range(i-r,i+r+1):
+    if j<0:delta+=2.*_track[0]-_track[-j]-centre
+    elif j>n:delta+=2.*_track[n]-_track[2*n-j]-centre
+    else:delta+=_track[j]-centre
+   next[i]=centre+delta/(2*r+1)
+  _track=next
+ # The last Bezier has a zero endpoint handle. Ease onto the runway
+ # tangent before line-up so even a long nose cannot snap sideways.
+ for i in range(maxi(0,n-30),n+1):
+  var left=(n-i)*_step
+  var straight=Vector3(TAKEOFF_START_X+LEVER[model]+left,0.,806.31)
+  _track[i]=straight.lerp(_track[i],smoothstep(9.,58.,left))
+
+func _wheel_frame(d):
+ var i=clampi(floori(d/_step),0,_track.size()-2)
+ var u=clampf(d/_step-i,0.,1.)
+ var a=_track[i]
+ var b=_track[i+1]-a
+ var prev=_track[i-1]-a if i>0 else -b
+ var after=_track[i+2]-a if i+2<_track.size() else b*2.
+ # Catmull-Rom derivative at the axle, not a secant ahead of the nose.
+ var c1=(b-prev)*.5
+ var c2=prev+2.*b-after*.5
+ var c3=(after-prev-3.*b)*.5
+ var vel=c1+u*(2.*c2+3.*u*c3)
+ var rear=a+u*(c1+u*(c2+u*c3))
+ var k=vel.cross(2.*c2+6.*u*c3).y/maxf(.01,pow(vel.length(),3.))
+ return [field*rear,field.basis*vel.normalized(),k]
+
+# Wall-clock playback. Keep distances, acceleration curves and the wheel
+# animation in simulation time. Manual time controls override this ramp.
+func advance(dt):
+ if not active:return
+ var rate=1.-smoothstep(liftoff_at,liftoff_at+5.,clock)+smoothstep(approach-7.,approach,clock)
+ if clock<take:
+  var d=_taxi_d(clock)
+  var bend=absf(_wheel_frame(d+10.)[2])
+  rate*=1.-.86*smoothstep(.004,.021,bend)
+ tick(dt,1.+rate)
+
+func tick(dt,base_rate=1.):
  if not active:return
  if seats!=null and seats.seated:seats.motion(dt)
  var held=test_boost or Input.is_physical_key_pressed(KEY_SHIFT)
  hold_boost=held
- var target_scale=3.5 if held else [1.,2.,3.][speed_mode]
+ var target_scale=3.5 if held else [base_rate,2.,3.][speed_mode]
  if dt<=0.:
   time_scale=target_scale
  else:
@@ -583,20 +646,12 @@ func tick(dt):
   # Taxi: smooth accel, 13 m/s cruise, brake to 8.5 m/s for the line-up.
   var tm=clampf(clock,0.,take)
   var d=clampf(_taxi_d(tm),0.,_taxi_len)
-  var p=at(taxi,d)
-  var fwd=(at(taxi,minf(d+20.,_taxi_len))-at(taxi,maxf(d-22.,0.))).normalized()
-  pos=p+fwd*32.
-  forward=fwd
-  var ahead=(at(taxi,minf(d+18.,_taxi_len))-p).normalized()
-  var turn=fwd.cross(ahead).y
-  # Estimate local path curvature over the wheelbase. Fade steering to
-  # centre smoothly through line-up. Also valid when seeking in the taxi.
+  var frame=_wheel_frame(d)
+  forward=frame[1]
+  pos=frame[0]+forward*LEVER[model]
+  var turn=frame[2]*10.
   var axle=LEVER[model]-actuators.Detail.FRONT[model]
-  var offset=clampf(axle*.67,10.,21.)
-  var from_curve=(p-at(taxi,d-offset)).normalized()
-  var to_curve=(at(taxi,d+offset)-p).normalized()
-  var delta_heading=from_curve.signed_angle_to(to_curve,Vector3.UP)
-  steering=clampf(atan(delta_heading*axle/offset),-.59,.59)*smoothstep(.0,offset,d)*smoothstep(.0,offset,_taxi_len-d)
+  steering=clampf(atan(frame[2]*axle),-.67,.67)
   gvel=_taxi_v(tm)
   bank=clampf(turn*.08,-.006,.006)*clampf(gvel/11.,0.,1.)
   pitch=0.
@@ -634,7 +689,8 @@ func tick(dt):
   # A centred look-ahead window is deterministic on skips and time scaling.
   # Clamp symmetrically near the joins to keep the nose on the runway axis.
   var speed=_route_speed(d)
-  var half_window=RESPONSE[model]*speed
+  var response=RESPONSE[model]*1.26
+  var half_window=response*speed
   var reach=maxf(25.,minf(half_window,minf(d,_route_len-d)))
   var back=at(path,d-reach)
   var ahead=at(path,d+reach)
@@ -663,7 +719,7 @@ func tick(dt):
   var early_in=(at(path,d-half_window*.45)-at(path,d-half_window*2.1)).normalized()
   var early_out=(at(path,d+half_window*1.9)-at(path,d+half_window*.25)).normalized()
   var yaw_delta=.5*inbound.cross(outbound).y+.25*(early_in.cross(early_out).y+late_in.cross(late_out).y)
-  var accel=yaw_delta*speed/(2.*RESPONSE[model])
+  var accel=yaw_delta*speed/(2.*response)
   var entry=smoothstep(0.,9.,secs)
   var exit=1.-smoothstep(final_at-28.,final_at-8.,clock)
   bank=clampf(atan(accel/9.81),-.405,.405)*entry*exit
@@ -791,7 +847,7 @@ func tick(dt):
   # Continue streaming between 310 m updates. Rebuilding the queue without
   # draining it left whole sectors invisible at cruise speed.
   g.city.region.refresh(g.city,pos,false)
- g.city.airport.crossing=field.affine_inverse()*(jet.transform*Vector3(0,0,32.))
+ g.city.airport.crossing=field.affine_inverse()*(jet.transform*Vector3(0,0,LEVER[model]))
  g.city.air_traffic(pos,g.time)
  var kmh=roundi(gvel*3.6)
  var extra="地速 %d km/h"%kmh
@@ -872,11 +928,11 @@ func camera():
   var trail=b
   if clock>cruise and clock<final_at:
    var d=_route_s_at(clock-cruise)
-   var rear=at(path,d-2.35*gs)
-   var tangent=at(path,d+.48*gs)-rear
+   var rear=at(path,d-3.58*gs)
+   var tangent=at(path,d+.32*gs)-rear
    var lag=smoothstep(cruise,cruise+6.,clock)*(1.-smoothstep(final_at-12.,final_at,clock))
    if tangent.length_squared()>.1:
-    trail=b.slerp(Basis.looking_at(tangent.normalized(),Vector3.UP),lag*.84)
+    trail=b.slerp(Basis.looking_at(tangent.normalized(),Vector3.UP),lag*.91)
   var main=jet.position+b.z*LEVER[model]
   var ground_arm=Vector3(39.+7.*landing,4.6+1.65*(1.-fast),44.+6.*launch)*scale0
   # Isolate the chase camera from most of the suspension travel.
@@ -944,7 +1000,7 @@ func key(k):
   finish()
  elif k==KEY_T:
   speed_mode=(speed_mode+1)%3
-  var names=["1.0","2.0","3.0"]
+  var names=["1.0（地面直线 ×2）","2.0","3.0"]
   g.notice("时间倍速  ×%s    ·    按住 Shift 临时 ×3.5    ·    空格 下一阶段"%names[speed_mode],2.2)
  elif k==KEY_P:
   if g.sound!=null and g.sound.has_method("pa_toggle"):
@@ -961,7 +1017,7 @@ func finish(return_to_hall=true):
  if is_instance_valid(line_mesh):line_mesh.queue_free()
  g.bank.mats.ramp.set_shader_parameter("taxi_lane",null)
  actuators.reset()
- g.city.airport.clearance=null
+ g.city.airport.reserve(null)
  g.city.airport.crossing=Vector3.INF
  for obj in hidden:
   if is_instance_valid(obj):obj.visible=true

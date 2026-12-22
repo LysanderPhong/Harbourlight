@@ -394,7 +394,7 @@ void fragment(){
 		darken+=.36*edge(wr-.020,aa)*row;
 		darken+=.11*edge(wr,aa)*row;
 		window=max(window,win);
-		lamps+=vec3(1.,.727,.414)*night*win*(.20+seat*.72);
+		lamps+=vec3(1.,.727,.414)*((.36+.64*night)*1.19)*win*(.34+seat*.72);
 
   // Recessed painted frames, gasket and an opening onto the physical flight deck.
   if(z<3.82){
@@ -451,6 +451,7 @@ void fragment(){
 		rgb*=1.-min(.861,darken);
 		// windows: sky/ground reflection, glaze and highlight
 		float cockpit=step(z,3.36)*window;
+  lamps+=cockpit*vec3(.054,.082,.096);
 		vec3 glaze=vec3(.012,.018,.026)+landscape*(.157+.474*cockpit);
 		float highlight=.23*band(n.y-.423,.06,.133)+.745*pow(max(.0,dot(normalize(vec3(-.088,.447,-.88)),ray)),46.);
 		glaze+=cockpit*(.024+highlight)*vec3(.357,.529,.637);

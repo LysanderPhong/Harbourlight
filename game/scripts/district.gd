@@ -433,7 +433,17 @@ func promenade(pos:Vector3,seconds:float):
  avenue.visible=true
  machines[0].rotation.y=fmod(seconds*.274,TAU)
  machines[1].rotation.y=fmod(-seconds*.396,TAU)
+var overflights
 func air_traffic(pos:Vector3,seconds:float,force=false):
+ var near_harbour=absf(pos.x+838.)<13500. and absf(pos.z+550.)<8150.
+ if near_harbour:
+  if not is_instance_valid(overflights):
+   overflights=preload("res://scripts/hkia_t1/harbour_traffic.gd").new()
+   surface_root.add_child(overflights)
+   overflights.setup(library)
+  overflights.visible=true
+  overflights.update(pos,seconds,is_instance_valid(airport) and airport.clearance!=null)
+ elif is_instance_valid(overflights):overflights.visible=false
  promenade(pos,seconds)
  if absf(pos.x+25640.)>8300. or absf(pos.z+2211.)>7100.:
   if is_instance_valid(airport):airport.visible=false

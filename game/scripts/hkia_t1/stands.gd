@@ -86,6 +86,7 @@ func init(t):
     var row=t.schedule[t.day_picks[code]]
     model=model_id(row)
     item[1]=KEYS[model]
+    preload("res://scripts/hkia_t1/aircraft_lights.gd").attach(jet,model)
     jet.mesh=t.b.model(item[1]+"_"+str(item[2]))
     jet.set_instance_shader_parameter("carrier",float(carrier(row)))
     repaint(jet,row)
@@ -212,7 +213,13 @@ func apply_special(t,jet,row,flying=false):
  if not id:return
  jet.material_override=t.apron.west_paint
  jet.set_instance_shader_parameter("scheme_id",float(id))
- if id==11:return
+ if id==11:
+  if flying:
+   # Leave the 787's canopy and flight deck on their native materials.
+   jet.material_override=null
+   jet.set_surface_override_material(0,t.apron.west_paint)
+   jet.set_instance_shader_parameter("open_glass",1.)
+  return
  if not jet.has_meta("visor"):
   var glass=t.b.instance(KEYS[model_id(row)]+"_glass",jet,Vector3.ZERO,.0,Vector3.ONE,2)
   glass.material_override=t.apron.west_glass

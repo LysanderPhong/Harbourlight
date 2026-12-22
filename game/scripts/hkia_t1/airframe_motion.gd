@@ -89,6 +89,7 @@ func drive(tr,dt,bank,pitch,ground,thrust,rev,speed,gear,flex,clearance,steering
  var dump=smoothstep(.08,.88,pulse)*(1.-smoothstep(tr.stow_at,tr.land,t))
  var bounce=.023*noise*roll*(1.-lift)+.044*gust*lift+.027*sin(4.3*t)*lift
  var buffet=.0045*shaft*(sin(51.4*t)+.6*sin(77.2*t))+.012*noise*roll
+ if is_instance_valid(tr.lamps):tr.lamps.set_instance_shader_parameter("flexion",Vector2(flex+bounce,lateral*.034))
  jet.set_instance_shader_parameter("drive",Vector4(rotor,buffet,bounce,lateral))
  jet.set_instance_shader_parameter("control",Vector4(elevator,rudder,aileron,dump))
  # Main trucks level out as the struts compress. Extend the unloaded oleos

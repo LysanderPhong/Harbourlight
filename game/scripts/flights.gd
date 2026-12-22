@@ -198,6 +198,7 @@ func assemble(lib,indoor=false):
  transform=Transform3D(Basis(Vector3.UP,ROT),WORLD) if not indoor else Transform3D(Basis.IDENTITY,Vector3(.0,-14.262,.0))
  lib.airside()
  paint_atlas(lib)
+ preload("res://scripts/hkia_t1/airfield_lights.gd").new().build(self,lib,indoor)
  if not indoor:
   lib.instance("cheklapkok",self,Vector3.ZERO,.0,Vector3.ONE,2)
   lib.instance("terminal_shell",self,Vector3.ZERO,.0,Vector3.ONE,2)
@@ -437,6 +438,7 @@ func plane(key:String,id:int):
  var m=bank.instance(key+"_2",self,Vector3.ZERO,.0,Vector3.ONE,2)
  m.set_instance_shader_parameter("carrier",float(id))
  m.set_instance_shader_parameter("registration",float(planes.size()))
+ preload("res://scripts/hkia_t1/aircraft_lights.gd").attach(m,["a359","b77w","a333","b789","a20n","a21n","b744","a343","a388"].find(key))
  planes.append([m,key,2])
  return m
 func place(m,origin:Vector3,yaw:float,pitch:float,r:float,alt:float,opacity=1.,landing=false):
@@ -444,8 +446,36 @@ func place(m,origin:Vector3,yaw:float,pitch:float,r:float,alt:float,opacity=1.,l
  m.transform=Transform3D(b,origin-b.z*r)
  m.set_instance_shader_parameter("aloft",smoothstep(.0,60.,alt))
  m.set_instance_shader_parameter("gear",1. if landing else 1.-smoothstep(22.,107.,alt))
+ var lenses=m.get_node_or_null("NavLenses")
+ if lenses:
+  lenses.set_instance_shader_parameter("flexion",Vector2(smoothstep(.0,60.,alt),0))
+  lenses.set_instance_shader_parameter("running",1.)
+  lenses.set_instance_shader_parameter("fade",opacity)
  m.set_instance_shader_parameter("presence",opacity)
  m.visible=opacity>.001
+# Build the conflict cells once per clearance. Only the moving taxi loop
+# needs a rolling hold. The parallel arrival runway exits south of it.
+var protected_cells={}
+func reserve(path):
+ clearance=path
+ protected_cells.clear()
+ if not path:return
+ var inv=global_transform.affine_inverse()
+ for d in range(0,int(path.get_baked_length()),8):
+  var v=inv*path.sample_baked(d,true)
+  var cell=Vector2i(roundi(v.x/20.),roundi(v.z/20.))
+  for x in range(-6,7):
+   for z in range(-6,7):
+    if x*x+z*z<=36:protected_cells[cell+Vector2i(x,z)]=true
+ # At handover, stage an already conflicting taxi slot outside the corridor.
+ var arc=route.get_baked_length()
+ for j in ceili(arc/10.):
+  if not conflicts(route.sample_baked(fposmod(164.+taxi_clock*7.42,arc))):break
+  taxi_clock-=10./7.42
+
+func conflicts(p):
+ return protected_cells.has(Vector2i(roundi(p.x/20.),roundi(p.z/20.)))
+
 func update(eye:Vector3,seconds:float,force=false):
  var cam=to_local(eye)
  if not local_flight:slide_entrances(cam,seconds)
@@ -512,7 +542,13 @@ func update(eye:Vector3,seconds:float,force=false):
  imprint(1,end,cam,turn,flare,visibility)
  var arc=route.get_baked_length()
  var test_point=route.sample_baked(fposmod(164.+(taxi_clock+4.)*7.42,arc))
- var yielding=clearance and crossing.is_finite() and test_point.distance_to(crossing)<121.
+ var yielding=clearance and crossing.is_finite() and test_point.distance_to(crossing)<134.
+ if clearance:
+  # A 4 s braking lookahead plus intermediate samples prevent skipping a
+  # narrow reserved cell. Re-open as soon as the aircraft clears the runway.
+  if crossing.y<100.:
+   for lead_s in [1.,2.,3.,4.]:
+    if conflicts(route.sample_baked(fposmod(164.+(taxi_clock+lead_s)*7.42,arc))):yielding=true
  traffic_hold=move_toward(traffic_hold,1. if yielding else .0,delta*.55)
  taxi_clock+=delta*(1.-traffic_hold)
  var q=fposmod(164.+taxi_clock*7.42,arc)

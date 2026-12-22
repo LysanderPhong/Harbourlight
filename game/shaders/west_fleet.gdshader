@@ -122,6 +122,7 @@ void fragment(){
  bool superjet=id>=8 && id<=10;
  float full=jumbo?70.67:classic?63.66:superjet?72.73:62.81;
  float x=abs(body.x);float z=body.z;float y=body.y;
+ if(open_glass>.5 && id!=11 && tag==15)discard;
  if(gear<.015 && (tag==12 || tag==13 || (id==11 && tag>=14)))discard;
  if(tag==1 && docking>.5){
   float entry=jumbo?9.47:classic?5.87:superjet?6.4:6.311;
@@ -170,6 +171,14 @@ void fragment(){
   float post1=jumbo?.473:classic?.599:.61;
   float post2=jumbo?1.14:classic?1.247:1.297;
   float frame=min(x,min(abs(dz+post1-.027*dy),abs(dz+post2-.79*dy)));
+  if(id==11 && open_glass>.5){
+   float a=abs(UV.x);
+   float sill=5.6+.083*cos(a*3.19)+.104*smoothstep(.77,.991,a);
+   float top=sill+.78+.073*sin(a*3.38)-.047*a;
+   float limit=3.477+.124*(top-y-.215);
+   wind=max(box_d(vec2(z-limit+1.34,y-(sill+top)*.5),vec2(1.34,(top-sill)*.5),.174),(a-1.146)*1.57);
+   frame=min(x,abs((a-.606)*1.878-.071*(y-sill)));
+  }
   float split=max(wind,.044-frame);
   if(open_glass>.5 && split<-.007)discard;
   if(id==1){
@@ -270,7 +279,10 @@ void fragment(){
   col=mix(col,vec3(.19,.21,.22),edge(box_d(vec2(dw,b+.19),vec2(.12,.034),.03),aa));
   col=mix(col,vec3(.34,.37,.41),edge(min(win-.038,wind-.044),aa));
   col=mix(col,black,edge(wind-.045,aa));
-  glass=max(edge(win,aa),edge(wind,aa)*smoothstep(.042,.082,frame));
+  float windshield=edge(wind,aa)*smoothstep(.042,.082,frame);
+  glass=max(edge(win,aa),windshield);
+  float shade=.74+.23*cos(floor(z/pitch)*4.713+floor(y*.5));
+  EMISSION=vec3(1.,.754,.485)*edge(win,aa)*shade*((.36+.64*night)*1.19)+windshield*vec3(.058,.086,.104);
   col=mix(col,mix(vec3(.005,.009,.016),vec3(.041,.087,.134),smoothstep(-.38,.36,dy)),glass);
   if(abs(b)<.31 && fract(sin(floor(z/pitch)*24.67)*354.4)>.69)col=mix(col,vec3(.15,.176,.205),glass*smoothstep(.015,.074,b));
   if(wind<.0){

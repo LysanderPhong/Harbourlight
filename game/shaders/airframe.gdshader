@@ -647,7 +647,7 @@ void fragment(){
   }
   darken+=.664*band(tile(z-5.73,.39),.094,aa)*band(b+1.374,.053,aa)*band(z-7.3,.512,aa);
   window=win;
-  lamps+=vec3(1.,.727,.414)*night*win*(.169+seat*.783);
+  lamps+=vec3(1.,.727,.414)*((.36+.64*night)*1.19)*win*(.34+seat*.72);
   // Pilot panes wrap onto the forehead. The A350 has a continuous black mask.
   float ac=model==0?1.166:model==1?1.228:model==2?1.285:1.146;
   float at=model==0?.412:model==1?.365:model==2?.475:.519;
@@ -795,6 +795,7 @@ void fragment(){
   darken+=.126*sat(-local_n.y)+.082*sat(-local_n.y)*band(z-32.,9.,10.);
   rgb*=1.-min(.861,darken);
   float cockpit=step(z,5.54)*window;
+  lamps+=cockpit*vec3(.054,.082,.096);
   vec3 glaze=vec3(.012,.018,.026)+landscape*(.157+.474*cockpit);
   float highlight=.23*band(n.y-.423,.06,.133)+.745*pow(max(.0,dot(normalize(vec3(-.088,.447,-.88)),ray)),46.);
   glaze+=cockpit*(.024+highlight)*vec3(.357,.529,.637);
