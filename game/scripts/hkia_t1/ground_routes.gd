@@ -335,6 +335,7 @@ func park(row):
  add_child(group)
  slot.group=group
  jet.transform=fleet.stand(Ops.portal(code),model)
+ jet.set_instance_shader_parameter("docking",1.)
  fleet.repaint(jet,row)
  var steps=preload("res://scripts/hkia_t1/mobile_steps.gd").new()
  group.add_child(steps)

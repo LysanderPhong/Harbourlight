@@ -25,7 +25,7 @@ var _zoom: float = 1.0
 var _origin: Vector2 = Vector2.ZERO
 
 func open(g,hall):
- _mode = 0
+ _mode = 5 if hall.traveller()[6]=="KAI" else 0
  _sort_rows(hall.schedule,hall.flight_pick)
  g.open_panel("departures")
 

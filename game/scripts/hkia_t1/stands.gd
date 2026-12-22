@@ -23,11 +23,9 @@ static func add_services(schedule):
   if f[10]==7 and not FileAccess.file_exists("res://art/livery_titles/mahan.png.hkd"):continue
   schedule.append(f)
  # Append after all existing services so saved flight indices stay stable.
- for row in [
-  ["08:13","CI 9813","啟德環港","Kai Tak Heritage","66","China Airlines","KAI","F","KAI","T1",3,"747-400 · B-165"],
-  ["13:31","LH 9813","啟德環港","Kai Tak Heritage","29","Lufthansa","KAI","F","KAI","T1",4,"A340-300 · 经典"],
-  ["17:13","CX 9813","啟德環港","Kai Tak Heritage","65","Cathay Pacific","KAI","B","KAI","T1"]]:
-  schedule.append(row)
+ var pairs=load("res://scripts/hkia_t1/kai_departures.gd").new()
+ pairs.setup(load("res://scripts/hkia_t1/kai_tak.gd"))
+ pairs.append_inbound(schedule)
 
 const extensions=["13","16","19","23","24","35","36"]
 func port_key(id):
@@ -200,6 +198,7 @@ func acquire(t,kind,line):
 func minutes(row):
  return int(row[0].left(2))*60+int(row[0].right(2))
 func carrier(row):
+ if row.size()>15 and (row[9]=="KAI" or row[6]=="KAI"):return row[13]
  return preload("res://scripts/flights.gd").paint(row[1].left(2))
 # Fictional assignment in the published in-game timetable. Edition zero clears pooled jets.
 const EDITIONS={"JX 234":1,"JX 236":2,"CI 602":3,"CI 910":3,"CX 255":4,"CX 105":4,"CX 880":4,"CX 524":4,
@@ -208,7 +207,7 @@ const EDITIONS={"JX 234":1,"JX 236":2,"CI 602":3,"CI 910":3,"CX 255":4,"CX 105":
 const THEMES=["","空山基 · 银","空山基 · 金","碳纤维","翠峰维港","星夜","紫荆","群岛","白海豚","梅园","春日花海","云端派对"]
 # Heritage, Star Alliance, Alps, Flying Honu, Golden Dunes and McLaren.
 static func is_painted(row):
- return EDITIONS.has(row[1]) or scheme(row) in [3,5,6,9,10,11]
+ return (row.size()>15 and (row[14]>0 or row[13]>=91)) or EDITIONS.has(row[1]) or scheme(row) in [3,5,6,9,10,11]
 func aircraft_label(row):
  var id=model_id(row)
  var type="B777-300ER" if id==1 else Cabin.TYPES[id]
@@ -234,8 +233,12 @@ func apply_special(t,jet,row,flying=false):
  jet.get_meta("visor").visible=flying
  jet.set_instance_shader_parameter("open_glass",1. if flying else .0)
 func repaint(jet,row):
+ if row.size()>15 and (row[9]=="KAI" or row[6]=="KAI"):
+  if not scheme(row):jet.set_instance_shader_parameter("edition",float(row[14]))
+  return
  jet.set_instance_shader_parameter("edition",float(EDITIONS.get(row[1],0)))
 func model_id(row):
+ if row.size()>15 and (row[9]=="KAI" or row[6]=="KAI"):return row[12]
  var id=scheme(row)
  if id:return 6 if id<=3 else 7 if id<=7 else 8 if id<=10 else 3
  var code=row[1].left(2)

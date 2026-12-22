@@ -870,7 +870,12 @@ func playing():
   minimap()
   if g.airport_menu.available(g):
    fill(53.,h-386.,221.,36.,Color("071928ec"))
-   txt("F3   机场快速前往",68.,h-368.,18,GOLD,BOLD,0,197.)
+   var kai=g.city.kai_tak.departures
+   if kai.local_airport(g):
+    fill(53.,h-454.,650.,66.,Color("071928eb"))
+    txt("啟德機場   KAI TAK       F   选航班     F3   本场导航",68.,h-435.,19,GOLD,BOLD,0,610.)
+    txt(kai.hint(g),68.,h-403.,21,Color.WHITE,BOLD,0,611.)
+   else:txt("F3   机场快速前往",68.,h-368.,18,GOLD,BOLD,0,197.)
   var local_action=g.districts.hint(g)
   if local_action!="":
    var tw=BOLD.get_string_size(local_action,HORIZONTAL_ALIGNMENT_LEFT,-1,21).x+92.
@@ -888,7 +893,7 @@ func playing():
   if e.hotel.floor_open:room_label=room_label.get_slice(" · ",0)+"  ·  客房"
   if is_instance_valid(e.interior) and e.interior.has_method("draw_card"):e.interior.draw_card(self)
   if in_terminal and e.interior.terminal_zone()!="station":
-   room_label="香港国际机场   /   "+("APM" if e.interior.apm.active else "T2" if e.interior.t2_here() else "T1")
+   room_label="启德机场   /   "+e.interior.kai_service[4] if not e.interior.kai_service.is_empty() else "香港国际机场   /   "+("APM" if e.interior.apm.active else "T2" if e.interior.t2_here() else "T1")
    terminal_card(e.interior)
   txt(room_label,78.,h-113.,23,PAPER,BOLD,0,425.)
   txt(e.interior.detail if is_instance_valid(e.interior) else e.ROOMS[e.current]+"   /   "+g.air.LABELS[g.air.clock_id],78.,h-80.,18,ICE,REG,0,416.)

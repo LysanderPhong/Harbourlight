@@ -1109,6 +1109,13 @@ func _input(event):
  if key==KEY_M and explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station") and explore.interior.apm.active and not explore.interior.apm.on_board:
   explore.interior.apm.planner(explore.interior)
   return
+ if key in [KEY_F,KEY_Q,KEY_F3] and explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station") and not explore.interior.kai_service.is_empty():
+  explore.interior.return_kai()
+  if key==KEY_F3:airport_menu.open(self)
+  elif key==KEY_F:
+   airport_menu.kai_mode=true
+   city.kai_tak.departures.open(self,true)
+  return
  if key==KEY_F3 and airport_menu.available(self):
   airport_menu.open(self)
   return
@@ -1182,6 +1189,13 @@ func _input(event):
   return
  if free_cam:return
  if is_instance_valid(explore.interior) and explore.interior.moving_lift():return
+ if key in [KEY_E,KEY_F] and airport_menu.available(self) and city.kai_tak.departures.local_airport(self):
+  var kai=city.kai_tak.departures
+  if key==KEY_F:
+   airport_menu.kai_mode=true
+   kai.open(self,true)
+   return
+  if kai.use(self):return
  match key:
   KEY_X:
    if cars.driving and cars.type_id==0:taxi.toggle(self)

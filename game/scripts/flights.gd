@@ -740,6 +740,10 @@ static func prepare_jumbos(lib):
  if lettering.load_svg_from_string(data,1.)==OK:
   lettering.generate_mipmaps()
   west.set_shader_parameter("heritage",ImageTexture.create_from_image(lettering))
+ var jumbo=Image.new()
+ if jumbo.load_svg_from_string(FileAccess.get_file_as_string("res://art/livery_titles/kai_jumbo.svg.hkd"))==OK:
+  jumbo.generate_mipmaps()
+  west.set_shader_parameter("kai_jumbo",ImageTexture.create_from_image(jumbo))
  var sheet=Image.new()
  if sheet.load_svg_from_string(FileAccess.get_file_as_string("res://art/livery_titles/kai.svg.hkd"))==OK:
   sheet.generate_mipmaps()

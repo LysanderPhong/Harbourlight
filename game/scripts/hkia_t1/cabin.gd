@@ -312,6 +312,7 @@ func build():
   return
  if not is_widebody():preload("res://scripts/hkia_t1/boarding_nb.gd").bridge(self)
  else:bridge()
+ preload("res://scripts/hkia_t1/open_leaf.gd").new().build(self,true)
  cabin()
  if is_widebody():preload("res://scripts/hkia_t1/cabin_joints.gd").finish(self)
 

@@ -7,7 +7,8 @@ var panels=[]
 var displays=[]
 func service(flight,gate,back):
  for display in displays:
-  display.text=flight+"   /   "+("T1  L4" if back else "R"+gate)
+  var kai=gate.begins_with("R")
+  display.text=flight+"   /   "+(("啟德" if kai else "T1  L4") if back else gate if kai else "R"+gate)
 func doors(open,apron_side=false):
  for panel0 in panels:
   var boarding_side=(panel0.position.z<0.)==apron_side

@@ -50,7 +50,7 @@ func run():
   for code in ["CZ","CA"]:
    var rows=a.schedule.filter(func(row):return row[1].begins_with(code+" "))
    var mismatched=rows.filter(func(row):
-    var expected=2 if code=="CZ" else (6 if row[1]=="CA 9747" else 1)
+    var expected=2 if code=="CZ" else (6 if row[1]=="CA 9747" or row[6]=="KAI" else 1)
     return a.stands.carrier(row)!=flights.paint(code) or a.stands.model_id(row)!=expected)
    check(not rows.is_empty() and mismatched.is_empty(),code+" fleet",[rows.size(),mismatched.size()])
   var img=Image.new()
@@ -184,7 +184,7 @@ func check_boarding():
  for code in a.stands.EDITIONS:check(painted.has(code),"scheduled livery "+code)
  var extra=["CI 9813","CI 9165","LH 9341","LX 9340","NH 9380","EY 9380","EY 9789"]
  for row in a.schedule:
-  var expected_paint=a.stands.EDITIONS.has(row[1]) or row[1] in extra
+  var expected_paint=a.stands.EDITIONS.has(row[1]) or row[1] in extra or (row[6]=="KAI" and row[15] not in [0,7,11,12,15,16,19,23])
   check(painted.has(row[1])==expected_paint,"livery filter "+row[1])
   var types=["A350-900","B777-300ER","A330-300","B787-9","A320neo","A321neo","747-400","A340-300","A380-800"]
   check(a.stands.aircraft_label(row).get_slice(" · ",0)==types[a.stands.model_id(row)],"board type "+row[1])
@@ -192,10 +192,27 @@ func check_boarding():
  desk._sort_rows(a.schedule,old)
  var numbers=[]
  for n in desk._order:numbers.append(a.schedule[n][1])
- check(numbers==["CI 9813","LH 9813","CX 9813"],"Kai Tak timetable",numbers)
+ var returns=g.city.kai_tak.departures.rows
+ var slots={}
+ check(numbers.size()==24 and returns.size()==24,"Kai Tak timetable",numbers)
+ for idx in desk._order:
+  var r=a.schedule[idx]
+  var back=returns[r[15]]
+  var slot=r[15]
+  check(not slots.has(slot) and numbers.count(r[1])==1,"Kai pair "+r[1],slot)
+  slots[slot]=true
+  check(back[1].left(2)==r[1].left(2) and r[10]==back[10] and r.slice(12)==back.slice(12) and back[6]=="HKG","return equipment "+r[1])
+  a.choose(idx)
+  var st=a.stands
+  check(st.assigned.has(idx) and st.exits.has(st.assigned[idx][0]) and st.model_id(r)==back[12],"assigned "+r[1],r[4])
+  var outbound=preload("res://scripts/hkia_t1/kai_outbound.gd").new()
+  var plan=outbound.plan(slot,a.trip.LEVER[r[12]])
+  var turn=outbound.push(outbound.duration)
+  check(plan[0].distance_to(turn[0])<.01 and turn[1].dot(plan[0].direction_to(plan[1]))>.999,"push continuity "+back[4])
+ check(slots.size()==24,"all Kai stands")
  desk._mode=desk.FLEET
  desk._sort_rows(a.schedule,old)
- check(desk._order.size()==13,"featured timetable")
+ check(desk._order.size()==22,"featured timetable",desk._order.size())
  for index in desk._order:
   var row=a.schedule[index]
   var st=a.stands
@@ -209,7 +226,7 @@ func check_boarding():
   check(st.model_id(row)==expected,"flight type "+row[1])
   var jet=assigned[1]
   check(roundi(jet.get_instance_shader_parameter("scheme_id"))==id,"airframe "+row[1])
-  if id not in [1,8]:continue
+  if id not in [1,8] or row[6]=="KAI":continue
   st.board(a,row[4])
   var c=st.cabin
   var prev=.0
@@ -371,6 +388,8 @@ func check_cabin_clearance():
   a.choose(idx)
   a.stands.board(a,a.traveller()[4])
   var c=a.stands.cabin
+  var leaf=c.get_node_or_null("OpenL1")
+  check(is_instance_valid(leaf) and leaf.position.z<16.5,"open bridge leaf "+number)
   # On twin decks the fixed end of a jetway is above the upper floor.
   # Walk the whole ramp, including the first centimetres of the joint.
   var ramp_ok=true
@@ -404,13 +423,46 @@ func check_cabin_clearance():
     for box in c.lens_rows.get(floori(pos.z),[]):
      if box.grow(-.094).has_point(pos):valid=false
   check(valid,"camera sweep "+number)
+  var model=c.model
   a.stands.close(a)
+  var steps=preload("res://scripts/hkia_t1/mobile_steps.gd").new()
+  steps.link(a,"remote",Transform3D(Basis.IDENTITY,Vector3(0.,-14.262,0.)),model)
+  var panel=steps.get_node("OpenL1")
+  var envelope=panel.transform*panel.get_aabb()
+  check(envelope.end.z<16.22 and envelope.end.x<steps.LIMITS[model] and envelope.position.y>steps.drop,"mobile leaf clear "+number,envelope.end)
+  var height=steps.level(steps.transform*Vector3(0.,0.,17.))
+  check(absf(height+14.262-steps.drop)<.01,"mobile sill "+number)
+  steps.free()
  a.choose(old)
 
 # World-space planar separation of conservative rectangles. The rectangle
 # includes both tips and the full tail, even in the two tightest turns.
 func check_kai_tak():
  var field=g.city.kai_tak
+ check(g.city.checker_sites.size()==13,"Checkerboard Hill footprints",g.city.checker_sites.size())
+ # Compare a conservative canopy envelope with the 13 glide plane.
+ # Include wing sweep across the bend plus 12 m vertical bank allowance.
+ var stand_count=0
+ var in_lane=0
+ var clearance=INF
+ for node in field.get_children():
+  if not node is MultiMeshInstance3D or node.multimesh.mesh!=g.bank.model("treetop"):continue
+  var mm=node.multimesh
+  var trees=g.city.region.woods.sources["kai"+str(node.get_instance_id())][1]
+  stand_count+=mm.instance_count
+  for n in range(0,trees.size(),16):
+   var pos=Vector3(trees[n+3],trees[n+7],trees[n+11])
+   var c=field.at(-field.EXIT)+field.R*field.RADIUS
+   var rel=pos-c
+   var theta=clampf(atan2(-rel.dot(field.D),-rel.dot(field.R)),.0,field.TURN)
+   var at=field.bend(theta)
+   var longitudinal=(at-pos).dot(field.D.rotated(Vector3.UP,theta))
+   var distance=field.EXIT+field.FLARE+theta*field.RADIUS+longitudinal
+   if absf((at-pos).dot(field.R.rotated(Vector3.UP,theta)))>54.:continue
+   in_lane+=1
+   var gap=field.THR.y+.052408*distance-pos.y-trees[n+5]*1.45-12.*smoothstep(.0,.35,theta)
+   clearance=minf(clearance,gap)
+ check(stand_count>9000 and in_lane>0 and clearance>2.,"13 tree clearance",[stand_count,in_lane,clearance])
  field.traffic(field.THR,57.,true)
  check(field.jets.size()==24 and not field.outbound.visible and not field.jets.back().visible,"Kai Tak arrival clearance")
  var rects=[]

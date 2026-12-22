@@ -784,6 +784,7 @@ func leave(remember=true):
  # going through Q. The aircraft and window live outside the room subtree.
  if current==7 and is_instance_valid(interior) and interior.has_method("goal_station"):
   if interior.trip.active:interior.trip.finish(false)
+  if not interior.kai_service.is_empty():interior.release_kai()
   if interior.apm.active:interior.apm.reset(interior)
   if interior.public_hall and interior.public_hall.riding:interior.public_hall.release_rail()
   if g.indoor_cart():interior.carts.reset()

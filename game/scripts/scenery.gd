@@ -437,12 +437,12 @@ func load_cell(k:Vector2i,streamed:bool=false):
    var polygon=ConcavePolygonShape3D.new()
    polygon.backface_collision=true
    var faces=shell_data[k]
-   if on_field:
+   if on_field or Vector2(k*180).distance_to(Vector2(1491.,-4410.))<640.:
     var filtered=PackedVector3Array()
     for j in range(0,faces.size(),3):
      var skip=false
      for v in [faces[j],faces[j+1],faces[j+2]]:
-      if city.Kai.reserved(city.Kai.coords(v.x,v.z)):
+      if city.Kai.reserved(city.Kai.coords(v.x,v.z)) or city.cleared_for_hill(v.x,v.z):
        skip=true
        break
      if not skip:

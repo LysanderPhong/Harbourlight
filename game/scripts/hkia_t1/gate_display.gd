@@ -54,13 +54,14 @@ func update():
  var near=[]
  for code in panels:
   var d=p.distance_squared_to(panels[code].position)
-  if d<124.*124.:near.append([code,d])
+  if d<124.*124. or code.begins_with("K"):near.append([code,d])
  near.sort_custom(func(a,b):return a[1]<b[1])
  var next=[]
  for j in mini(near.size(),SLOTS):
   var code=near[j][0]
   var idx=picked if hall.schedule[picked][4]==code else hall.day_picks.get(code,-1)
-  next.append([code,idx,picked==idx and idx>=0 and (previous in [code,code+"A",code+"B"] or int(code)>=511)])
+  var kai=idx>=0 and hall.schedule[idx][9]=="KAI"
+  next.append([code,idx,kai or picked==idx and idx>=0 and (previous in [code,code+"A",code+"B"] or int(code)>=511)])
  if next==stamp:return
  for item in stamp:panels[item[0]].set_instance_shader_parameter("tile",-1.)
  stamp=next

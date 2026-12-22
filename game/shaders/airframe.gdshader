@@ -538,7 +538,7 @@ void fragment(){
  float grain=texture(noise_map,vec2(z*.19,(y+x)*.31)).y;
  if(cabin_eye>.5 && part==1 && y>deck+1.012 && z>doors.x-1.59 && z<doors.w+3.3)discard;
  if(docking>1.5 && part==1)discard; // passenger camera sees through the interior window apertures
- if(docking>.5 && body.x<0. && abs(z-doors.x)<.84 && y>deck-.51 && y<deck+1.91)discard;
+ if(docking>.5 && body.x<0. && abs(z-doors.x)<.739 && y>deck-.34 && y<deck+1.733)discard;
  if(part==1){
   float side=sign(body.x);
   float a=abs(UV.x);

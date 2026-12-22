@@ -426,7 +426,7 @@ func advance(dt):
   shuttle.rotation=Vector3(0.,atan2(-tangent.z,tangent.x),pitch)
   position_rider()
   if bus_time==0.:
-   shuttle.doors(true,not returning)
+   shuttle.doors(true,shuttle.basis.z.dot(g.city.Kai.R)<0. if kai_path else not returning)
    g.sound.cue("chime")
    g.notice("已到候车厅    E 下车" if returning else "已到 "+hall.traveller()[4]+" 号机位    E 下车登机")
  for item in leaves:
@@ -500,7 +500,33 @@ func coach():
  box(Vector3(944.84,-14.238,Ops.TAXI_Z-2.*Ops.TURN_R),Vector3(800.,.02,.18),"f3c543",PANEL)
 func lane(x):
  return Vector3(x,lerpf(hall.h,GROUND+.19,smoothstep(389.,489.,x)),hall.MID-555.5)
+var kai_path
+func kai_bus(site,i,c):
+ kai_path=Curve3D.new()
+ kai_path.bake_interval=.5
+ var goal=site.remote_stand(i-10)-c.AXIS
+ var lane=126. if i<17 else 336.
+ var dir=signf(goal-lane)
+ var z=site.coords(c.position.x,c.position.z).y-8.61
+ var turn=minf(21.,absf(goal-lane)*.46)
+ var points=[Vector2(lane,-397.),Vector2(lane,z-turn-32.),Vector2(lane,z-turn)]
+ for j in range(1,10):
+  var a=j*PI/18.
+  points.append(Vector2(lane+dir*turn*(1.-cos(a)),z-turn+turn*sin(a)))
+ points.append(Vector2(goal,z))
+ for pt in points:kai_path.add_point(site.at(pt.x,.14,pt.y)-hall.e.ORIGIN)
+ duration=kai_path.get_baked_length()/11.+4.
+ ride(false)
+ kai_pose(.0)
+ g.yaw=shuttle.rotation.y-PI*.5
+ g.camera_reset=true
+
+func kai_pose(ratio):
+ var d=road(ratio+.001)-road(ratio-.001)
+ shuttle.rotation=Vector3(0.,atan2(-d.z,d.x),0.)
+
 func road(t):
+ if kai_path:return kai_path.sample_baked(kai_path.get_baked_length()*clampf(t,0.,1.),true)
  var q=lane(lerpf(departure,destination,clampf(t,0.,1.)))
  q.z+=6.2*(1.-smoothstep(departure,departure+40.,q.x))
  return q
@@ -555,6 +581,7 @@ func ride(back):
  bus_time=duration
  shuttle.position=road(1. if back else 0.)
  shuttle.doors(false)
+ if kai_path:kai_pose(1. if back else .0)
  hall.land(Vector2(shuttle.position.x,shuttle.position.z-hall.MID),shuttle.position.y,PI*.5 if back else -PI*.5)
  g.notice(("返回候车厅" if back else "前往 "+hall.traveller()[4]+" 号机位    "+hall.traveller()[1])+"    ·    空格跳过")
 func position_rider():
@@ -632,6 +659,17 @@ func leave_bus():
   g.notice("已扶稳    E 松手" if gripping else "可在车内走动    E 扶稳")
   return
  release_rail()
+ if kai_path:
+  if returning:
+   hall.return_kai()
+   return
+  riding=false
+  remote=true
+  var portal=hall.stands.cabin.transform
+  var exit0=portal*Vector3(.0,.0,-2.6)
+  hall.land(Vector2(exit0.x,exit0.z-hall.MID),exit0.y,portal.basis.get_euler().y+PI)
+  g.notice("沿黄色扶手登梯    ·    平台 E 进舱")
+  return
  if returning:
   reset_bus()
   hall.land(bus_return,hall.h,PI)

@@ -41,17 +41,26 @@ const ITEMS=[
 const ORDER=[0,4,12,22, 1,5,8,23, 2,6,9,17, 35,7,10,16, 34,29,11,18, 32,24,13,19, 33,25,14,28, 30,26,15,20, 31,27,3,21]
 func step(delta):
  return ORDER[posmod(ORDER.find(cursor)+delta,ORDER.size())]
+var kai_mode=false
 var cursor=0
 var return_trip={}
+func at_kat(e):
+ return e.current==7 and e.ride_id<0 and e.stop==e.metro.codes.get("KAT",-2)
 func available(g):
  var e=g.explore
  if g.free_cam or g.boarding.busy or e.crossing>0.:return false
- if e.current==7:return is_instance_valid(e.interior) and e.interior.has_method("goal_station")
+ if e.current==7:return at_kat(e) or (is_instance_valid(e.interior) and e.interior.has_method("goal_station"))
  return e.current<0 and e.ride_id<0 and not g.cars.driving and g.started and not g.arcade.practice and not g.recording
 func open(g):
  if not available(g):return
- g.open_panel("hkg")
+ var k=g.city.kai_tak.departures
+ kai_mode=at_kat(g.explore) or k.local_airport(g)
+ if kai_mode:k.open(g,false)
+ else:g.open_panel("hkg")
 func key(g,k):
+ if kai_mode:
+  g.city.kai_tak.departures.key(g,k)
+  return
  match k:
   KEY_ESCAPE,KEY_F3:g.close_panel()
   KEY_LEFT,KEY_A:cursor=step(-1)
@@ -88,6 +97,10 @@ func click(g,n):
   g.close_panel()
   return
  var id=n-4100
+ if kai_mode:
+  var k=g.city.kai_tak.departures
+  if at_kat(g.explore) or k.local_airport(g):k.click(g,id)
+  return
  if id<0 or id>=ITEMS.size() or not available(g):return
  cursor=id
  var item=ITEMS[id]
@@ -179,6 +192,9 @@ func draw(u):
  u.draw_set_transform(origin,0.,Vector2.ONE*zoom)
  u.fill(40,32,1520,830,navy)
  u.fill(40,32,1520,6,gold)
+ if kai_mode:
+  u.g.city.kai_tak.departures.draw(u,origin,zoom)
+  return
  u.txt("HKG",83,93,43,gold,u.BOLD)
  u.txt("機場快速前往",220,93,38,white,u.BOLD)
  u.txt("Airport destinations",522,96,26,Color("b4ccdf"),u.REG)

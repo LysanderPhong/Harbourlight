@@ -31,6 +31,7 @@ instance uniform float open_glass=0.;
 instance uniform float presence=1.;
 instance uniform float carrier=0.;
 instance uniform float registration=0.;
+uniform sampler2D kai_jumbo:filter_linear_mipmap_anisotropic,repeat_disable;
 uniform sampler2D kai_sheet:filter_linear_mipmap_anisotropic,repeat_disable;
 varying vec3 body;
 varying vec3 wn;
@@ -43,7 +44,8 @@ void vertex(){
  inside_eye=0.;
  if(docking>.5){
   vec3 eye=(inverse(MODEL_MATRIX)*vec4(CAMERA_POSITION_WORLD,1.)).xyz;
-  inside_eye=float(abs(eye.x)<3.42 && eye.y>3.8 && eye.y<10.85 && eye.z>4.);
+  float liner=scheme_id<3.5?2.89:scheme_id<7.5?2.47:scheme_id<10.5?3.02:2.57;
+  inside_eye=float(abs(eye.x)<liner && eye.y>3.8 && eye.y<10.85 && eye.z>4.);
  }
  if(tag==12 || tag==13 || (scheme_id>10.5 && tag>=14)){
   int family=scheme_id<3.5?6:scheme_id<7.5?7:scheme_id<10.5?8:3;
@@ -127,7 +129,10 @@ void fragment(){
  if(gear<.015 && (tag==12 || tag==13 || (id==11 && tag>=14)))discard;
  if(tag==1 && docking>.5){
   float entry=jumbo?9.47:classic?5.87:superjet?6.4:6.311;
-  if(docking>1.5 || inside_eye>.5 || (body.x<0. && abs(z-entry)<.87 && y>3.85 && y<7.27))discard;
+  // L1 sill = Cabin.LEVEL - .31. Keep the opening inside the jambs
+  // and header so that a low eye on the upper steps cannot see the void.
+  float sill=jumbo?4.68:classic?4.85:superjet?5.03:4.771;
+  if(docking>1.5 || inside_eye>.5 || (body.x<0. && abs(z-entry)<.739 && y>sill-.03 && y<sill+2.043))discard;
  }
  float side=-sign(body.x);
  float t=z/full;
@@ -184,16 +189,24 @@ void fragment(){
   if(open_glass>.5 && split<-.007)discard;
   if(jumbo && carrier>89.){
    bool landor=carrier<91.5;
-   float line=h+.48-.67*smoothstep(.71,.98,t);
-   col=mix(navy,landor?vec3(.733,.751,.732):vec3(.39,.42,.445),smoothstep(-.19,-.15,line));
-   col=mix(col,red,band(line+.157,landor?.082:.042,aa));
-   if(!landor){
-    col=mix(col,vec3(.998,.351,.047),band(line+.257,.042,aa));
-    col=mix(col,vec3(.964,.644,.048),band(line+.357,.042,aa));
+   // Keep the baseline between both decks. Mirror station offsets,
+   // never the lettering, on the opposite side of the aircraft.
+   if(landor){
+    col=mix(navy,vec3(.813,.818,.76),smoothstep(-.40,-.36,h));
+    float speedwing=band(max(h+.75,-2.57),.108,aa)*smoothstep(10.9,17.,z)*(1.-smoothstep(48.,59.,z));
+    float cut=z-12.4+1.22*(h+.64);
+    float slash=band(cut,.74,aa)*step(-2.72,h)*step(h,-.62);
+    col=mix(col,red,max(speedwing,slash));
+   }else{
+    col=mix(vec3(.50,.53,.55),white,smoothstep(-.96,-.88,h));
+    col=mix(col,navy,band(h+.54,.31,aa));
+    col=mix(col,vec3(.67,.026,.016),band(h-.015,.249,aa));
+    col=mix(col,vec3(.982,.25,.013),band(h-.46,.20,aa));
    }
-   vec2 q=label(vec2(side*(z-19.36),h-1.43),landor?vec2(15.44,1.06):vec2(10.92,1.32));
-   float mask=inside(q)*texture(kai_sheet,(vec2(6.,landor?737.:567.)+clamp(q,.0,1.)*vec2(632.,landor?95.:106.))/vec2(1536.,1024.)).a;
-   col=mix(col,landor?navy:white,mask);
+   vec2 pt=vec2(side*(z-(landor?18.3:21.65)),h-(landor?1.69:1.58));
+   vec2 q=label(pt,landor?vec2(13.45,1.39):vec2(10.06,1.37));
+   vec2 source=landor?vec2(7.,3.)+clamp(q,.0,1.)*vec2(1414.,108.):vec2(3.,146.)+clamp(q,.0,1.)*vec2(1370.,127.);
+   col=mix(col,navy,inside(q)*texture(kai_jumbo,source/vec2(1536.,768.)).a);
   }else if(id==1){
    float l=h-.09-.68*smoothstep(.73,.96,t);
    col=mix(col,navy,max(band(l,.253,aa),band(abs(l)-.481,.072,aa)));
@@ -314,23 +327,21 @@ void fragment(){
   float y0=jumbo?13.73:classic?12.03:superjet?16.68:11.6;
   vec2 p=vec2(z-z0,y-y0);
   if(jumbo && carrier>89.){
-   col=navy;
    if(carrier<91.5){
-    float slash=p.y-.38*p.x;
-    col=mix(col,vec3(.697,.72,.75),smoothstep(.22,.31,slash));
-    col=mix(col,red,band(slash+.23,.52,aa));
-    col=mix(col,white,band(slash+1.12,.28,aa));
-    vec2 sig=vec2(p.x-1.45,p.y-2.11);
-    col=mix(col,navy,band(length(sig)-.63,.061,aa));
+    col=vec3(.818,.813,.742);
+    float slash=p.y+.604*(p.x-1.02);
+    if(p.y>.05 || (p.y<-.54 && slash>-.23))col=navy;
+    if(p.y<-.54)col=mix(col,red,band(slash+1.19,.51,aa));
+    vec2 q=label(vec2(side*(p.x-2.06),p.y-2.76),vec2(2.99,3.06));
+    col=mix(col,white,inside(q)*texture(kai_jumbo,(vec2(41.,310.)+clamp(q,.0,1.)*vec2(398.,405.))/vec2(1536.,768.)).a);
    }else{
-    vec2 u=vec2(abs(p.x+.12),p.y+.43);
-    float path=length(vec2(u.x-.91,min(.0,u.y-.34)));
-    if(u.y<2.34&&u.x>.117&&path<.96)col=p.x<-.12?red:vec3(.89,.29,.042);
-    if(u.y<2.34&&path<.46)col=navy;
-    if(u.y<2.34&&u.x>.117&&path>.66&&path<.744)col=navy;
-    if(u.y<2.34&&u.y>-.77&&u.x<.61)col=navy;
-    if(u.y<2.34&&u.y>-1.65&&u.x<.53&&u.x>.081)col=white;
-    if(u.y<2.34&&u.y>-1.65&&u.x<.35&&u.x>.226)col=navy;
+    col=white;
+    // Split tulip, leaning into the leading edge of the swept fin.
+    vec2 u=vec2((p.x-.57*p.y-.31)*1.06,p.y-1.15);
+    float d=length(vec2(abs(u.x)-.04,min(.0,u.y+.23)));
+    float edge0=abs(u.x);
+    vec3 ink=u.x>.0?vec3(.018,.061,.19):vec3(.703,.022,.019);
+    if(u.y<2.45 && edge0>.068 && d<2.0 && (d>1.13 || d<.984))col=ink;
    }
   }else if(id==1){
    vec2 q=label(vec2(-p.x,p.y),vec2(13.88,12.23));
@@ -413,7 +424,7 @@ void fragment(){
    col*=1.-.35*hinge-.27*joint-.042*step(seam,z)*step(y,top);
   }
  }else if(tag==7){
-  col=jumbo&&carrier>89.?navy:id==11?papaya:white;
+  col=jumbo&&carrier>89.?(carrier<91.5?navy:vec3(.49,.53,.57)):id==11?papaya:white;
   float l=UV.y;
   float line=min(abs(l-.84),min(abs(l-1.613),abs(l-2.61)));
   col*=1.-.41*band(line,.014,aa);
@@ -442,7 +453,7 @@ void fragment(){
   float bay=abs(fract(span*(tag==3?10.:5.)+.14)-.5);
   float slots=band(bay,.008,ds*(tag==3?10.:5.))*(1.-box);
   col*=1.-.47*cut-.27*slots-.085*band(chord-.59,.0016,dc);
-  if(tag==3 && x>(jumbo?31.48:classic?29.:superjet?39.65:29.))col=id==6?red:id==4||id==1?navy:white;
+  if(tag==3 && x>(jumbo?31.48:classic?29.:superjet?39.65:29.))col=id==6?red:id==4||(id==1&&carrier<91.5)?navy:white;
  }else if(tag==13){rough=.87;metal=.0;}
  else if(tag==11){metal=.61;rough=.315;}
  else if(tag==8){EMISSION=col*2.2;}

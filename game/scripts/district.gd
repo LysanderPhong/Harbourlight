@@ -226,12 +226,23 @@ func main_entrance(line:Array)->bool:
  var site=addresses[id]
  return absf(site[0]-line[0])<.028 and absf(site[1]-line[1])<.028
 
+const Checker=preload("res://scripts/hkia_t1/kai_hill.gd")
+var checker_sites=[]
+func cleared_for_hill(x,z):
+ if x<1210. or x>1780. or z< -4690. or z> -4010.:return false
+ if Checker.contains(x,z):return true
+ var pt=Vector2(x,z)
+ for site in checker_sites:
+  if site[0].has_point(pt) and Geometry2D.is_point_in_polygon(pt,site[1]):return true
+ return false
+
 func read_life():
  var tenant=library.json_file("res://world/tenancy.hkd")
  var portals=library.json_file("res://world/fronts.hkd")
  portals.append_array(library.json_file("res://world/range_fronts.hkd"))
  for row in portals:
   var tag=int(row[0])
+  if tag in Checker.CLEARED:continue
   fronts[tag]=row
   if tag==623740603:
    for dx in [-5.08,.0,5.08]:
@@ -264,6 +275,19 @@ func read_life():
   for part in terraces[tile]:
    if not zones[tile].has(part):zones[tile][part]=[]
    zones[tile][part].append_array(terraces[tile][part])
+ for block in buildings.values():
+  if not block.has("b"):continue
+  for i in range(block.b.size()-1,-1,-1):
+   var f=block.b[i]
+   if int(f[5]) not in Checker.CLEARED:continue
+   var poly=PackedVector2Array()
+   var rect=Rect2(Vector2(f[6][0],f[6][1]),Vector2.ZERO)
+   for j in range(0,f[6].size(),2):
+    var pt=Vector2(f[6][j],f[6][j+1])
+    poly.append(pt)
+    rect=rect.expand(pt)
+   checker_sites.append([rect.grow(.05),poly])
+   block.b.remove_at(i)
  index_footprints()
  metro.deploy()
  traffic=library.json_file("res://world/traffic.hkd")
@@ -513,6 +537,8 @@ func street_y(x:float,z:float,reference=-5000.)->float:
   var q=Kai.coords(x,z)
   if Kai.site(q):return Kai.floor_at(q)
  var level=ground(x,z)+paths.rise(x,z)
+ if x>1341. and x<1641. and z> -4581. and z< -4239. and is_instance_valid(kai_tak):
+  level=kai_tak.hill.surface(x,z,level)
  if x>=-12845.25 and x<=-12776.25 and z>=-2231. and z<=-2092.:return 2.142
  if (x>=minimum.x and x<=maximum.x and z>=minimum.y and z<=maximum.y) or region.bridge_map.is_empty():return level
  if reference< -4000. and region.land_at(x,z):
@@ -559,6 +585,7 @@ func index_footprints():
    var pt=Vector2(row[i],row[i+1])
    bounds=bounds.expand(pt)
    vertices.append(pt)
+  if cleared_for_hill(row[0],row[1]) or cleared_for_hill(bounds.get_center().x,bounds.get_center().y):continue
   var entry=[bounds.grow(.003),vertices]
   for i in range(floori(bounds.position.x/38.),floori(bounds.end.x/38.)+1):
    for j in range(floori(bounds.position.y/38.),floori(bounds.end.y/38.)+1):

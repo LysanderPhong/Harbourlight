@@ -81,6 +81,8 @@ func _skyline(on:bool):
  last=Vector3.INF
 const Kai=preload("res://scripts/hkia_t1/kai_tak.gd")
 var heritage=false
+var outbound_kai
+var push_time=0.
 var lamps
 var model=0
 var phase=""
@@ -283,6 +285,12 @@ func _plan_landing():
  stow_at=approach+_stow_dt
 
 func plan(origin):
+ push_time=0.
+ if outbound_kai:
+  var points=outbound_kai.plan(t.kai_service[15],LEVER[model])
+  push_time=outbound_kai.duration
+  schedule_departure(points)
+  return
  # Track the wing centre, never the nose. The two airport meshes have
  # different piers, so hand over at the first unobstructed marshalling point.
  var grid=FileAccess.get_file_as_bytes("res://world/taxi_clearance.hkd")
@@ -327,13 +335,16 @@ func plan(origin):
  # one model-specific main-gear arm ahead at line-up.
  for xz in [Vector2(2050.,564.),Vector2(2110.,615.),Vector2(3880.,615.),Vector2(3945.,639.),Vector2(3972.,699.),Vector2(3948.,772.),Vector2(3881.,806.31),Vector2(TAKEOFF_START_X+LEVER[model],806.31)]:
   if not satellite or xz.x>2200.:points.append(local_air(xz.x,.0,xz.y))
+ schedule_departure(points)
+
+func schedule_departure(points):
  curve(points,taxi)
  _taxi_len=taxi.get_baked_length()
  _build_track()
  _taxi_d_acc=.5*TAXI_V*TAXI_ACC
  _taxi_d_dec=.5*(TAXI_V+TAXI_TO_V)*TAXI_DEC
  _taxi_t_cruise=maxf(.0,(_taxi_len-_taxi_d_acc-_taxi_d_dec)/TAXI_V)
- take=TAXI_ACC+_taxi_t_cruise+TAXI_DEC
+ take=push_time+TAXI_ACC+_taxi_t_cruise+TAXI_DEC
  _plan_takeoff()
  cruise=take+_to_T
  _build_route()
@@ -350,6 +361,7 @@ func _build_route():
  for x in [8000.,6650.,5350.,4540.,FLARE_X]:
   route.append(local_air(x,_flare_y+(x-FLARE_X)*GLIDE,806.31))
  if heritage:route=Kai.circuit(route,_flare_y)
+ if outbound_kai:route=outbound_kai.route_to_hkg(route,_to_y,TO_VS[model]/_to_vend)
  curve(route,path)
  _route_len=path.get_baked_length()
  # Time table for the varying speed profile (climb accel -> cruise -> decel to Vref).
@@ -478,11 +490,12 @@ func start(hall):
  dest_cn=str(f[2])
  dest_en=str(f[3])
  heritage=f[6]=="KAI"
+ outbound_kai=preload("res://scripts/hkia_t1/kai_outbound.gd").new() if f[9]=="KAI" else null
  gate=str(f[4])
  airline=str(f[5])
  plane_start=source.transform
  plan(plane_start)
- lay_lane()
+ if not outbound_kai:lay_lane()
  saved={"hide_hud":g.hide_hud,"far":g.cam.far,"near":g.cam.near,"fov":g.cam.fov,"yaw":g.yaw,"pitch":g.pitch,"first":g.first}
  clock=0.
  view=0
@@ -509,7 +522,10 @@ func start(hall):
  g.scenery.visible=true
  g.cam.far=24000.
  g.cam.near=.08
- g.city.air_traffic(field*plane_start.origin,g.time,true)
+ g.city.air_traffic(field.origin if outbound_kai else field*plane_start.origin,g.time,true)
+ if outbound_kai:
+  g.city.kai_tak.dispatched=f[15]
+  source.visible=false
  g.city.airport.reserve(taxi)
  for pair in g.city.airport.planes:
   var obj=pair[0]
@@ -527,7 +543,7 @@ func start(hall):
  st.apply_special(t,jet,t.traveller(),true)
  st.repaint(jet,t.traveller())
  jet.set_instance_shader_parameter("gear",1.)
- jet.transform=field*plane_start
+ jet.transform=plane_start if outbound_kai else field*plane_start
  make_frame()
  g.fade_in(.42)
  if seats.previous.is_finite():seats.toggle(self,true)
@@ -591,6 +607,7 @@ func _build_track():
  for i in range(maxi(0,n-30),n+1):
   var left=(n-i)*_step
   var straight=Vector3(TAKEOFF_START_X+LEVER[model]+left,0.,806.31)
+  if outbound_kai:straight=inv*Kai.at(outbound_kai.START-LEVER[model]-left)
   _track[i]=straight.lerp(_track[i],smoothstep(9.,58.,left))
 
 func _wheel_frame(d):
@@ -615,7 +632,7 @@ func advance(dt):
  if not active:return
  var rate=1.-smoothstep(liftoff_at,liftoff_at+5.,clock)+smoothstep(approach-7.,approach,clock)
  if clock<take:
-  var d=_taxi_d(clock)
+  var d=_taxi_d(maxf(0.,clock-push_time))
   var bend=absf(_wheel_frame(d+10.)[2])
   rate*=1.-.86*smoothstep(.004,.021,bend)
  tick(dt,1.+rate)
@@ -651,21 +668,25 @@ func tick(dt,base_rate=1.):
  var shake_t=0.
  if clock<take:
   # Taxi: smooth accel, 13 m/s cruise, brake to 8.5 m/s for the line-up.
-  var tm=clampf(clock,0.,take)
+  var tm=clampf(clock-push_time,0.,take-push_time)
   var d=clampf(_taxi_d(tm),0.,_taxi_len)
-  var frame=_wheel_frame(d)
+  var frame=outbound_kai.push(clock) if clock<push_time else _wheel_frame(d)
   forward=frame[1]
   pos=frame[0]+forward*LEVER[model]
   var turn=frame[2]*10.
   var axle=LEVER[model]-actuators.Detail.FRONT[model]
   steering=clampf(atan(frame[2]*axle),-.67,.67)
   gvel=_taxi_v(tm)
+  if clock<push_time:
+   var u=clock/push_time
+   gvel=16.5*u*(1.-u)
   bank=clampf(turn*.08,-.006,.006)*clampf(gvel/11.,0.,1.)
   pitch=0.
   h=0.
   grounded=true
   pstage="taxi"
   pname="滑行至跑道" if gvel>9.5 else "进跑道对正"
+  if clock<push_time:pname="启德   ·   推出机位"
   thrust_t=.20+.06*clampf(gvel/13.,0.,1.)
   shake_t=.012*clampf(gvel/13.,0.,1.)
  elif clock<cruise:
@@ -679,6 +700,9 @@ func tick(dt,base_rate=1.):
   grounded=bool(st[5])
   pos=local_air(x,h+sin(maxf(pitch,0.))*LEVER[model],806.31)
   forward=-field.basis.x
+  if outbound_kai:
+   pos=Kai.at(outbound_kai.START+TAKEOFF_START_X-x,h+sin(maxf(pitch,0.))*LEVER[model])
+   forward=Kai.D
   bank=0.
   pstage="takeoff" if grounded else "climb"
   if u<rotate_at-take-.25:pname="起飞滑跑"
@@ -1004,6 +1028,7 @@ func camera():
   g.cam.global_position+=off
 
 func _skip_targets():
+ if outbound_kai:return [push_time,take,cruise,pass_by-10.,final_at-15.,approach,land,end-.8]
  if heritage:return [take,cruise,pass_by-11.,final_at-50.,final_at-27.,final_at-7.,approach,land,land+108.,end-25.,end-.8]
  return [take,cruise,pass_by-11.,final_at-6.,approach,land,end-.8]
 
@@ -1045,6 +1070,10 @@ func finish(return_to_hall=true):
  if is_instance_valid(line_mesh):line_mesh.queue_free()
  g.bank.mats.ramp.set_shader_parameter("taxi_lane",null)
  actuators.reset()
+ if outbound_kai:
+  var site=g.city.kai_tak
+  if site.dispatched>=0:site.jets[site.dispatched].visible=true
+  site.dispatched=-1
  g.city.airport.reserve(null)
  g.city.airport.crossing=Vector3.INF
  for obj in hidden:
@@ -1066,6 +1095,17 @@ func finish(return_to_hall=true):
  # A warp/unload will dispose the terminal. Restore shared state, but avoid
  # rebuilding a gate, teleporting to Arrivals or emitting a stale notice.
  if not return_to_hall:return
+ var next_pick=t.flight_pick
+ if outbound_kai:
+  outbound_kai=null
+  if clock<land:
+   t.return_kai()
+   return
+  var pair=t.kai_service[15]
+  var idx=t.schedule.find_custom(func(row):return row[6]=="KAI" and row.size()>15 and row[15]==pair)
+  if idx>=0:next_pick=idx
+  t.release_kai()
+  g.city.update_area(field.origin,true)
  g.city.visible=false
  g.scenery.visible=false
  g.air.mode_inside(true)
@@ -1076,8 +1116,12 @@ func finish(return_to_hall=true):
  t.passed=false
  t.ticket=-1
  t.screened=false
- t.choose(t.flight_pick)
+ t.choose(next_pick)
  t.land(Vector2(151.,21.6),t.h+t.LOWER,PI*.5)
  if heritage and clock>=land:
+  var row=t.schedule[t.flight_pick]
+  if row.size()>15:
+   g.city.kai_tak.departures.selected=row[15]
+   if is_instance_valid(g.city.kai_tak.hall):g.city.kai_tak.hall.refresh()
   g.call_deferred("visit",13)
  else:g.notice("已返回香港国际机场    ·    T1 抵港大堂")

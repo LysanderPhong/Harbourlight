@@ -252,8 +252,23 @@ func valid_counter():
   if q.x>57.4 and q.x<88.6 and gap>=3.02 and gap<4.32:return true
  return false
 func t2_here():return xy().x< -270. and not apm.active
+var kai_service=[]
 func traveller():
- return schedule[flight_pick]
+ return schedule[flight_pick] if kai_service.is_empty() else kai_service
+
+func release_kai():
+ var k=g.city.kai_tak
+ if k.at_gate>=0:
+  k.jets[k.at_gate].set_instance_shader_parameter("docking",.0)
+  k.at_gate=-1
+ public_hall.kai_path=null
+ kai_service=[]
+
+func return_kai():
+ var ops=g.city.kai_tak.departures
+ var q=ops.gate_spot(g.city.Kai,ops.selected)
+ var point=g.city.Kai.at(q.x,.0,q.y-6.)
+ g.warp(point.x,point.z,PI-.766)
 const SECURITY_Z=[-10.77,-6.47,-2.17,2.17,6.47,10.77]
 const BAG_Z=[-26.,-24.,-22.,-10.,-8.,-6.,6.,8.,10.,22.,24.,26.]
 var bag_accepted=false
@@ -995,6 +1010,7 @@ func belt_line(x0:float,z0:float,n:int,step:float,axis:Vector3,color0):
   post(v+Vector3.UP*.929,.047,.1,CHARCOAL)
   if j+1<n:beam(v+Vector3.UP*.911,v+Vector3.UP*.911+axis*step,.014,.063,color0,FABRIC)
 
+func counter_airport():return "HONG KONG     香港國際機場"
 func island_row(index:int,z:float):
  var row=["A","B","C","D","E","F"][index]
  var cathay=index<3
@@ -1069,7 +1085,7 @@ func island_row(index:int,z:float):
    text3(("←   " if v*side>0 else "")+title[1]+("    →" if v*side<0 else ""),center+Vector3(.018*side,.063,0.),.231,PAPER,yaw,2.717)
    text3(title[0],center+Vector3(.018*side,-.176,.0),.169,WHITE,yaw,2.51)
   strip(p(j+side*.976,.878,z),Vector3(.043,.379,2.88),"e8e6dd",.87)
-  text3("HONG KONG     香港國際機場",p(j+side*1.013,.88,z),.121,NAVY,yaw,2.533,false)
+  text3(counter_airport(),p(j+side*1.013,.88,z),.121,NAVY,yaw,2.533,false)
  for j in 5:
   var kz=z+(j-2.)*1.645
   var base=p(50.,0.,kz)
@@ -1447,11 +1463,11 @@ func piazza():
    block(p(206.15+1.931*i,1.119,s*14.963),Vector3(1.862,2.08,.143),"becacb",PANEL)
    box(p(205.511+1.931*i,1.131,s*14.86),Vector3(.083,.091,.113),BLACK)
   lamp(p(206.,3.154,s*13.587),WHITE,2.213,6.72)
-func pier_gate(i:int):
+func pier_gate(i:int,local_code:String=""):
  var x=spot[i].x
  var s=signf(spot[i].y)
  var face=PI if s>0. else .0
- var gate_code=MAIN_GATES[i]
+ var gate_code=MAIN_GATES[i] if local_code.is_empty() else local_code
  var col=[CYAN,"af2342",CYAN,CYAN,CYAN,"594a3f","293d81","1f4295","b5264e","0d2352","aa1b2d","aa1b2d"][i]
  var at=p(x,.0,spot[i].y)
  var plane=Basis(Vector3.UP,face)
@@ -1895,6 +1911,9 @@ func airfield():
  apron.add_child(mi)
  apron.update(e.ORIGIN+p(176.,1.7,-19.),g.time,true)
 func apron_view():
+ if not kai_service.is_empty():
+  apron.visible=false
+  return
  if apron:
   # No sightline from the enclosed station into the airfield.
   var a=local()
@@ -1915,7 +1934,7 @@ func port_at(q:Vector3):
 func height_at(q:Vector3)->float:
  if public_hall and public_hall.riding:return public_hall.shuttle.position.y
  if stands.cabin and stands.cabin.inside(q):return stands.cabin.level(q)
- if public_hall and public_hall.remote:return -14.262
+ if public_hall and public_hall.remote:return stands.cabin.position.y if not kai_service.is_empty() else -14.262
  if apm.active:return apm.FLOOR
  var lane=port_at(q)
  if not lane.is_empty():return h+.177-.632*maxf(.0,lane[1]*(q.z-lane[2]))/RUNS[lane[4]]
@@ -2026,6 +2045,7 @@ func terminal_zone():
   # Widebody 3-4-3 cabins have window seats left of the old 3.37 threshold.
   if (stands.cabin.inverse*local()).x>(3.37 if not stands.cabin.is_widebody() else 2.0):return "takeoff"
   if not public_hall.remote:return "jetway"
+ if not kai_service.is_empty() and public_hall.remote:return public_hall.zone(xy())
  if not apm.active and not public_hall.remote:
   var nearby=stands.nearby(self)
   if nearby!="":return "scan"+nearby
@@ -2059,7 +2079,7 @@ func terminal_zone():
 func label()->String:
  if trip.active:return ("机外跟拍" if trip.seats.seated else "回到座位")+"    ·    "+traveller()[1]
  if terminal_zone()=="jetway":return "进入客舱    "+traveller()[1]
- if terminal_zone()=="takeoff":return "入座起飞    ·    维港观光往返"
+ if terminal_zone()=="takeoff":return "入座起飞    ·    "+(traveller()[2] if not kai_service.is_empty() or traveller()[6]=="KAI" else "维港观光往返")
  if carts.active!="":return "电瓶车    "+str(roundi(absf(carts.speed)*3.6))+" km/h    ·    F 下车"
  var k=terminal_zone()
  match k:
@@ -2123,6 +2143,9 @@ func label()->String:
 func hints()->String:
  if trip.active:return "鼠标环视   V 视角   H 隐藏界面   空格 下一阶段   Q 返回"
  if terminal_zone()=="jetway":return "直接向前走入客舱    ·    可步行通过廊桥"
+ if not kai_service.is_empty() and public_hall.riding:return "WASD 走动   E 扶稳 / 松手    空格 跳过" if public_hall.bus_time>0. else "E 下车登梯"
+ if not kai_service.is_empty() and public_hall.remote and terminal_zone()!="takeoff":return "沿客梯上行    ·    平台 E 进舱    ·    Q 返回启德"
+ if not kai_service.is_empty():return "E 入座起飞    ·    Q 返回启德登机口"
  if terminal_zone()=="takeoff":return "E 就近入座起飞    ·    飞行中 WASD 换座    ·    Q 返回 T1"
  if carts.active!="":return "W/S 加减速    A/D 转向    F 下车"
  if carts.nearby()!="":return "F  驾驶机场电瓶车"
@@ -2163,7 +2186,7 @@ func enter_cabin():
  var c=stands.cabin
  var seat=c.transform*Vector3(c.entry_x(),0,17.)
  land(Vector2(seat.x,seat.z-MID),c.level(seat),c.transform.basis.get_euler().y+PI)
- g.notice(traveller()[1]+"   "+traveller()[3]+"    ·    E 入座起飞    ·    Q 返回 T1")
+ g.notice(traveller()[1]+"   "+traveller()[3]+"    ·    E 入座起飞    ·    Q 返回 "+("T1" if kai_service.is_empty() else "启德"))
 func interact():
  if carts.active!="":return
  var k=terminal_zone()
@@ -2393,6 +2416,15 @@ func tick(dt:float):
  if trip.active:
   detail=trip.phase+"   /   "+trip.flight_no
   trip.advance(dt)
+  return
+ if not kai_service.is_empty():
+  detail=kai_service[1]+"    /    香港国际   HKG"
+  if public_hall.riding:
+   public_hall.advance(dt)
+   detail="啟德   /   接駁巴士   "+kai_service[4]
+  elif not stands.cabin.inside(local()):
+   var v=stands.cabin.inverse*local()
+   if not public_hall.remote or absf(v.x)>6. or v.z< -8. or v.z>18.:return_kai()
   return
  if walk_out():return
  carts.recover(dt)
