@@ -2,7 +2,7 @@
 
 《暮港》是一款以香港为舞台的单人离线城市漫游游戏。你可以沿着电车轨道走过港岛街市，坐上双层电车，到上层看招牌和街角从窗边掠过。想换个角度看香港，也可以去赤鱲角机场，挑一个靠窗座位，从空中认出刚刚走过的海滨。
 
-**[下载 Windows x64 试玩版 · 0.9.9.2](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.2/Harbourlight-0.9.9.2-Windows-x64.7z)**　·　[下载页面](https://github.com/LysanderPhong/Harbourlight/releases/tag/v0.9.9.2)　·　[SHA-256 校验值](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.2/SHA256SUMS.txt)
+**[下载 Windows x64 试玩版 · 0.9.9.3](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.3/Harbourlight-0.9.9.3-Windows-x64.7z)**　·　[下载页面](https://github.com/LysanderPhong/Harbourlight/releases/tag/v0.9.9.3)　·　[SHA-256 校验值](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.3/SHA256SUMS.txt)
 
 ![黄昏的维多利亚港，隔海望向中环天际线](docs/victoria-harbour-dusk.png)
 
@@ -13,7 +13,7 @@
 Windows 64 位玩家只需下载上方的 **.7z 试玩包**。无需登录 GitHub，也无需安装 Godot 或 Python。
 
 1. 预留约 6 GB 空间，用 [7-Zip](https://www.7-zip.org/) 将整个压缩包解压到新文件夹。
-2. 双击解压后的 `Harbourlight.exe`，在标题画面按回车。请将 `Harbourlight.pck`、`Licenses` 和 `LocalPA` 留在程序旁边。
+2. 双击解压后的 `Harbourlight.exe`，在标题画面按回车。请将 `Harbourlight.pck` 和 `Licenses` 留在程序旁边。
 3. 按 **F1** 查看操作，**Esc** 暂停或调整画质，**F11** 切换全屏。首次进入大型室内场景时，加载和编译材质可能需要一点时间。
 
 按 **F5** 保存进度，**F9** 读取。存档和设置保存在 `%APPDATA%\Harbourlight090Citywalk`，与游戏文件夹分开。
@@ -52,8 +52,8 @@ Windows 64 位玩家只需下载上方的 **.7z 试玩包**。无需登录 GitHu
 
 在机场离港大堂按 **F** 打开航班表。航空公司下方是本班执飞机型，彩绘航班还会标出涂装名称。用 **Tab** 切换分类，也可直接点击表头下方的标签。
 
-- **彩繪機** 收录 32 班主题涂装航班，包括星宇空山基、全日空蓝海龟、汉莎星空联盟和阿提哈德 McLaren。
-- **特殊機型** 收录 11 班廊桥航班，涵盖 747-400、A340-300、A380-800 和 787-9。想走楼梯上二层，可以选华航 **CI 9165** 或全日空 **NH 9380**。
+- **彩繪機** 收录主题涂装航班，包括星宇空山基、全日空蓝海龟、汉莎星空联盟和阿提哈德 McLaren。
+- **特殊機型** 收录廊桥航班，涵盖 747-400、A340-300、A380-800 和 787-9。想走楼梯上二层，可以选华航 **CI 9165** 或全日空 **NH 9380**。
 
 按 **Enter** 确认，在 **F3** 中选本班登机口。想体验值机可以先去柜台，也可以直接登机。班表和机型均为游戏设定。
 
@@ -65,6 +65,10 @@ Windows 64 位玩家只需下载上方的 **.7z 试玩包**。无需登录 GitHu
 | T2 步行登机 | 选 **UO 522**。在 T2 的 U 区按 **E** 值机，回中央通道过安检，右转沿商店街走到 **301** 号口。UO 598、716、822 分别在 302、303、304 号口。客运廊按游戏里的建成设想布置。 |
 | 接驳巴士 | 选 **5J 115**，到 521 号候车点按 **E** 上车。到站后按 **E** 下车，沿登机梯走到平台，再按 **E** 进舱。 |
 | 宽体客舱 | 选 **中华航空（华航）CI 904**，登上 A350-900，走进双通道客舱，试试不同排的窗景。 |
+
+### 香港国际与启德机场往返
+
+在香港国际按 **F** 选飞启德的环港航班。在启德按 **F3** 找本场登机口，K 区走廊桥，R 区搭接驳巴士。回程目的地显示为香港国际 HKG。
 
 ### 选座与飞行视角
 
@@ -88,7 +92,7 @@ Windows 64 位玩家只需下载上方的 **.7z 试玩包**。无需登录 GitHu
 <details>
 <summary>开发与贡献 · 从源码运行游戏</summary>
 
-日常开发从最新的 `main` 创建分支，验证后提交 PR。要复现本次发行，请检出 [v0.9.9.2](https://github.com/LysanderPhong/Harbourlight/tree/v0.9.9.2)。开发环境使用 **Godot 4.7.2** 和 **Python 3.10+**。
+日常开发从最新的 `main` 创建分支，验证后提交 PR。要复现本次发行，请检出 [v0.9.9.3](https://github.com/LysanderPhong/Harbourlight/tree/v0.9.9.3)。开发环境使用 **Godot 4.7.2** 和 **Python 3.10+**。
 
 ### 运行完整游戏
 
@@ -103,7 +107,7 @@ godot --headless --path game --import
 godot --path game
 ~~~
 
-还原脚本会校验 SHA-256 并跳过已有文件。切换资源版本时建议使用干净的工作目录。开发版默认使用内置三语广播，Windows 试玩包另附 `LocalPA` 录音片段。
+还原脚本会校验 SHA-256 并跳过已有文件。切换资源版本时建议使用干净的工作目录。航站楼保留三语广播，机上广播使用英语。
 
 ### 单独运行电车规划器
 
@@ -134,5 +138,5 @@ python tools/preview.py --test
 - 地图数据 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，原始摘录来自 [Geofabrik](https://download.geofabrik.de/asia/china/hong-kong.html)。公开地理数据按 [ODbL 1.0](licenses/ODbL-1.0.txt) 提供。[MapData.zip](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.1/Harbourlight-0.9.9.1-MapData.zip) 含地图摘录和提取工具，运行游戏无需下载。
 - 电车线路参考香港电车的[东行](https://hktramways.com/images/googleMap/HK-tram-route-map-EB.pdf)与[西行](https://hktramways.com/images/googleMap/HK-tram-route-map-WB.pdf)路线图。游戏中的地理、班次和航线经过调整，请勿用于现实出行。
 - 字体由 [Noto Sans CJK](licenses/NotoSansCJK-OFL.txt) 与 [Noto Serif CJK](licenses/NotoSerifCJK-OFL.txt) 裁剪、改名，© Adobe，采用 [SIL OFL 1.1](licenses/OFL.txt)。另见 [Godot 许可](licenses/Godot-Licenses.txt)和[第三方资料](licenses)。
-- [外置广播片段来源](licenses/Broadcast-Sources.txt)已列明，公开再分发授权尚未核实。移走 `LocalPA` 后游戏会使用内置广播。
+- 试玩版使用内置广播，建议解压到新目录，避免加载旧版外置录音。
 - 本项目与所提及的品牌和交通机构无隶属或代言关系。项目代码尚未指定通用开源许可证，第三方内容遵循各自许可。
