@@ -1,10 +1,14 @@
 # 暮港 / Harbourlight
 
-《暮港》是一款以香港为舞台的单人离线城市漫游游戏。你可以沿着电车轨道走过港岛街市，坐上双层电车，到上层看招牌和街角从窗边掠过。想换个角度看香港，也可以去赤鱲角机场，挑一个靠窗座位，从空中认出刚刚走过的海滨。
+[![香港国际机场一号客运大楼 · 离港大厅](docs/terminal-one.png)](docs/terminal-one.png)
+
+| [![空中俯瞰港岛 · 国泰 CX 105](docs/cathay-cx105.png)](docs/cathay-cx105.png) | [![中环海滨 · 黄昏的摩天轮](docs/central-wheel.png)](docs/central-wheel.png) |
+|:---:|:---:|
+| 空中俯瞰港岛 · 国泰 CX 105 | 中环海滨 · 黄昏的摩天轮 |
 
 **[下载 Windows x64 试玩版 · 0.9.9.3](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.3/Harbourlight-0.9.9.3-Windows-x64.7z)**　·　[下载页面](https://github.com/LysanderPhong/Harbourlight/releases/tag/v0.9.9.3)　·　[SHA-256 校验值](https://github.com/LysanderPhong/Harbourlight/releases/download/v0.9.9.3/SHA256SUMS.txt)
 
-![黄昏的维多利亚港，隔海望向中环天际线](docs/victoria-harbour-dusk.png)
+《暮港》是一款以香港为舞台的单人离线城市漫游游戏。你可以沿着电车轨道走过港岛街市，坐上双层电车，到上层看招牌和街角从窗边掠过。想换个角度看香港，也可以去赤鱲角机场，挑一个靠窗座位，从空中认出刚刚走过的海滨。
 
 ## 今天想怎么玩？
 
@@ -47,9 +51,9 @@ Windows 64 位玩家只需下载上方的 **.7z 试玩包**。无需登录 GitHu
 | 徒步动作 | 鼠标左键挥拳，**G** 清除当前目标 |
 | 遇到卡位 | **R** 脱困，**Home** 返回中环 |
 
-| [![香港街头的双层电车](docs/hong-kong-tram.png)](docs/hong-kong-tram.png) | [![中环海滨摩天轮与夕阳](docs/central-wheel.png)](docs/central-wheel.png) |
+| [![香港街头 · 双层电车](docs/hong-kong-tram.png)](docs/hong-kong-tram.png) | [![维多利亚港 · 中环天际线](docs/victoria-harbour-dusk.png)](docs/victoria-harbour-dusk.png) |
 |:---:|:---:|
-| 香港街景 · 双层电车 | 中环海滨 · 黄昏 |
+| 香港街头 · 双层电车 | 维多利亚港 · 中环天际线 |
 
 ## 搭电车和港铁
 
@@ -72,8 +76,6 @@ Windows 64 位玩家只需下载上方的 **.7z 试玩包**。无需登录 GitHu
 | 分享照片 | 有照片后按 **F** 导出明信片，集齐后按 **X** 或 **Page Down** 导出影集，**D** 打开照片文件夹 |
 
 ## 从赤鱲角机场起飞
-
-![香港国际机场一号客运大楼，值机柜台与离港航班显示屏](docs/terminal-one.png)
 
 ### 选航班与登机
 
@@ -119,9 +121,7 @@ Windows 64 位玩家只需下载上方的 **.7z 试玩包**。无需登录 GitHu
 
 第三人称靠近舱壁、隔板或头枕时，镜头会自动收近，人物可能暂时隐藏。转向空间较大的方向即可恢复。
 
-| [![国泰航空 CX 105 飞越香港岛](docs/cathay-cx105.png)](docs/cathay-cx105.png) | [![中华航空 CI 904 飞越维港](docs/china-airlines-ci904.png)](docs/china-airlines-ci904.png) |
-|:---:|:---:|
-| 国泰航空 · CX 105 | 中华航空（华航）· CI 904 |
+[![中华航空 CI 904 飞越维港](docs/china-airlines-ci904.png)](docs/china-airlines-ci904.png)
 
 ## 画质与声音
 
