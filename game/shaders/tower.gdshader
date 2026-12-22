@@ -356,13 +356,13 @@ void fragment(){
   // Different office tenants occupy several adjacent bays. Apartments
   // have separate curtains even when two rooms share a light switch.
   float building=hash12(vec2(floor(1471.*rn),.72));
-  float count=lobby?4.:office?3.+floor(3.*building):2.;
+  float count=lobby?5.:office?4.+floor(3.*building):2.;
   vec2 key=vec2(floor(cell.x/count),cell.y)+floor(4217.*rn);
   float lease=hash12(key+vec2(68.81,81.77));
   float layout=hash12(key+vec2(9.29,31.37));
   float shift=hash12(vec2(floor(993.*rn)+1.72,cell.y+118.));
   float switch_on=office?.62*lease+.27*shift+.11*w:.56*lease+.44*w;
-  float threshold=(office?.514:.516)+.165*(building-.5);
+  float threshold=(office?.476:.492)+.165*(building-.5);
   float occ=lobby?.84:smoothstep(threshold-.061,threshold+.058,switch_on);
   float kelvin0=office?.5*building+.3*shift+.2*layout:.6*layout+.23*building+.17*shift;
   vec3 color_temp=mix(vec3(1.,.485,.22),vec3(1.,.84,.623),smoothstep(.1,.61,kelvin0));
@@ -371,14 +371,14 @@ void fragment(){
   vec2 footprint=fwidth(UV)/measure;
   float px=max(footprint.x,footprint.y);
   float resolve=1.-smoothstep(.34,1.13,px);
-  float light_mask=pane*(1.-.983*spandrel)*mix(.09,1.,1.-blind);
-  float angle_fade=smoothstep(.022,.57,cosine);
+  float light_mask=pane*(1.-.983*spandrel)*mix(.39,1.,1.-blind);
+  float angle_fade=smoothstep(.016,.39,cosine);
   float amplitude=mix(.72,1.62,layout)*(.59+.54*shift);
   float sheer=smoothstep(.48,.96,w2);
-  amplitude*=mix(1.15,.47,sheer);
+  amplitude*=mix(1.26,.79,sheer);
   if(lobby)amplitude*=.83;
   vec3 lit_room=vec3(.0);
-  if(occ*light_mask*resolve>.001 && cosine>.025){
+  if(light_mask*resolve>.001 && cosine>.025 && (occ>.001 || px<.41)){
    vec2 size=vec2(count*pitch_x,headroom);
    vec2 entry=vec2(mod(u,size.x),plane.y);
    vec2 ray=-vec2(dot(dir,across),dir.y)/max(.14,cosine);
@@ -392,18 +392,20 @@ void fragment(){
   average*=(office?.068:.036)*mix(.19,1.42,pool)*(.65+.56*building);
   float section=1.-smoothstep(.48,1.39,px);
   vec3 low=mix(average,color_temp*(office?.13:.079)*occ*amplitude,section);
-  vec3 lamps=mix(low,lit_room*light_mask*occ*amplitude,resolve)*angle_fade;
-  vec3 reflected=reflection*pane*(.35+.38*angle)*(.81+.19*shadow);
+  vec3 ambient_room=lit_room*vec3(.058,.092,.167);
+  vec3 transmitted=mix(ambient_room,lit_room*amplitude,occ);
+  vec3 lamps=mix(low,transmitted*light_mask,resolve)*angle_fade;
+  vec3 reflected=reflection*pane*(.14+.58*angle)*(.81+.19*shadow);
   // The unoccupied glass retains the vertical gradient of the skyline.
   float height=smoothstep(2.,155.,wpos.y);
   reflected+=vec3(.006,.014,.024)*height*pane*(.46+.54*building);
-  lamps+=vec3(.044,.051,.054)*light_mask*resolve*occ*sheer;
+  SPECULAR*=1.-.56*after*pane;
   float landmark=office&&v>21.&&special?1.:.0;
   float fins=rolled_width(st.x*.139+rn,.024,max(.003,df.x*.289/pitch_x));
   vec3 accent=mix(vec3(.293,.638,1.),vec3(1.,.468,.182),step(.514,rn));
   vec3 night_glass=reflected+lamps+accent*landmark*fins*.11*smoothstep(.59,.93,building);
   EMISSION=mix(EMISSION,night_glass,after);
-  ALBEDO*=1.-after*mix(.37,.65,pane);
+  ALBEDO*=1.-after*mix(.32,.84,pane);
  }
  if(amber>.01){
   float remote=smoothstep(178.,661.,dist)*(1.-.68*near_detail*high);
@@ -735,7 +737,7 @@ void fragment(){
   vec3 horizon=mix(vec3(.136,.241,.342),vec3(.61,.755,.833),smoothstep(-.14,.41,incoming.y));
   vec3 glint=vec3(.997,.788,.507)*pow(max(0.,dot(incoming,solar)),11.)*.32;
   ALBEDO*=1.-recessed;
-  EMISSION=(EMISSION+(horizon*(.054+.22*grazing)+glint)*pane*(1.-.784*night))*(1.-recessed);
+  EMISSION=(EMISSION+(horizon*(.054+.22*grazing)+glint)*pane*(1.-.943*night))*(1.-recessed);
  }
  // Thin camera-dependent specular glazing coat from the Take04 trailer look.
  if(amber>.01 && office && !lobby){

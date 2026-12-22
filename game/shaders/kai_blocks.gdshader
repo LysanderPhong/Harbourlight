@@ -38,29 +38,29 @@ void fragment(){
   color=vec3(.22,.219,.211)*(.6+.36*dims.w+.36*step(min(p.x,p.y),.037));
  }else{
   vec2 aa=clamp(footprint*.47,vec2(.003),vec2(.21));
-  vec2 opening=1.-smoothstep(vec2(.412,.322)-aa,vec2(.412,.322)+aa,abs(f-vec2(.5,.54)));
+  vec2 opening=1.-smoothstep(vec2(.438,.367)-aa,vec2(.438,.367)+aa,abs(f-vec2(.5,.54)));
   float frame=1.-smoothstep(.009,.015+aa.x,a.x);
   float rail=1.-smoothstep(.008,.014+aa.y,abs(f.y-.67));
   float glass=opening.x*opening.y*(1.-max(frame,rail)*detail);
-  float ac=room_rect(f-vec2(.735,.153),vec2(.145,.077),aa.x)*step(.36,weather);
+  float ac=room_rect(f-vec2(.735,.153),vec2(.145,.077),aa.x)*step(.36,weather)*(1.-glass);
   vec3 pane=mix(vec3(.022,.036,.055),vec3(.072,.103,.121),flat_id);
-  color=mix(color,pane,glass);
+  color=mix(color,pane*(1.-.71*night),glass);
   color=mix(color,vec3(.324,.348,.336),ac*.91);
   color*=1.-.34*step(f.y,.095);
   color=mix(vec3(.133,.147,.152),color,detail)*(1.-.52*night);
   float unit=rand1(floor(v*vec2(.5,1.))+dims.z);
   float family=rand1(vec2(dims.z,3.12));
-  float occ=smoothstep(.434,.583,.42*unit+.58*flat_id+.125*(family-.5));
+  float occ=smoothstep(.406,.551,.42*unit+.58*flat_id+.125*(family-.5));
   vec3 tint=mix(vec3(1.,.543,.267),vec3(1.,.856,.628),weather);
   tint=mix(tint,vec3(.675,.829,1.),smoothstep(.67,.82,unit));
   vec3 light=tint*.151;
-  if(night>.08 && detail>.01 && occ*glass>.001){
+  if(night>.08 && detail>.01 && glass>.001 && (occ>.001 || px<.4)){
    light=room_light(f*size,size,-eye.xy/max(eye.z,.16*length(eye)),3.75,weather,flat_id,tint,false,px*3.);
   }
   float falloff=smoothstep(.032,.49,eye.z/max(.1,length(eye)));
   float curtain=smoothstep(.69,.95,weather)*smoothstep(.59,.74,flat_id);
   light=mix(light,tint*(.122+.031*cos(29.*f.x)),curtain*.69);
-  glow=mix(tint*.075*mix(.45,occ,detail),light*glass*occ,detail)*night*falloff*(.78+.675*flat_id);
+  glow=mix(tint*.075*mix(.45,occ,detail),light*glass*mix(vec3(.066,.094,.161),vec3(1.),occ),detail)*night*falloff*(.876+.784*flat_id);
  }
  ALBEDO=color;
  EMISSION=glow;
