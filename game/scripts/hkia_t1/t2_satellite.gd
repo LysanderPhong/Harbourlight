@@ -1,4 +1,5 @@
 extends RefCounted
+const Envelope=preload("res://scripts/hkia_t1/t2_envelope.gd")
 
 # H-shaped satellite. Both scenes use the same desk, pier and roof stations.
 const HUB=2800.
@@ -35,49 +36,20 @@ static func flows(journeys):
     journeys.append(["pierDesk",false,[[x+s*4.,z-1.8],[x+s*8.,z-1.8],[x+s*8.,z-.7],[x+s*4.,z-.7]],4,[[5,5]]])
 
 func roof(w,x,y,out):
- # Twin skylights over the lounges, a timber spine and splayed supports.
- for i in 16:
-  var u=(i-7.5)*2.375
-  var slope=-8.*u/361.
-  var peak=14.-4.*u*u/361.
-  var centre=Vector3(x+u,y+peak,0. if out else w.origin.z)
-  var ax=Basis(Vector3.BACK,atan(slope))
-  var span=2.375*sqrt(1.+slope*slope)+.045
-  var sky=i in [4,5,10,11]
-  w.part(0,centre,Vector3(span,.33,677.),ax,"679ba9" if sky else PEARL,w.METAL if out else w.GLASS if sky else w.PANEL,.0)
-  for s in [-1.,1.]:
-   w.box(centre+Vector3(0.,(9.94-peak)*.5,s*338.),Vector3(2.38,peak-9.82,.17),"6395a5",w.METAL if out else w.GLASS)
-  for j in range(-25,26):
-   var p=centre+Vector3(0,.226 if out else -.42,j*13.)
-   w.part(0,p,Vector3(span,.18 if out else .54,.27),ax,"bccaca" if out else TIMBER,w.METAL if out else w.WOOD,.0)
-  if not out and i in [2,6,9,13]:w.strip(centre-Vector3.UP*.77,Vector3(.121,.063,675.),"ffe6bf",1.75)
- for s in [-1.,1.]:
-  for j in range(-12,13):
-   if j==0:continue
-   var foot=Vector3(x+17.9*s,y,j*26.+(0. if out else w.origin.z))
-   if out:
-    w.box(foot+Vector3(1.6*s,4.94,0.),Vector3(.47,10.21,.51),PEARL,w.METAL)
-   else:
-    var head=foot+Vector3.UP*6.1
-    w.rod(foot,head,.23,INK)
-    for k in [-1.,1.]:w.rod(head,head+Vector3(-3.4*s,4.97,k*4.),.147,TIMBER)
-    w.post(foot+Vector3.UP*.43,.37,.86,"a48256")
+ Envelope.new().skin(w,Vector3(x,y,.0 if out else w.origin.z),Envelope.PIER,19.,338.,104.,not out)
 
 func build(w):
  var piers=preload("res://scripts/hkia_t1/piers.gd").new()
  var o=w.origin
  w.floorplate(2569.,3031.,o.z-12.,o.z+12.,o.y,"c2c7be",false)
+ Envelope.new().skin(w,w.pt(HUB,.0,.0),Envelope.LINK,12.,231.,86.,true,PI*.5)
  w.lift(HUB,-6.,"L1   旅客捷運系統","APM   /   T2  •  T1")
  for s in [-1.,1.]:
   w.glass(w.pt(HUB,.0,12.*s),462.,8.4,.0)
-  w.box(w.pt(HUB,8.63,6.*s),Vector3(462.,.53,12.),PEARL,w.PANEL)
-  w.strip(w.pt(HUB,8.22,4.*s),Vector3(461.,.13,.33),"fff4db",1.88)
   w.box(w.pt(HUB,.011,4.*s),Vector3(462.,.018,.43),INK,w.PANEL)
   w.box(w.pt(HUB,.014,4.33*s),Vector3(462.,.018,.071),"b6884e",w.METAL)
   for j in range(-14,15):
    var p=w.pt(HUB+j*16.,.0,s*11.63)
-   w.rod(p,p+Vector3.UP*8.42,.18,INK)
-   w.rod(p+Vector3.UP*4.8,p+Vector3(0.,8.38,-4.*s),.197,TIMBER)
    if j%2==0:
     w.lamp(p+Vector3(0,6.7,-6.*s),"fff1cc",2.,15.)
     w.seats(p-Vector3.BACK*s*2.33,7,PI if s>0 else .0,"386671")
@@ -147,8 +119,6 @@ func field_build(w):
   roof(w,x,LEVEL,true)
   var base=Vector3(x,0.,0.)
   w.box(base-Vector3.UP*.091,Vector3(335.,.26,832.),"828483",w.PANEL)
-  w.box(base+Vector3.UP*4.25,Vector3(38.,8.5,676.),"67767c",w.PANEL)
-  w.box(base+Vector3.UP*13.4,Vector3(38.4,10.,676.),"386272",w.METAL)
   w.field.equipment(w.field.apron_objects,Transform3D(Basis.IDENTITY,base),Vector3(38.,19.,676.))
   for s in [-1.,1.]:
    var road=x+104.*s
@@ -157,17 +127,11 @@ func field_build(w):
    var n=(305 if x<HUB else 329)+(0 if s<0 else 12)
    w.panel(Vector3(road,5.,-377.),9.,"T2   %d – %d"%[n,n+11],"Satellite    /    Stands",PI,GOLD,1.89,INK)
    for k in [-1.,1.]:w.post(Vector3(road+5.*k,2.55,-377.),.134,5.1,PEARL)
-   for y in [2.5,7.9,8.8,11.1,15.8,18.1]:
-    w.box(Vector3(x+19.24*s,y,.0),Vector3(.43,.18,676.),PEARL,w.METAL)
-   for j in range(-84,85):
-    w.box(Vector3(x+19.27*s,13.42,j*4.),Vector3(.21,9.93,.129),"a7c3c8",w.METAL)
    for j in 12:stand(w,rows[str(n+j)],n+j)
- w.box(Vector3(HUB,12.73,.0),Vector3(462.,8.92,24.),"477787",w.METAL)
- for y in [8.5,17.3]:w.box(Vector3(HUB,y,.0),Vector3(462.,.57,25.),PEARL,w.PANEL)
+ Envelope.new().skin(w,Vector3(HUB,LEVEL,.0),Envelope.LINK,12.,231.,86.,false,PI*.5)
  for j in range(-14,15):
   for s in [-1.,1.]:
    var p=Vector3(HUB+j*16.,.0,s*12.)
-   w.box(p+Vector3.UP*12.83,Vector3(.42,8.93,.58),PEARL,w.METAL)
    if j%2==0 and abs(j)!=4:
     w.post(p+Vector3.UP*4.19,.61,8.38,INK)
     w.field.equipment(w.field.apron_objects,Transform3D(Basis.IDENTITY,p),Vector3(1.3,8.42,1.3))
@@ -193,6 +157,20 @@ func stand(w,row,n):
  w.post(leg+Vector3.UP*4.18,.54,8.36,"6b7579")
  w.field.equipment(w.field.apron_objects,Transform3D(Basis.IDENTITY,leg),Vector3(1.16,8.37,1.16))
  w.field.equipment(w.field.apron_objects,jet.transform.translated_local(Vector3(0,1.53,21.)),Vector3(3.8,3.96,39.))
- w.panel(Vector3(x+19.92*s,13.7,z),6.,str(n),"T2   /   SAT",s*PI*.5,GOLD,3.56,INK)
+ w.panel(Vector3(x+20.35*s,13.7,z),6.,str(n),"T2   /   SAT",s*PI*.5,GOLD,3.56,INK)
+ # Recessed marshalling pocket on the side away from the jetway.
+ var pocket=Vector3(x+s*46.,.055,z-s*13.41)
+ var yaw=s*PI*.5
+ for k in [-1.,1.]:
+  w.box(pocket+Vector3(0,.004,k*3.),Vector3(14.6,.012,.129),"e8e3ce",w.PANEL)
+ for j in 3:
+  var point=pocket+Vector3(s*(j-1)*3.64,0.,0.)
+  var key="tractor" if j==0 else "carriage"
+  w.field.bank.instance("gse_"+key,w.field,point,yaw,Vector3.ONE,2)
+  w.field.equipment(w.field.apron_objects,Transform3D(Basis(Vector3.UP,yaw),point),Vector3(1.88,1.68,3.47))
+ for k in [-1.,1.]:
+  var p=bridge+Vector3(0.,1.25,1.714*k)
+  w.strip(p,Vector3(17.77,.067,.05),"bdebfa",1.12)
+  for j in range(-3,4):w.box(p+Vector3(2.6*j,.19,0.),Vector3(.107,2.68,.064),"c3cfd0",w.METAL)
  w.box(Vector3(x+86.*s,.055,z),Vector3(108.,.018,.19),GOLD,w.PANEL)
  for k in [-1.,1.]:w.box(Vector3(x+61.*s,.054,z+k*22.),Vector3(62.,.018,.18),"f1e7d9",w.PANEL)

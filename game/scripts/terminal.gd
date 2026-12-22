@@ -21,6 +21,7 @@ var apm=preload("res://scripts/airport_train.gd").new()
 var boards
 var gate_at={}
 var gate_labels={}
+var lcds
 var gate_logos={}
 var airlines={}
 var wings={}
@@ -46,6 +47,9 @@ func load_flights():
   boards=preload("res://scripts/airport_displays.gd").new()
   add_child(boards)
   boards.setup(schedule)
+  lcds=preload("res://scripts/hkia_t1/gate_display.gd").new()
+  add_child(lcds)
+  lcds.setup(self)
 func row_brands(row):
  if row=="B":return "CATHAY PACIFIC"
  if row=="L":return "BAG DROP"
@@ -1453,21 +1457,10 @@ func pier_gate(i:int):
  var col=[CYAN,"af2342",CYAN,CYAN,CYAN,"594a3f","293d81","1f4295","b5264e","0d2352","aa1b2d","aa1b2d"][i]
  var at=p(x,.0,spot[i].y)
  var plane=Basis(Vector3.UP,face)
- var arr0=at+plane*Vector3(-.487,3.128,.383)
- box(arr0,Vector3(7.682,1.844,.239),BLACK,METAL,face)
- box(arr0+plane*Vector3(-2.879,.0,.137),Vector3(1.825,1.724,.053),NAVY,PANEL,face,.439)
- text3(gate_code,arr0+plane*Vector3(-2.881,.189,.193),.341,GOLD,face,1.721)
- text3("登機閘口   Gate",arr0+plane*Vector3(-2.881,-.207,.193),.227,WHITE,face,1.721)
- for j in 2:
-  var flight=arr0+plane*Vector3(-.481+j*2.862,.0,.126)
-  box(flight,Vector3(2.836,1.743,.06),"0c1116",METAL,face)
-  box(flight+plane*Vector3(.0,.597,.038),Vector3(2.804,.466,.021),"101318",METAL,face)
-  box(flight+plane*Vector3(.0,-.628,.048),Vector3(2.738,.323,.029),"101318",METAL,face)
-  text3("登機閘口     Gate  "+gate_code,flight+plane*Vector3(0,.515,.093),.196,GOLD,face,2.59)
-  gate_type(gate_code,flight+plane*Vector3(0,-.081,.093),face,2.54)
-  text3("香港國際機場    HONG KONG",flight+plane*Vector3(0,-.581,.093),.126,PAPER,face,2.59)
- for d in [-3.121,2.197]:
-  rod(arr0+plane*Vector3(d,.904,.0),arr0+plane*Vector3(d,5.452,.0),.053,SILVER)
+ var arr0=at+plane*Vector3(-.487,3.23,.383)
+ preload("res://scripts/hkia_t1/gate_furniture.gd").header(self,self,gate_code,arr0,face,6.13)
+ for d in [-2.72,2.72]:
+  rod(arr0+plane*Vector3(d,.86,.0),arr0+plane*Vector3(d,5.452,.0),.053,SILVER)
  var q=at+plane*Vector3(-5.371,0.,1.111)
  block(q+Vector3.UP*2.012,Vector3(1.851,4.024,1.221),NAVY,PANEL,face)
  for yaw in [face,face+PI*.5,face-PI*.5]:
@@ -1505,15 +1498,15 @@ func pier_gate(i:int):
  for j in range(3):
   # Leave a clear central approach for the traveller and the follow camera.
   var sign0=at+plane*Vector3([-1.264,2.389,4.436][j],.0,4.971)
-  hull(sign0+Vector3.UP*1.067,Vector3(.873,2.134,.148),face)
+  hull(sign0+Vector3.UP*.737,Vector3(.79,1.474,.148),face)
   hull(sign0+plane*Vector3(.0,.491,-1.733),Vector3(.143,.982,3.433),face)
   belt_line(sign0.x,sign0.z-MID,3,1.738,plane*Vector3.FORWARD,col)
-  var plaque=sign0+Vector3.UP*1.688
-  post(sign0+Vector3.UP*.861,.036,1.722,SILVER)
-  box(plaque,Vector3(.872,.89,.113),col,PANEL,face)
+  var plaque=sign0+Vector3.UP*1.224
+  post(sign0+Vector3.UP*.567,.036,1.134,SILVER)
+  box(plaque,Vector3(.777,.473,.089),col,PANEL,face)
   var content0=["頭等  /  商務\nFirst  Business","特選經濟\nPremium\nEconomy","經濟客艙\nEconomy"][j]
-  text3(content0,plaque+plane*Vector3(.0,.0,.074),.121,WHITE,face,.799)
-  strip(plaque+plane*Vector3(.0,-.349,.074),Vector3(.802,.027,.018),GOLD,1.,face)
+  text3(content0,plaque+plane*Vector3(.0,.0,.056),.096,WHITE,face,.716)
+  strip(plaque+plane*Vector3(.0,-.205,.056),Vector3(.706,.018,.012),GOLD,1.,face)
  for c in [-1.,1.]:
   for n0 in range(2):
    var px=x+(10.64+n0*6.381)*c
@@ -2356,6 +2349,7 @@ func tick(dt:float):
   if apron:apron.visible=false
   return
  if boards:boards.tick(g.time,flight_pick)
+ if lcds:lcds.update()
  var k=terminal_zone()
  # Jetbridges are walk-in. Approaching an active gate aligns its bridge and
  # opens the doorway without asking for E at the counter; walking through

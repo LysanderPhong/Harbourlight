@@ -258,7 +258,7 @@ func terminal_front():
  panel(Vector3(-356.,2.37,37.),6.2,"T2    /    工作車迴旋處","Service vehicles    •    Turn back",PI,GOLD,1.13,NAVY)
  for side in [-1.,1.]:
   box(Vector3(-356.+side*2.75,.96,37.),Vector3(.14,1.93,.14),SILVER,METAL)
- panel(DOOR+Vector3(0,3.24,0),7.6,"二號客運大樓    T2","Departures    /    Check-in",EAST,GOLD,1.17,NAVY)
+ panel(DOOR+Vector3(0,2.57,0),4.03,"離港    ↑    Departures","Check-in    /    P – W",EAST,GOLD,.64,NAVY)
  for s in [-1.,1.]:
   box(DOOR+Vector3(0,1.36,s*3.52),Vector3(.32,2.72,.23),NAVY,METAL)
   strip(DOOR+Vector3(.2,1.36,s*3.52),Vector3(.06,2.67,.13),JADE,1.3)

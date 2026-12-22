@@ -1,4 +1,5 @@
 extends RefCounted
+const Envelope=preload("res://scripts/hkia_t1/t2_envelope.gd")
 
 # Fictional completed pier. Local coords relative to T2 departures / MID.
 const FLIGHTS={"UO 522":"301","UO 598":"302","UO 716":"303","UO 822":"304"}
@@ -154,29 +155,8 @@ func threshold(w):
    prior=next
 
 func vault(w):
- # Shallow, faceted barrel vault with clerestory and glulam ribs.
- for i in 16:
-  var dx=(i-7.5)*39./16.
-  var slope=-7.6*dx/(19.5*19.5)
-  var rise=14.2-3.8*pow(dx/19.5,2)
-  var ax=Basis(Vector3.BACK,atan(slope))
-  var span=39./16.*sqrt(1.+slope*slope)+.03
-  var top=w.pt(CENTER+dx,rise,236.)
-  w.part(0,top,Vector3(span,.18,328.),ax,"b7d9e3" if i in [7,8] else "ede7d8",w.GLASS if i in [7,8] else w.PANEL,.0)
-  for end in [72.,400.]:
-   w.box(w.pt(CENTER+dx,(10.33+rise)*.5,end),Vector3(2.44,rise-10.19,.119),"92b8cb",w.GLASS)
-  for j in 33:
-   var at=top+Vector3(0,-.33,(j-16)*10.23)
-   w.part(0,at,Vector3(span,.57,.25),ax,TIMBER,w.WOOD,.0)
-   w.part(0,at-Vector3.UP*.31,Vector3(span,.06,.28),ax,"795030",w.WOOD,.0)
-  if i in [5,10,2,13]:w.strip(top-Vector3.UP*.69,Vector3(.12,.053,327.9),"ffe5af",1.82)
- for j in 16:
-  var z=82.55+20.46*j
-  for side in [-1.,1.]:
-   var base=w.pt(CENTER+18.68*side,0,z)
-   w.rod(base,base+Vector3.UP*6.3,.22,INK)
-   for k in [-1.,1.]:w.rod(base+Vector3.UP*5.7,base+Vector3(-4.4*side,11.67,10.23*k),.139,TIMBER,w.WOOD)
-  w.lamp(w.pt(CENTER,8.3,z),"fff5dd",2.5,16.)
+ Envelope.new().skin(w,w.pt(CENTER,.0,236.),Envelope.PIER,19.5,164.,85.,true)
+ for j in 16:w.lamp(w.pt(CENTER,8.3,82.55+20.46*j),"fff5dd",2.5,16.)
 
 func lounge(w,i,z):
  var at=w.pt(-313.,.0,z)
