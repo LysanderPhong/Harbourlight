@@ -114,7 +114,7 @@ var rev=0.
 var brk=0.
 var on_ground=true
 var shake=0.
-var time_scale=1.
+var time_scale=PLAYBACK
 var speed_mode=0
 var hold_boost=false
 var test_boost=false
@@ -503,7 +503,7 @@ func start(hall):
  seats=preload("res://scripts/hkia_t1/seat_view.gd").new()
  seats.boarding(t)
  speed_mode=0
- time_scale=1.
+ time_scale=PLAYBACK
  hold_boost=false
  test_boost=false
  last=Vector3.INF
@@ -627,23 +627,17 @@ func _wheel_frame(d):
  var k=vel.cross(2.*c2+6.*u*c3).y/maxf(.01,pow(vel.length(),3.))
  return [field*rear,field.basis*vel.normalized(),k]
 
-# Wall-clock playback. Keep distances, acceleration curves and the wheel
-# animation in simulation time. Manual time controls override this ramp.
+# Simulation time drives every wheel, attitude, path and event together.
+const PLAYBACK=3.5
 func advance(dt):
- if not active:return
- var rate=1.-smoothstep(liftoff_at,liftoff_at+5.,clock)+smoothstep(approach-7.,approach,clock)
- if clock<take:
-  var d=_taxi_d(maxf(0.,clock-push_time))
-  var bend=absf(_wheel_frame(d+10.)[2])
-  rate*=1.-.86*smoothstep(.004,.021,bend)
- tick(dt,1.+rate)
+ tick(dt)
 
-func tick(dt,base_rate=1.):
+func tick(dt):
  if not active:return
  if seats!=null and seats.seated:seats.motion(dt)
  var held=test_boost or Input.is_physical_key_pressed(KEY_SHIFT)
  hold_boost=held
- var target_scale=3.5 if held else [base_rate,2.,3.][speed_mode]
+ var target_scale=PLAYBACK*(3.5 if held else float(speed_mode+1))
  if dt<=0.:
   time_scale=target_scale
  else:
@@ -1057,7 +1051,7 @@ func key(k):
   finish()
  elif k==KEY_T:
   speed_mode=(speed_mode+1)%3
-  var names=["1.0（地面直线 ×2）","2.0","3.0"]
+  var names=["1.0","2.0","3.0"]
   g.notice("时间倍速  ×%s    ·    按住 Shift 临时 ×3.5    ·    空格 下一阶段"%names[speed_mode],2.2)
  elif k==KEY_P:
   if g.sound!=null and g.sound.has_method("pa_toggle"):
@@ -1110,6 +1104,9 @@ func finish(return_to_hall=true):
   if idx>=0:next_pick=idx
   t.release_kai()
   g.city.update_area(field.origin,true)
+  g.air.mode_inside(true)
+  g.explore.make_room(7)
+  t=g.explore.interior
  g.city.visible=false
  g.scenery.visible=false
  g.air.mode_inside(true)

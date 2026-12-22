@@ -216,18 +216,19 @@ func aircraft_label(row):
 func apply_special(t,jet,row,flying=false):
  var id=scheme(row)
  if not id:return
- jet.material_override=t.apron.west_paint
+ var airport=t.apron if t.apron else t.g.city.airport
+ jet.material_override=airport.west_paint
  jet.set_instance_shader_parameter("scheme_id",float(id))
  if id==11:
   if flying:
    # Leave the 787's canopy and flight deck on their native materials.
    jet.material_override=null
-   jet.set_surface_override_material(0,t.apron.west_paint)
+   jet.set_surface_override_material(0,airport.west_paint)
    jet.set_instance_shader_parameter("open_glass",1.)
   return
  if not jet.has_meta("visor"):
   var glass=t.b.instance(KEYS[model_id(row)]+"_glass",jet,Vector3.ZERO,.0,Vector3.ONE,2)
-  glass.material_override=t.apron.west_glass
+  glass.material_override=airport.west_glass
   glass.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
   jet.set_meta("visor",glass)
  jet.get_meta("visor").visible=flying

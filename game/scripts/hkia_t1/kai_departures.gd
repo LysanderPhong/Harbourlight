@@ -49,7 +49,7 @@ func local_airport(g):
 
 func gate_spot(site,i):
  if i>=10:return Vector2(122. if i<17 else 278.,-426.)
- return Vector2(site.stand(i)-2.36,-412.)
+ return Vector2(site.stand(i)-site.Bridge.AXIS,-412.)
 
 func target(g):
  var k=g.city.Kai
@@ -60,7 +60,7 @@ func target(g):
  if q.y< -434. or q.y> -405.:return -1
  for i in 10:
   var offset=q-gate_spot(k,i)
-  if absf(offset.x)<7. and offset.y>=-8.6 and offset.y<5.:return i
+  if absf(offset.x)<7. and offset.y>=-8.6 and offset.y<=7.:return i
  for i in [10,17]:
   if q.distance_to(gate_spot(k,i))<7.6:
    return selected if selected>=i and selected<i+7 else i
@@ -70,7 +70,7 @@ func hint(g):
  var t=target(g)
  var i=t if t>=0 else selected
  var row=rows[i]
- var text="E 上车" if t>=10 else "E 登机" if t>=0 else ("E 值机" if checked!=i else "已值机") if t==-2 else "F 选航班"
+ var text="E 上车" if t>=10 else "直行登机 / E" if t>=0 else ("E 值机" if checked!=i else "已值机") if t==-2 else "F 选航班"
  var where="K"+row[4].right(2) if i<10 else ("巴士厅 A" if i<17 else "巴士厅 B")+" · "+row[4]
  var q=g.city.Kai.coords(g.player.position.x,g.player.position.z)
  var d=q.distance_to(gate_spot(g.city.Kai,i))
@@ -114,6 +114,15 @@ func click(g,id):
  g.update_camera(.0)
  g.notice(hint(g),3.)
 
+# Accept the same gate as E, only when walking out through its opening.
+func walk_in(g,before):
+ if not local_airport(g):return
+ var k=g.city.Kai
+ var p=k.coords(g.player.position.x,g.player.position.z)
+ if p.y< -406. or p.y> -405. or k.coords(before.x,before.z).y>=-406.:return
+ var i=target(g)
+ if i>=0 and i<10 and absf(p.x-gate_spot(k,i).x)<1.31:use(g)
+
 func use(g):
  var i=target(g)
  if i==-1:return false
@@ -123,7 +132,9 @@ func use(g):
   return true
  selected=i
  var e=g.explore
+ e.kai_boarding=rows[i]
  e.metro.opener(e,e.metro.gate_id(int(e.metro.codes.AIR)))
+ e.kai_boarding=[]
  var t=e.interior
  if not is_instance_valid(t) or not t.has_method("goal_station"):return true
  t.kai_service=rows[i]
@@ -153,6 +164,8 @@ func use(g):
  else:
   c.link_run=30.+c.DOOR[m]
   c.link_rise=c.LEVEL[m]-.31
+  for side in [-1.,1.]:
+   c.hull(Vector3(side*1.42,1.28-c.link_rise*.5,-c.link_run*.5),Vector3(.2,3.4+c.link_rise,c.link_run+.22))
   var start=c.transform*Vector3(0.,0.,1.05-c.link_run)
   t.land(Vector2(start.x,start.z-t.MID),c.level(start),c.transform.basis.get_euler().y+PI)
   g.update_camera(.0)
@@ -186,5 +199,5 @@ func draw(u,origin,zoom):
   u.txt(sub,x+17,y+58,18,navy if active else Color("badeee"),u.REG,0,315)
   u.track(Rect2(origin+Vector2(x,y)*zoom,Vector2(345,81)*zoom),4100+id,"hkg")
  u.txt("K01 – K10 廊橋     R01 – R07 巴士廳 A     R08 – R14 巴士廳 B      /      全部飛往香港國際機場",82,788,21,white,u.BOLD)
- u.txt("F 切換選班 / 前往    ·    Enter 確認    ·    值機可選    ·    閘口 E 登機    ·    客艙 E 起飛",82,832,21,gold,u.BOLD)
+ u.txt("F 切換選班 / 前往    ·    Enter 確認    ·    值機可選    ·    廊橋直行 / 遠機位 E 上車    ·    客艙 E 起飛",82,832,21,gold,u.BOLD)
  u.draw_set_transform(Vector2.ZERO,0.,Vector2.ONE)

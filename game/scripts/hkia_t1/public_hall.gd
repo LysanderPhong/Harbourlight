@@ -22,6 +22,9 @@ func install(t,key):
  t.g.cam.far=3430.
 func p(x,y,z):return hall.p(x,y,z)
 func build():
+ if not hall.kai_service.is_empty():
+  coach()
+  return
  deck(hall.h,Vector4(7.45,6.3,11.,.72),"d0dbee")
  frontage()
  northern()
@@ -417,7 +420,7 @@ func advance(dt):
   bus_time=maxf(.0,bus_time-dt)
   var u=1.-bus_time/duration
   # Four-second acceleration and braking, constant cruise speed in between.
-  var r=4./duration
+  var r=(1.65 if kai_path else 4.)/duration
   var f=u*u/(2.*r) if u<r else u-r*.5 if u<=1.-r else 1.-r-(1.-u)*(1.-u)/(2.*r)
   var ratio=1.-f/(1.-r) if returning else f/(1.-r)
   shuttle.position=road(ratio)
@@ -463,6 +466,7 @@ func coach():
  shuttle.radius=3430.
  shuttle.setup(hall.e)
  shuttle.doors(true)
+ if not hall.kai_service.is_empty():return
  var end_x=Ops.portal(Ops.GATES.back()).origin.x
  for j in ceili((end_x+24.-389.)/10.):
   var a=lane(389.+j*10.)
@@ -515,11 +519,13 @@ func kai_bus(site,i,c):
   points.append(Vector2(lane+dir*turn*(1.-cos(a)),z-turn+turn*sin(a)))
  points.append(Vector2(goal,z))
  for pt in points:kai_path.add_point(site.at(pt.x,.14,pt.y)-hall.e.ORIGIN)
- duration=kai_path.get_baked_length()/11.+4.
+ duration=kai_path.get_baked_length()/11.+1.65
  ride(false)
  kai_pose(.0)
  g.yaw=shuttle.rotation.y-PI*.5
  g.camera_reset=true
+ g.fade_in(.12)
+ g.update_camera(.0)
 
 func kai_pose(ratio):
  var d=road(ratio+.001)-road(ratio-.001)

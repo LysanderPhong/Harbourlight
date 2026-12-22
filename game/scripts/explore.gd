@@ -442,6 +442,7 @@ func stop_select(mode:int):
  g.open_panel("rail" if mode==0 else "ferry")
  g.hud.choice=1 if stop==0 else (17 if stop==16 else 16 if mode==1 else 0)
 
+var kai_boarding=[]
 func enter(idx:int,place:String):
  if current>=0 or g.cars.driving:return
  back_position=g.player.position
@@ -642,6 +643,9 @@ func make_room(idx:int):
    metro.exit_number=metro.primary
    metro.arrival=false
    metro.via_walk=false
+  if not kai_boarding.is_empty():
+   mount_room(preload("res://scripts/terminal.gd").new())
+   return
   rail=preload("res://scripts/railway.gd").new()
   room.add_child(rail)
   rail.station_start(self,id)

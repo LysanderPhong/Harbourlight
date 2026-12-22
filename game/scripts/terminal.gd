@@ -516,6 +516,17 @@ var spot=[Vector2(175.48,-13.),Vector2(249.169,-13.),Vector2(259.62,13.),Vector2
 func p(x,y,z):
  return Vector3(x,h+y,MID+z)
 func build():
+ if not e.kai_boarding.is_empty():
+  # The exterior scene supplies the apron and the sun at Kai Tak.
+  kai_service=e.kai_boarding
+  radius=3430.
+  style="airport"
+  schedule=T2Pier.timetable()
+  stands.add_services(schedule)
+  add_child(carts)
+  public_hall=preload("res://scripts/hkia_t1/public_hall.gd").new()
+  public_hall.install(self,"kai")
+  return
  super.build()
  load_flights()
  radius=3430.
@@ -597,6 +608,7 @@ func ground_terminal():
  for xc in [96.,116.,136.,156.]:
   box(Vector3(xc,(BASE+LOW)*.5,80.19),Vector3(17.6,LOW-BASE,.08),"9a9f98",PANEL)
 func adapt():
+ if not kai_service.is_empty():return
  super.adapt()
  if not apron:return
  g.cam.far=3430.
@@ -1912,7 +1924,7 @@ func airfield():
  apron.update(e.ORIGIN+p(176.,1.7,-19.),g.time,true)
 func apron_view():
  if not kai_service.is_empty():
-  apron.visible=false
+  if apron:apron.visible=false
   return
  if apron:
   # No sightline from the enclosed station into the airfield.
@@ -2146,6 +2158,7 @@ func hints()->String:
  if terminal_zone()=="jetway":return "直接向前走入客舱    ·    可步行通过廊桥"
  if not kai_service.is_empty() and public_hall.riding:return "WASD 走动   E 扶稳 / 松手    空格 跳过" if public_hall.bus_time>0. else "E 下车登梯"
  if not kai_service.is_empty() and public_hall.remote and terminal_zone()!="takeoff":return "沿客梯上行    ·    平台 E 进舱    ·    Q 返回启德"
+ if not kai_service.is_empty() and terminal_zone()=="jetway":return "沿廊桥直行，尽头左转进舱    ·    Q 返回启德"
  if not kai_service.is_empty():return "E 入座起飞    ·    Q 返回启德登机口"
  if terminal_zone()=="takeoff":return "E 就近入座起飞    ·    飞行中 WASD 换座    ·    Q 返回 T1"
  if carts.active!="":return "W/S 加减速    A/D 转向    F 下车"

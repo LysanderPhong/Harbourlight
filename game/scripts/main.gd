@@ -1389,7 +1389,10 @@ func walking(dt:float,axis:Vector2,run:bool):
   footsteps_cd=.172
   sound.step(minf(moving_now*.174,1.))
  sum_distance+=player.position.distance_to(before)
- if not inside:explore.follow_gate(want,dt)
+ if not inside:
+  if is_instance_valid(city.kai_tak) and player.position.distance_squared_to(city.Kai.THR)<810000.:
+   city.kai_tak.departures.walk_in(self,before)
+  if explore.current<0:explore.follow_gate(want,dt)
 
 func footprint():
  if not shadow.visible or not avatar.visible or first:return

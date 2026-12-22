@@ -689,7 +689,9 @@ func landside():
   solid_bar(mid,.51,-405.,stop-edge,1.14,.3,"284050")
   solid_bar(mid,1.57,-405.,stop-edge,.094,.3,"b8b8aa")
   bar(mid,2.,-405.,stop-edge,1.89,.087,"24537688")
-  if j<10:bar(stop+1.51,1.43,-405.,3.02,2.95,.08,"24537688")
+  if j<10:
+   for side in [-1.,1.]:
+    solid_bar(stop+1.51+side*1.45,1.43,-405.,.12,2.95,.18,"54646d")
   edge=stop+3.02
  for s in [103.,301.]:
   solid_bar(s,3.76,-466.,.42,7.7,61.,"c8c6b8")

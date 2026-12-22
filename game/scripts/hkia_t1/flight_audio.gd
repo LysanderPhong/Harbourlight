@@ -8,11 +8,11 @@ extends Node
 # Owned by sound.gd; all legacy sound APIs stay untouched.
 const RATE=32000
 const MIX=.80
-const RECORDED=["fan","core","bypass","reverse"]
-const LOOP_NAMES=["fan","core","bypass","wind","rumble","cabin","reverse","brake"]
+const RECORDED=["departure","flyover","fan","core","bypass","reverse"]
+const LOOP_NAMES=["departure","flyover","fan","core","bypass","wind","rumble","cabin","reverse","brake"]
 const STEREO={"wind":true,"cabin":true,"fan":true,"bypass":true,"reverse":true}
 const EVENT_DB={"spool":-3.0,"gear_up":-7.5,"gear_down":-7.5,"spoiler":-5.0,"flap":-9.0,
- "touchdown":-1.0,"nosegear":-6.0,"reverser":-2.5,"chirp":-4.0,"stow":-8.0}
+ "touchdown":-2.0,"nosegear":-15.0,"reverser":-14.0,"chirp":-28.0,"stow":-8.0}
 const FX_COUNT=10
 # Fan pitch, hot-section pitch and spool-up time by the flight model index.
 const FAN=[.84,.76,.91,.87,1.02,.99,.88,.96,.79]
@@ -52,7 +52,8 @@ func build(owner):
   cur[name]=.0
   gain_log[name]=.0
  for tag in EVENT_DB:
-  bank[tag]=_raw("flight_"+tag+".hkd",false,false)
+  bank[tag]=_raw("turbine17/touchdown.hkd" if tag=="touchdown" else "flight_"+tag+".hkd",false,false)
+ bank["runway"]=_raw("turbine17/runway.hkd",false,false)
  for i in FX_COUNT:
   var p=AudioStreamPlayer.new()
   p.name="FlightFx_"+str(i)
@@ -105,14 +106,25 @@ func _raw(file:String,stereo:bool,loop:bool)->AudioStreamWAV:
   w.loop_end=int(data.size()/(2*(2 if stereo else 1)))
  return w
 
+var cabin_mix=0.
 func cue(tag:String,db:float=0.,pitch:float=1.0):
  if not built or not bank.has(tag):return
  var p=fx[fx_next%FX_COUNT]
  fx_next+=1
  p.stop()
  p.stream=bank[tag]
+ if tag=="touchdown":
+  # Both recordings start on the same frame. Changing view never retriggers contact.
+  var outside=fx[fx_next%FX_COUNT]
+  fx_next+=1
+  outside.stop()
+  outside.stream=bank.runway
+  outside.pitch_scale=pitch
+  outside.volume_linear=.76*(1.-cabin_mix)
+  outside.play()
  p.pitch_scale=pitch
  p.volume_db=EVENT_DB.get(tag,-6.)+db
+ if tag=="touchdown":p.volume_linear=.79*cabin_mix
  p.play()
  event_log.append({"tag":tag,"clock":last_clock,"at":Time.get_ticks_msec()})
  if event_log.size()>32:event_log.pop_front()
@@ -178,6 +190,9 @@ func _targets(tr):
   t.rumble*=1.06
  elif st=="rollout":
   t.cabin+=.02
+  t.brake*=.18
+  t.rumble*=.52
+  t.reverse*=.67
  t.rumble*=.73+mass*.48
  t.core*=.96-.19*mass
  t.fan*=.93+.16*mass
@@ -188,7 +203,12 @@ func _targets(tr):
   t.fan*=.43
   t.bypass*=.45+.31*aft
   t.reverse*=.74
- return {"bypass":t.bypass*MIX,"fan":t.fan*MIX,"core":t.core*MIX,"wind":t.wind*MIX,"rumble":t.rumble*MIX,"cabin":t.cabin*MIX,"reverse":t.reverse*MIX,"brake":t.brake*MIX}
+ var launch=smoothstep(.55,.96,thrust)*(1.-smoothstep(12.,170.,agl))*(1.-rev)
+ var air=smoothstep(8.,135.,agl)*smoothstep(35.,84.,gs)
+ t.cabin*=cabin_mix
+ t.wind*=1.-air*.3
+ t.bypass*=1.-.29*launch
+ return {"departure":.63*launch*(1.-.77*cabin_mix),"flyover":.44*air*(1.-.85*cabin_mix),"bypass":t.bypass*MIX,"fan":t.fan*MIX,"core":t.core*MIX,"wind":t.wind*MIX,"rumble":t.rumble*MIX,"cabin":t.cabin*MIX,"reverse":t.reverse*MIX,"brake":t.brake*MIX}
 
 func inside(tr):
  return tr.view!=0 or (tr.seats!=null and tr.seats.seated)
@@ -198,7 +218,7 @@ func _pitch(tr):
  var thrust=shaft
  var rev=clampf(float(tr.get("rev")),0.,1.)
  var th=clampf((thrust-.18)/.82,0.,1.)
- return {"bypass":.78+.235*th+.071*rev,"fan":FAN[tr.model]*(.49+.66*th+.034*rev),"core":CORE[tr.model]*(.77+.37*th+.043*rev),"wind":.62+.55*clampf(gs/140.,0.,1.2),
+ return {"departure":CORE[tr.model]*(.84+.18*th),"flyover":.94+.075*th,"bypass":.78+.235*th+.071*rev,"fan":FAN[tr.model]*(.49+.66*th+.034*rev),"core":CORE[tr.model]*(.77+.37*th+.043*rev),"wind":.62+.55*clampf(gs/140.,0.,1.2),
   "rumble":.46+.74*clampf(gs/80.,0.,1.2),"cabin":.97+.03*smoothstep(40.,120.,gs),
   "reverse":FAN[tr.model]*(.81+.205*th),"brake":.78+.45*clampf(gs/70.,0.,1.)}
 
@@ -221,7 +241,7 @@ func tick(g,tr,dt):
    if playing_layers()==0:stop()
   return
  var c=float(tr.clock)
- var jump=last_clock<-1e8 or c<last_clock-0.5 or c-last_clock>1.2
+ var jump=last_clock<-1e8 or c<last_clock-0.5 or c-last_clock>maxf(1.2,dt*tr.time_scale+.35)
  if jump:
   for voice in fx:
    if voice.playing:voice.stop()
@@ -235,6 +255,12 @@ func tick(g,tr,dt):
  # The smaller high pressure spool reacts before the bypass fan. Keep
  # reverse wash separate, and reset both shafts together when seeking.
  core_speed=demand if jump else lerpf(core_speed,demand,1.-exp(-maxf(.0,c-last_clock)/(.53*tau)))
+ var target_mix=1. if inside(tr) else .0
+ cabin_mix=target_mix if jump else lerpf(cabin_mix,target_mix,1.-exp(-dt*14.))
+ for player in fx:
+  if not player.playing:continue
+  if player.stream==bank.touchdown:player.volume_linear=.79*cabin_mix
+  elif player.stream==bank.runway:player.volume_linear=.76*(1.-cabin_mix)
  var hz=1890. if inside(tr) else 18500.
  filter.cutoff_hz=hz if jump else lerpf(filter.cutoff_hz,hz,1.-exp(-dt*6.))
  var tg=_targets(tr)
@@ -259,7 +285,7 @@ func tick(g,tr,dt):
   var target=float(tg[name])
   if name in ["rumble","wind","brake"]:
    cur[name]=target if jump else lerpf(cur[name],target,1.-exp(-dtc*5.5))
-  elif name in ["reverse"]:
+  elif name in ["reverse","departure","flyover"]:
    cur[name]=target if jump else lerpf(cur[name],target,1.-exp(-dtc*3.2))
   else:
    cur[name]=target if jump else lerpf(cur[name],target,sp)

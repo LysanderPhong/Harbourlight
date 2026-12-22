@@ -644,14 +644,19 @@ void fragment(){
  if(part==1||part==6||part==7){
   float coated=(edition>.5 && edition<2.5)?0.:1.-window;
   float sheen=pow(max(.0,1.-abs(dot(n,eye))),2.);
-  float rim=exp(-abs(ray.y-.047)*11.);
+  float rim=exp2(-abs(ray.y-.047)*12.);
   float hv=smoothstep(-.20,.23,ray.y);
   vec3 env=landscape*(.046+.141*sheen)+vec3(.042,.053,.067)*rim;
-  rgb*=1.-coated*(.098+.091*(1.-hv));
+  // Diffuse falloff on the belly and a soft reflected sky edge at grazing angles.
+  float wrap=smoothstep(-.72,.54,n.y);
+  float sky_edge=ray.y-.53+.086*ray.x-.062*ray.z;
+  float width=.106+min(.38,fwidth(ray.y));
+  env+=vec3(.075,.085,.107)*exp2(-sky_edge*sky_edge/(width*width))*(.106/width)*(.57+sheen);
+  rgb*=1.-coated*(.081+.116*(1.-hv)+.172*(1.-wrap));
   lamps+=coated*env*(1.-.91*night);
-  spec=mix(spec,.257+.065*grain-.051*sheen,coated);
-  cc=mix(cc,.57,coated);
-  metal=mix(metal,.075,coated);
+  spec=mix(spec,.256+.026*grain-.031*sheen,coated);
+  cc=mix(cc,.49,coated);
+  metal=mix(metal,.028,coated);
   if(part==6){
    float u=UV.x;
    float v=UV.y;
@@ -672,7 +677,7 @@ void fragment(){
  }
  if(feature==13)rgb=tyre_finish(UV,body.z);
  ALBEDO=rgb*(.985+.033*grain);
-	ROUGHNESS=spec+.041*(grain-.49);
+	ROUGHNESS=spec+.021*(grain-.49);
 	METALLIC=metal;
 	CLEARCOAT_ROUGHNESS=.267;
 	CLEARCOAT=cc*(1.-lettering*.8);

@@ -66,7 +66,7 @@ vec3 kai_fin(vec2 q){
   vec4 brush=texture(kai_brush,(vec2(4.)+clamp(q,.0,1.)*vec2(1016.,907.))/vec2(4096.,2048.));
   return mix(vec3(.483,.004,.022),ivory,clamp(brush.r*brush.a,.0,1.));
  }
- vec2 f=(q-vec2(.724,.48))*vec2(3.79,6.67);
+ vec2 f=(q-vec2(.658,.522))*vec2(4.28,7.53);
  float sweep=q.x-.096-.672*q.y;
  vec3 c=mix(ivory,navy,1.-smoothstep(.0,.019,abs(sweep-.089)-.083*q.y));
  c=mix(c,red,1.-smoothstep(.0,.019,abs(sweep+.061)-.047*q.y));

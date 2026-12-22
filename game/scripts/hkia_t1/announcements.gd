@@ -20,6 +20,7 @@ const SPEAKERS={
  "boarding":["登机广播","BOARDING CALL"],
  "checkin":["值机广播","CHECK-IN"],
  "captain":["机长广播","CAPTAIN"],
+ "deck":["驾驶舱广播","FLIGHT DECK"],
  "crew":["乘务长广播","CABIN CREW"],
 }
 const FIXED_SPEAKER={
@@ -273,6 +274,15 @@ func _local_clip(tag:String)->String:
  frag_cache[key]=data
  return key
 
+# Edited live calls are deliberately independent of route and tail number.
+const FIELD_PA={
+ "landing":"Please stay buckled in your seat until we park at the gate and the seat belt sign goes out.",
+ "thankyou":"Before leaving, check the seat pocket, overhead bin and space under your seat for belongings.",
+ "takeoff":"Cabin crew, prepare for departure.",
+ "safety":"Please remain seated with your seat belt securely fastened whenever the seat belt sign is on.",
+ "descent":"We've begun our initial descent. If you haven't already, please do buckle up.",
+ "welcome_cabin":"Thank you so much. Enjoy the flight."
+}
 func trilingual(ann,info):
  var parts=["99_ding","gap:0.04"]
  if ann.id=="welcome_cabin" and info.code=="CX":
@@ -289,6 +299,11 @@ func trilingual(ann,info):
    for d in str(info.digits):
     if d.is_valid_int():parts.append(prefix+"d"+d)
    parts.append("gap:0.19")
+  if lang=="en" and FIELD_PA.has(ann.id) and FileAccess.file_exists("res://audio/pa_field_"+ann.id+".hkd"):
+   tag="field_"+ann.id
+   ann.en=FIELD_PA[ann.id]
+   if ann.id=="descent":ann.speaker="deck"
+   if ann.id=="landing":ann.speaker="crew"
   parts.append(_local_clip(tag))
   if numbered and ann.id in ["boarding_call","final_call","pass_issued"]:
    parts.append("gap:0.13")
@@ -433,12 +448,12 @@ func _build_cues(tr)->Array:
   {"id":"safety","kind":"safety","frm":15.8,"to":maxf(22.,take-16.)},
   {"id":"taxi","kind":"taxi","frm":maxf(22.,take*.40),"to":maxf(28.,take-14.)},
   {"id":"taxi2","kind":"taxi2","frm":maxf(26.,take*.66),"to":maxf(32.,take-20.)},
-  {"id":"takeoff","kind":"takeoff","frm":take-8.5,"to":take+4.0},
+  {"id":"takeoff","kind":"takeoff","frm":take-6.0*tr.PLAYBACK,"to":take+4.0},
   {"id":"climb","kind":"climb","frm":cruise+1.0,"to":cruise+18.0},
   {"id":"scenic","kind":"scenic","frm":ps-13.0,"to":ps+3.0},
   {"id":"descent","kind":"descent","frm":ap-99.0,"to":ap-40.0},
-  {"id":"landing","kind":"landing","frm":ap+1.8,"to":ap+12.0},
-  {"id":"thankyou","kind":"thankyou","frm":maxf(land-10.5,ap+8.0),"to":end-1.0},
+  {"id":"landing","kind":"landing","frm":ap+2.4*tr.PLAYBACK,"to":minf(land,ap+18.)},
+  {"id":"thankyou","kind":"thankyou","frm":maxf(land-6.,ap+19.),"to":end-1.0},
  ]
 
 func _tick_flight(g,dt):
@@ -456,7 +471,7 @@ func _tick_flight(g,dt):
   flight_suppress=0.
   flight_announced=0
   _cues=_build_cues(tr)
- var jump=(c<flight_last_clock-.6) or (c-flight_last_clock>1.4)
+ var jump=(c<flight_last_clock-.6) or (c-flight_last_clock>maxf(1.4,dt*tr.time_scale+.35))
  var boosting=bool(tr.get("hold_boost"))
  if jump:
   if not cur.is_empty():_stop_current()
@@ -474,7 +489,10 @@ func _tick_flight(g,dt):
   if c>float(cue.to):
    flight_fired[cue.id]=true
    continue
-  if c>=float(cue.frm):eligible.append(cue)
+  if c>=float(cue.frm):
+   # Leave enough real time for the takeoff call at the faster baseline.
+   if cue.id in ["taxi","taxi2"] and tr.take-c<13.*tr.PLAYBACK:continue
+   eligible.append(cue)
  if eligible.is_empty():return
  eligible.sort_custom(func(a,b):return float(a.frm)<float(b.frm))
  var pick=eligible.back()
@@ -551,7 +569,7 @@ func _draw_hud(w:float,h:float):
  panel.draw_string(BOLD,Vector2(x+24.,y+31.),no+"   ·   "+dz+"  "+de,HORIZONTAL_ALIGNMENT_LEFT,cw-190.,22,PAPER)
  # phase + time scale
  panel.draw_string(BOLD,Vector2(x+24.,y+66.),str(tr.phase),HORIZONTAL_ALIGNMENT_LEFT,cw-180.,28,PAPER)
- var sc=float(tr.get("time_scale"));var hold=bool(tr.get("hold_boost"))
+ var sc=float(tr.get("time_scale"))/tr.PLAYBACK;var hold=bool(tr.get("hold_boost"))
  if sc>1.06:
   var tag=("×%.1f 快进" if hold else "×%.1f 倍速")%sc
   var tw=BOLD.get_string_size(tag,HORIZONTAL_ALIGNMENT_LEFT,-1,17).x

@@ -499,7 +499,7 @@ void fragment(){
   field+=mix(vec3(.64,.83,1.),haze,.33)*edge_light*(1.16+.38*min(1.,photopic(sky)));
   float sun=clamp(dot(ray,solar),.0,1.);
   vec3 light=mix(vec3(.96,.976,1.),vec3(1.,.71,.39),warmth);
-  field+=light*(1.-night)*(1.-showers)*(1.15*pow(sun,22.)+3.6*pow(sun,170.));
+  field+=light*(1.-night)*(1.-showers)*(.81*pow(sun,22.)+1.94*pow(sun,128.));
   field*=visibility*(1.-.73*night*night);
   float lacquer=skin?1.-glass:.0;
   float finish=foil?.52:tag==6?.38:1.;
@@ -528,10 +528,10 @@ void fragment(){
   if(foil)col*=.93;
   col=mix(col,vec3(.56,.598,.63),alloy);
   metal=mix(foil?.17:.025,.88,alloy);
-  rough=mix(foil?.32:tag==6?.247:.188,.116,glass);
+  rough=mix(foil?.32:tag==6?.273:.248,.116,glass);
   rough=mix(rough,.177,alloy);
-  coat=mix((tag==6?.32:.69)*lacquer,.29,alloy);
-  coat_blur=tag==6?.265:.204;
+  coat=mix((tag==6?.32:.49)*lacquer,.29,alloy);
+  coat_blur=tag==6?.294:.258;
   EMISSION+=field*gleam;
  }
  if(tag==13)col=tyre_finish(UV,body.z);
