@@ -83,7 +83,7 @@ static func boat_route(start:int,finish:int):
  return c
 
 # Index one decompressed pack at a time. Multiple packs can extend a cell.
-func index_shell_pack(buf:PackedByteArray,store:Dictionary):
+func index_shell_pack(buf:PackedByteArray,store:Dictionary,pack:String=""):
  var cursor=0
  while cursor+8<=buf.size():
   var cell0=Vector2i(buf.decode_s16(cursor),buf.decode_s16(cursor+2))
@@ -93,6 +93,9 @@ func index_shell_pack(buf:PackedByteArray,store:Dictionary):
    push_error("Invalid shell geometry at "+str(cell0))
    return
   var tris=buf.slice(cursor,cursor+count).to_vector3_array()
+  if pack=="walls" or pack=="ranges_walls":tris=bank.passages.walls(pack,cell0,tris)
+  if pack=="walls" and cell0.x in [9,10] and cell0.y in [-27,-26]:
+   tris=preload("res://scripts/street_passages.gd").remove_annex_collider(tris)
   if store.has(cell0):store[cell0].append_array(tris)
   else:store[cell0]=tris
   cursor+=count
@@ -103,7 +106,14 @@ func build(d,b,q:int):
  lod=q
  bank.mats.terrain.set_shader_parameter("bank_detail",bank.tex("rocky_terrain_02_diff.jpg"))
  for pack in ["walls","ranges_walls","walk_edges","district_shell","garden_shell","parks_shell","ridge_shell"]:
-  index_shell_pack(city.region.inflate(pack),shell_data)
+  if pack=="district_shell":
+   var shops={}
+   index_shell_pack(city.region.inflate(pack),shops)
+   preload("res://scripts/traffic_clearance.gd").arcade_walls(shops)
+   for cell in shops:
+    if shell_data.has(cell):shell_data[cell].append_array(shops[cell])
+    else:shell_data[cell]=shops[cell]
+  else:index_shell_pack(city.region.inflate(pack),shell_data,pack)
  if shell_data.has(Passage.CELL):has_passage=Passage.open_wall(shell_data[Passage.CELL])
  index_shell_pack(city.region.inflate("ridge_catch"),catch_data)
  architecture=preload("res://scripts/architecture.gd").new()
@@ -400,7 +410,7 @@ func load_cell(k:Vector2i,streamed:bool=false):
  var key=city.key(k)
  var kai=preload("res://scripts/hkia_t1/kai_tak.gd").coords(k.x*180.+90.,k.y*180.+90.)
  var on_field=(kai.x> -730. and kai.x<1040. and kai.y<485. and kai.y> -930.) or (kai.x>=-165. and kai.x<3680. and absf(kai.y)<360.)
- if not city.zones.has(key) and not city.buildings.has(key) and not city.paths.blocks.has(k) and not shell_data.has(k) and not city.region.ridge_tiles.has(k):return
+ if not city.zones.has(key) and not city.buildings.has(key) and not city.paths.blocks.has(k) and not city.paths.suburban.cells.has(k) and not shell_data.has(k) and not city.region.ridge_tiles.has(k):return
  var begin=Time.get_ticks_usec()
  var area=Node3D.new()
  area.name="Street_"+key.replace(",","_")

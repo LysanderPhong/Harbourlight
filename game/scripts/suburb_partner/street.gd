@@ -179,9 +179,13 @@ func finish():
  for k in paving:
   var node=MeshInstance3D.new()
   node.mesh=paving[k].commit()
-  node.material_override=material(k)
+  if k=="crossing":
+   node.name="Crossings"
+   node.material_override=bank.mats.markings
+   node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+  else:node.material_override=material(k)
   node.layers=2
-  node.visibility_range_end=420.
+  node.visibility_range_end=204.+node.get_aabb().size.length()*.5 if k=="crossing" else 420.
   add_child(node)
  paving.clear()
 
@@ -214,12 +218,33 @@ func path(a,c,w=3.8,color="c4bda9",accent="b58849"):
  for j in int(length/2.4):
   strip(0,-length*.5+j*2.4+.1,w-.4,.022,"685b50",.013)
 
-func crosswalk(x,z,yaw,length):
+# Each profile row samples the road mesh at left/centre/right, in metres
+# above datum. The pedestrian ground includes a foot offset, and can follow
+# a different surface on banked roads. Keep lane dividers between the bars.
+func crosswalk(x,z,yaw,length,count,profile:Array):
  at(x,z,yaw)
- for j in int(length/.84):
-  strip(0,-length*.5+j*.84+.3,3.7,.39,"e9bd49",.028)
- for j in [-1,1]:
-  strip(0,j*(length*.5+.55),3.9,.45,"efaf36",.032)
+ if not paving.has("crossing"):
+  var st=SurfaceTool.new()
+  st.begin(Mesh.PRIMITIVE_TRIANGLES)
+  paving.crossing=st
+ var tool=paving.crossing
+ # Solid yellow inside stencilHK. Reuse RoadLegends' wear and rain shader.
+ var yellow=Vector2(32.5/2048.,986.5/1536.)
+ for j in count:
+  var centre=((j+.5)/count-.5)*length
+  var rows=[]
+  for side in [-.18,.18]:
+   var u=clampf((centre+side)/(length-.34)+.5,0.,1.)*(profile.size()-1)
+   var i=mini(floori(u),profile.size()-2)
+   rows.append(profile[i].lerp(profile[i+1],u-i))
+  for col in 2:
+   for a in [0,1,2,2,1,3]:
+    var row=a>>1
+    var ix=col+(a%2)
+    var p=frame*Vector3((ix-1)*1.7,0.,centre+(row-.5)*.36)
+    p.y=rows[row][ix]+.008
+    tool.set_uv(yellow)
+    tool.add_vertex(p)
 
 func signboard(x,z,yaw,cn,en,accent,reverse=""):
  at(x,z,yaw)

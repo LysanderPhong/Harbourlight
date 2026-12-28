@@ -142,12 +142,14 @@ func occlusion():
  var length=src.decode_u32(0)
  if length%48!=0:return
  var verts=src.slice(4).decompress(length,FileAccess.COMPRESSION_DEFLATE).to_vector3_array()
+ library.passages.occluders(verts)
  var n=verts.size()/4
  var faces=PackedInt32Array()
  faces.resize(6*n)
  for i in n:
   var x=i*4
   var mid=(verts[x]+verts[x+2])*.5
+  if mid.x>1750. and mid.x<1846. and mid.z> -4749. and mid.z< -4663. and absf(verts[x+2].y-34.3)<.005:continue
   if mid.x>1500. and mid.x<5300. and Kai.reserved(Kai.coords(mid.x,mid.z)):continue
   var j=i*6
   faces[j]=x
@@ -374,6 +376,9 @@ func read_life():
   if not block.has("b"):continue
   for i in range(block.b.size()-1,-1,-1):
    var f=block.b[i]
+   if int(f[5])==preload("res://scripts/street_passages.gd").ANNEX:
+    block.b.remove_at(i)
+    continue
    if int(f[5]) not in Checker.CLEARED:continue
    var poly=PackedVector2Array()
    var rect=Rect2(Vector2(f[6][0],f[6][1]),Vector2.ZERO)
@@ -674,7 +679,10 @@ func neighbors(p:Vector3,r=1):
 # spatial index for door returns, vehicle dismounts and old save positions.
 var solids={}
 func index_footprints():
+ var idx=-1
  for row in library.json_file("res://world/grounded_shells.hkd"):
+  idx+=1
+  if row.size()==36 and absf(row[0]-1750.33)<.002 and absf(row[1]+4739.78)<.002:continue
   if airport_polygon(row) or lot_cut(row[0],row[1]):continue
   var vertices=PackedVector2Array()
   var bounds=Rect2(Vector2(row[0],row[1]),Vector2.ZERO)
@@ -683,7 +691,7 @@ func index_footprints():
    bounds=bounds.expand(pt)
    vertices.append(pt)
   if cleared_for_hill(row[0],row[1]) or cleared_for_hill(bounds.get_center().x,bounds.get_center().y):continue
-  var entry=[bounds.grow(.003),vertices]
+  var entry=library.passages.shell(idx,bounds,vertices)
   for i in range(floori(bounds.position.x/38.),floori(bounds.end.x/38.)+1):
    for j in range(floori(bounds.position.y/38.),floori(bounds.end.y/38.)+1):
     var k=Vector2i(i,j)
@@ -696,5 +704,5 @@ func in_shell(at:Vector3)->bool:
  var key=Vector2i((pt/38.).floor())
  if not solids.has(key):return false
  for row in solids[key]:
-  if row[0].has_point(pt) and Geometry2D.is_point_in_polygon(pt,row[1]):return true
+  if preload("res://scripts/street_passages.gd").blocks(row,pt,at.y+1.95):return true
  return false

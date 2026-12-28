@@ -108,12 +108,33 @@ const CLOSED=[
  AABB(Vector3(458.,-1.,-696.),Vector3(42.,2.,141.))
 ]
 
+# Keep public traffic off the T2 pier, four stands and their aircraft-access
+# loop. The player service route at x=-356 and its cross street remain open.
+# Stop short of the diagonal through routes past the south-west corner.
+const T2_CLOSED=[
+ AABB(Vector3(-604.,-1.,-479.),Vector3(144.,2.,343.)),
+ AABB(Vector3(-646.,-1.,-443.),Vector3(43.,2.,307.))
+]
+
 static func trim_traffic(m,k):
+ var hk=load("res://scripts/flights.gd")
+ trim_field(m,k,Transform3D(Basis(Vector3.UP,hk.ROT),hk.WORLD),T2_CLOSED,true)
+ trim_field(m,k,Transform3D(k.AXES,k.THR),CLOSED,false)
+
+static func trim_field(m,k,field:Transform3D,bounds_list:Array,hkg:bool):
  var lanes={}
+ var footprint:AABB=bounds_list[0]
+ for bounds in bounds_list:footprint=footprint.merge(bounds)
+ var limit=footprint.end
+ var world_to_field=field.affine_inverse()
+ var world=field*footprint
+ var area=Rect2(Vector2(world.position.x,world.position.z),Vector2(world.size.x,world.size.z))
+ # Find the local routes first and allow for more distant spawns on them.
+ var collect=area.grow(560.)
+ var repack=area.grow(2200.)
  for cell in m.sectors:
   var mid=(Vector2(cell)+Vector2(.5,.5))*m.SPAN
-  var q=k.coords(mid.x,mid.y)
-  if q.x< -1050. or q.x>3960. or q.y< -1230. or q.y>800.:continue
+  if not collect.has_point(mid):continue
   var sector=m.sectors[cell]
   for i in range(sector.x,sector.x+sector.y):lanes[int(m.entries[i].x)]=true
  var shifted={}
@@ -126,11 +147,10 @@ static func trim_traffic(m,k):
   var last=0
   var prev=Vector3.ZERO
   for j in count:
-   var p=m.vertices[base+j]
-   p.y=k.THR.y
-   var at=k.AXES.transposed()*(p-k.THR)
-   if j>0 and maxf(prev.x,at.x)>-535. and minf(prev.x,at.x)<3401. and maxf(prev.z,at.z)>-720. and minf(prev.z,at.z)<222.:
-    for bounds in CLOSED:
+   var at=world_to_field*m.vertices[base+j]
+   at.y=0.
+   if j>0 and maxf(prev.x,at.x)>=footprint.position.x and minf(prev.x,at.x)<=limit.x and maxf(prev.z,at.z)>=footprint.position.z and minf(prev.z,at.z)<=limit.z:
+    for bounds in bounds_list:
      if bounds.intersects_segment(prev,at)!=null:
       first=mini(first,j)
       last=j
@@ -168,8 +188,7 @@ static func trim_traffic(m,k):
  var changed={}
  for cell in m.sectors:
   var mid=(Vector2(cell)+Vector2(.5,.5))*m.SPAN
-  var q=k.coords(mid.x,mid.y)
-  if q.x< -1900. or q.x>4730. or absf(q.y)>2180.:continue
+  if not repack.has_point(mid):continue
   var span=m.sectors[cell]
   var valid=PackedVector3Array()
   var dirty=false
@@ -184,11 +203,11 @@ static func trim_traffic(m,k):
     continue
    valid.append(e)
   if dirty:changed[cell]=valid
- install_loop(m,k,changed)
+ if not hkg:install_loop(m,k,changed)
  for cell in changed:
   m.sectors[cell]=Vector2i(m.entries.size(),changed[cell].size())
   m.entries.append_array(changed[cell])
- k.set_meta("kai_lane_changes",Vector2i(shifted.size(),stopped.size()))
+ k.set_meta("t2_lane_changes" if hkg else "kai_lane_changes",Vector2i(shifted.size(),stopped.size()))
 
 static func install_loop(m,k,changed):
  var route=m.table.size()/3

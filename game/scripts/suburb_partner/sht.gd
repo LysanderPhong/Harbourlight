@@ -6,7 +6,7 @@ const BLUE="31596a"
 const A=-.6
 
 func build(b):
- b.crosswalk(10.6,8.1,.926,18.9)
+ b.crosswalk(11.8,9.,.928,22.68,24,[Vector3.ONE*13.451,Vector3.ONE*13.451])
  b.signboard(-2.,3.55,-.1,"沙田站   A4   ↑","SHA TIN   /   荔枝園",BRICK,"新城市廣場  ↗")
  b.signboard(24.8,14.2,-2.30,"新城市廣場   ↗","NEW TOWN PLAZA",BRICK,"沙田站  A4    ↗")
  b.signboard(15.2,26.2,-2.26,"公園方向    ↖","花蔭步道   /   PARK",LEAF,"沙田站   ↖")
@@ -42,9 +42,17 @@ func build(b):
  b.garden(-52,194,-.4,"plane0")
  b.seat(-62,191,2.85)
  b.seat(-55,192,2.85)
- b.crosswalk(-34.7,192.,1.56,11.2)
+ # Seven sections follow the bank and slope on the park approach.
+ b.crosswalk(-32.59,192.,1.388,9.88,12,[
+  Vector3(8.5148,8.4149,8.3215),Vector3(8.4129,8.3075,8.2054),
+  Vector3(8.3143,8.2001,8.0904),Vector3(8.2158,8.0962,7.983),
+  Vector3(8.1317,8.0121,7.8959),Vector3(8.0477,7.9282,7.8092),
+  Vector3(7.9638,7.8443,7.7247)])
  b.path(Vector2(-24.1,192),Vector2(-23,207),2.32,"dfb698",LEAF)
- b.path(Vector2(-23,207),Vector2(-6.4,272),2.32,"dfb698",LEAF)
+ # Interrupt the pavers where service traffic crosses the path.
+ b.path(Vector2(-23,207),Vector2(-21.6,212.43),2.32,"dfb698",LEAF)
+ b.path(Vector2(-19.85,219.4),Vector2(-17.43,228.8),2.32,"dfb698",LEAF)
+ b.path(Vector2(-16.25,235.8),Vector2(-7,272),2.32,"dfb698",LEAF)
  b.signboard(-20.46,210,-1.31,"往沙田公園","SHA TIN PARK",LEAF,"花蔭步道   ↑")
  b.signboard(-10.5,266,1.84,"往城門河","RIVERSIDE",LEAF,"沙田站   ↑")
  bikes(b)

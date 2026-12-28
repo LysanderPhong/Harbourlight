@@ -51,12 +51,16 @@ func update(net,p:Vector2,dest:Vector2,walking:bool):
  if not walking or dest==Vector2.INF or p.distance_squared_to(dest)>1000000.:
   if goal!=Vector2.INF:clear()
   return
- if dest!=goal or (path.is_empty() and p.distance_squared_to(anchor)>100.) or (not path.is_empty() and p.distance_squared_to(path[cursor])>169.):
+ # A displaced indoor endpoint can be farther away than the off-path
+ # radius. Replan only after the player moves away from that anchor.
+ var moved=p.distance_squared_to(anchor)>100.
+ var lost=not path.is_empty() and p.distance_squared_to(path[cursor])>169.
+ if dest!=goal or (path.is_empty() and moved) or (lost and (cursor>0 or moved)):
   clear()
   goal=dest
   anchor=p
-  var first=net.nearest(p,9.)
-  finish=net.nearest(dest,10.)
+  var first=net.nearest(p,9.,-1,true)
+  finish=net.nearest(dest,10.,-1,true)
   if first<0 or finish<0 or first==finish:return
   parent[first]=-1
   costs[first]=.0
@@ -79,7 +83,7 @@ func update(net,p:Vector2,dest:Vector2,walking:bool):
     break
    for j in range(net.offsets[n],net.offsets[n+1]):
     var k=net.neighbors[j]
-    if closed.has(k):continue
+    if closed.has(k) or net.blocked.has(k) or net.blocked_link.has(j):continue
     var d=costs[n]+net.point[n].distance_to(net.point[k])
     if d>=costs.get(k,INF):continue
     costs[k]=d

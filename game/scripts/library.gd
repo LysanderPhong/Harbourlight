@@ -2,6 +2,7 @@ extends RefCounted
 # Runtime library of packaged geometry and materials. Mesh data stays in local, versioned files.
 const Streams=preload("res://scripts/meshbank.gd")
 var streams=Streams.new()
+var passages=preload("res://scripts/street_passages.gd").new()
 var rainfall=.0
 var mats: Dictionary = {}
 var models: Dictionary = {}
@@ -412,11 +413,18 @@ func mesh_from(path:String,region=null) -> ArrayMesh:
   offset+=v*8
   arr[Mesh.ARRAY_TEX_UV2]=buf.slice(offset,offset+v*8).to_vector2_array()
   offset+=v*8
-  arr[Mesh.ARRAY_COLOR]=Streams.normalized_colors(buf.slice(offset,offset+v*4),v)
+  var colors=buf.slice(offset,offset+v*4)
+  if key=="road" and path.begins_with("res://world/territory/d"):
+   colors=preload("res://scripts/street_kerbs.gd").road_colors(path,v,colors)
+  arr[Mesh.ARRAY_COLOR]=Streams.normalized_colors(colors,v)
   offset+=v*4
   arr[Mesh.ARRAY_INDEX]=buf.slice(offset,offset+ni*4).to_int32_array()
   offset+=ni*4
   var levels=streams.lookup(stem,idx,v,ni)
+  if path=="res://world/blocks/3_-9.hkm" and key in ["facade","roof"]:
+   preload("res://scripts/street_passages.gd").remove_annex(arr)
+   levels={}
+  if key=="facade" and passages.split(path.trim_prefix("res://world/"),arr):levels={}
   if stem.begins_with("a333_") and key=="flightdeck":
    # Keep the lower console and upper rear bulkhead inside the curved shell.
    var deck=arr[Mesh.ARRAY_VERTEX]
@@ -448,7 +456,9 @@ func mesh_from(path:String,region=null) -> ArrayMesh:
    levels={}
   preload("res://scripts/tree_canopy.gd").refine(stem,key,arr,levels)
   if region!=null and path.begins_with("res://world/territory/d") and key in ["road","walk"]:
-   if preload("res://scripts/pavement_grade.gd").conform(path,key,arr,region):levels={}
+   preload("res://scripts/pavement_grade.gd").conform(path,key,arr,region,levels)
+  if path in ["res://world/territory/v1478.hkm","res://world/territory/v1479.hkm"]:
+   preload("res://scripts/traffic_clearance.gd").shopfront(arr)
   if path==preload("res://scripts/suburb_partner/lhp_passage.gd").TILE:
    if preload("res://scripts/suburb_partner/lhp_passage.gd").open_bay(arr):levels={}
   mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr,[],levels)
@@ -460,6 +470,7 @@ func mesh_from(path:String,region=null) -> ArrayMesh:
   if stem in ["railing","railingd","splitrail0","splitrail1","railfoot"] and key in ["chrome","alloy"]:key="marine_"+key
   if not mats.has(key):push_error("Missing material "+key+" in "+path)
   mesh.surface_set_material(idx,mats.get(key,mats.solid))
+ passages.line_tunnel(path.trim_prefix("res://world/"),mesh)
  return mesh
 
 func model(key:String) -> ArrayMesh:

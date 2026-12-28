@@ -75,7 +75,7 @@ vec2 ripples(vec2 p,float tm) {
 float town_surface(vec2 wp,float height){
  float outer=max(max(-6240.-wp.x,wp.x-8100.),max(-4596.-wp.y,wp.y-3192.));
  float island=max(abs(wp.x+25400.)-4600.,abs(wp.y+2500.)-2440.);
- return smoothstep(34.,385.,outer)*smoothstep(0.,283.,island)*(1.-smoothstep(164.,220.,height));
+ return smoothstep(-18.,58.,outer)*smoothstep(0.,283.,island)*(1.-smoothstep(164.,220.,height));
 }
 // Anti-aliased joints in metre space. At a grazing angle, retire the
 // mortar gradually instead of turning the full surface into a dark stripe.
@@ -115,7 +115,11 @@ void fragment(){
     vec3 source=mat3(INV_VIEW_MATRIX)*NORMAL;
     if(source.y<0.)source=-source;
     float smooth_bank=smoothstep(.0005,.009,length(source.xz));
-    bank=normalize(mix(bank,source,smooth_bank*.97));
+    // Do not light every 2 m triangulation fan as a separate facet.
+    // Blend toward the surveyed vertex normal for gentle streets.
+    float level=1.-smoothstep(.16,.44,length(bank.xz));
+    float smooth_weight=max(smooth_bank*.97,level*town*.78);
+    bank=normalize(mix(bank,source,smooth_weight));
    }
    vec3 upward=normalize(mat3(VIEW_MATRIX)*bank);
    // Do not light the underside of a viaduct as a street.
@@ -141,7 +145,9 @@ void fragment(){
  float grate_height=0.;
  float repair=0.;
  float rail_drain=0.;
+ float verge=0.;
  if(kind==0){
+  float lane_open=(COLOR.g>.996 && COLOR.r<.004 && COLOR.b<.004)?smoothstep(.2,.91,COLOR.a):1.;
   float width=max(2.,UV2.x);
   float lanes=max(1.,floor(mod(UV2.y+.01,10.)));
   float uni=step(9.99,UV2.y);
@@ -153,9 +159,16 @@ void fragment(){
   float median=abs(x-width*.5);
   float ar=max(.008,fwidth(x)*.56);
   float across=1.-smoothstep(.06-ar,.06+ar,lane);
-  float dash=1.-smoothstep(.38,.39,fract(.154*UV.y+.27));
+  float along=fract(.154*UV.y+.27);
+  float line_aa=clamp(.073*fwidth(UV.y),.005,.13);
+  float dash=1.-smoothstep(.19-line_aa,.19+line_aa,abs(along-.19));
   float line=across*dash*step(.5,edge);
+  // On a three-lane road a third solid stripe at half width bisected
+  // the middle lane. Keep a central divider only on even two-way roads.
   float lip=edges_ready?curb_distance(wp):edge;
+  // The distance atlas does not extend into the territory d-tiles.
+  // Use the local cross-section only for aggregate, not paint at junctions.
+  verge=1.-smoothstep(.04,.52,edge+.042*(geology.g-.5));
   float dx=clamp(.547*fwidth(lip),.006,.512);
   float double_yellow=min(abs(lip-.228),abs(lip-.424));
   // A coverage average at distance prevents two ten-centimetre strokes
@@ -164,9 +177,12 @@ void fragment(){
   yline*=1.-.608*smoothstep(.063,.214,dx);
   yline*=1.-smoothstep(58.,137.,d);
   float center=step(1.96,lanes)*(1.-uni)*(1.-smoothstep(.074-ar,.074+ar,median));
+  center*=1.-mod(lanes,2.)*town;
   float border=1.-smoothstep(.043,.216,lip);
   float ditch=1.-smoothstep(.11,.673,lip);
   float wheeltrack=.116*exp(-pow(abs(lane-.71+.066*weather.g)*4.,2.));
+  wheeltrack*=lane_open;
+  verge*=lane_open;
   float segment=floor(UV.y*.135);
   float patch_seed=seed(vec2(segment,width));
   vec2 seam_pos=vec2(fract(UV.x/width)-.43+.23*(patch_seed-.5),fract(UV.y*.135)-.46);
@@ -188,13 +204,27 @@ void fragment(){
   vec3 asphalt=vec3(.128,.125,.116)*(.67+.49*fine+.26*cavity.r);
   float shoulder_weight=.21+.35*shoulder_grit;
   color=mix(color,asphalt,local_finish*shoulder_weight*(1.-.76*repair));
+  // A single continuous roll of asphalt, anchored in metre space. Avoid
+  // resetting the patch pattern on every short source way or tile.
+  vec2 offset=mat2(vec2(.78,.626),vec2(-.626,.78))*wp*.124;
+  vec3 basalt=texture(grain,offset).rgb;
+  float strata=.47*weather.g+.26*geology.r+.27*weather.b;
+  vec3 mixstone=mix(detail,basalt,.28+.33*strata);
+  vec3 course=mixstone*.57+cr*.085+vec3(.040,.044,.046);
+  course*=vec3(.964,.99,1.0)*(.827+.195*strata+.134*cavity.r);
+  course*=1.-.56*wheeltrack;
+  float dust=verge*(.27+.37*geology.g);
+  course=mix(course,vec3(.105,.092,.073)*(.61+.42*fine+.29*cavity.r),dust);
+  course*=1.-.29*(1.-smoothstep(.0,.17,edge))*lane_open;
+  color=mix(color,course,town);
+  repair*=1.-town;
   float bead=smoothstep(.137,.251,geology.r*.53+.38*fine+detail.r*.49);
   float wear=clamp(.11+.351*fine+cavity.r*.73+.4*detail.g,.0,.95)*bead;
   wear*=.85+.15*step(.059,detail.r);
   vec3 grit=texture(flecks,wp*.616).rgb;
   float chips=smoothstep(.134,.923,grit.b+grit.r*.43+.124*(weather.g-.5));
   wear*=1.-(.203+.189*ditch)*chips;
-  strip=max(line,center)*(1.-service)*near_vis*smoothstep(.71,1.04,lip);
+  strip=lane_open*max(line,center)*(1.-service)*near_vis*smoothstep(.71,1.04,lip);
   color=mix(color,vec3(.91,.91,.83),strip*wear);
   color=mix(color,vec3(.886,.542,.074)*(.797+.314*grit.r),yline*near_vis*wear*(1.-service));
   strip=max(strip,yline*near_vis*(1.-service));
@@ -213,7 +243,7 @@ void fragment(){
   chip=mix(chip,vec3(.135,.126,.072)*(.72+.48*grit.g),shoulder);
   color=mix(color,chip,hill*(.27+.59*smoothstep(13.,119.,d))*(1.-strip));
   r=.48+fine*.106-wheeltrack+cavity.g*.213+repair*.132;
-  if(d<51.){
+  if(d<51. && lane_open>.96){
    // Cast covers and continuous slotted gullies in road-local metric UVs.
    vec2 drain=vec2((lip-.358)/.419,(fract((UV.y+.71)/14.6)-.5)*14.6/.691);
    vec2 hole=vec2(x-width*.369,(fract((UV.y+2.23)/23.4)-.5)*23.4)/.831;
@@ -288,16 +318,19 @@ void fragment(){
   float curb=1.-smoothstep(.039,.23,edge_dist);
   color=mix(color,vec3(.158,.156,.146)*(.79+detail.g*2.),curb*.73);
   puddles*=.882;
-  color=mix(color,texture(scratch,wp*.17).rgb*1.12,step(.7,weather.x)*.16);
+  color=mix(color,texture(scratch,wp*.17).rgb*1.12,smoothstep(.49,.88,weather.x)*.16);
   r=.74;
   if(local_finish>.0){
-   float row=floor(UV.x/.184);
-   vec2 course=vec2(UV.x/.184,UV.y/.368+.5*mod(row,2.));
+   // World-aligned bond keeps the tessellation invisible through joins.
+   vec2 course_uv=mat2(vec2(.866025,.5),vec2(-.5,.866025))*wp;
+   span_px=fwidth(course_uv);
+   float row=floor(course_uv.x/.184);
+   vec2 course=vec2(course_uv.x/.184,course_uv.y/.368+.5*mod(row,2.));
    vec2 joint=abs(fract(course+.5)-.5)*vec2(.184,.368);
    float grout=max(mortar(joint.x,.004,span_px.x),mortar(joint.y,.004,span_px.y));
    float batch=seed(floor(course))-.5;
    float paver_vis=1.-smoothstep(.061,.324,max(span_px.x,span_px.y));
-   vec3 clay=vec3(.235,.156,.104)*(.61+fine*.31+1.92*detail.g+.17*geology.b);
+   vec3 clay=vec3(.193,.165,.14)*(.61+fine*.31+1.92*detail.g+.17*geology.b);
    clay*=1.+paver_vis*.259*batch;
    vec3 foot=mix(color,clay,.635)*(1.-.454*grout);
    float cut=abs(fract(UV.y/.923+.5)-.5)*.923;
@@ -596,6 +629,16 @@ void fragment(){
   puddles*=1.-porous*(kind==2?.365:.17);
   color*=1.+porous*wet*(kind==2?.236:.111);
  }
+ // In fair weather, retain damp aggregate without a uniform clear film.
+ // Restore broad reflections under actual showers and in drain channels.
+ float absorb=town*(1.-smoothstep(.06,.69,showers));
+ if(kind==0||kind==2){
+  float pore=absorb*(1.-casting_mask);
+  float soak=clamp(.23+.32*verge+.42*pool,.0,1.);
+  puddles*=mix(1.,soak,pore);
+  pool*=mix(1.,.44,pore);
+  r=mix(r,.74+.08*cavity.g-.075*strip,pore);
+ }
  if(kind==0||kind==2||kind==7||kind==4||kind==8){
   vec4 field=skyfield(world,amber);
   float distant=smoothstep(68.,166.,d);
@@ -626,6 +669,10 @@ void fragment(){
  METALLIC=clamp(m,0.,.98);
  float wet_coat=clamp(puddles*.82+wet*.18+pool*.25,.0,1.)*(1.-casting_mask*.7);
  float aerial=smoothstep(32.,194.,CAMERA_POSITION_WORLD.y-world.y);
+ if(kind==0||kind==2){
+  wet_coat*=1.-.72*absorb;
+  ROUGHNESS=max(ROUGHNESS,(.62-.31*pool)*absorb*(1.-casting_mask));
+ }
  CLEARCOAT=wet_coat*(1.-aerial);
  ROUGHNESS=mix(ROUGHNESS,max(ROUGHNESS,.78),aerial);
  CLEARCOAT_ROUGHNESS=clamp(.09+.28*(1.-puddles)+.06*sunset,.06,.45);

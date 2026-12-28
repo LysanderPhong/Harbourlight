@@ -6,7 +6,12 @@ const DARK="28333d"
 const F=.661
 func build(b):
  var route=[Vector2(0,1),Vector2(-13,13),Vector2(-24,32),Vector2(-56,54),Vector2(-88,77),Vector2(-109,81),Vector2(-136,62),Vector2(-152,52)]
- for i in route.size()-1:b.path(route[i],route[i+1],3.3,"decfb6",SUN)
+ for i in route.size()-1:
+  if i==4:
+   # Leave the diagonal service lane and both shoulders exposed.
+   b.path(route[i],Vector2(-94.3,78.2),3.3,"decfb6",SUN)
+   b.path(Vector2(-104.48,80.15),route[i+1],3.3,"decfb6",SUN)
+  else:b.path(route[i],route[i+1],3.1 if i==1 else 3.3,"decfb6",SUN)
  lobby(b)
  buses(b)
  b.signboard(-8.7,6.2,2.33,"東薈城    ↗","CITYGATE   /   28 m",SEA,"東涌站   D   ↖")
@@ -112,7 +117,7 @@ func buses(b):
  b.canopy(-54,72,F,4,SEA)
  b.seat(-57,74.4,F)
  b.seat(-53.9,72.1,F)
- b.crosswalk(-79,86,F,7.2)
+ b.crosswalk(-79.45,85.42,.693,6.7,8,[Vector3(4.9135,4.9137,4.9137),Vector3(4.9097,4.9112,4.9124)])
  b.at(-80,79,F)
  b.strip(0,0,16,.21,"edbd39",.021)
  b.signboard(-74,72,F,"上落客區","PICK UP  /  DROP OFF",SEA,"東涌站   A   ↑")
