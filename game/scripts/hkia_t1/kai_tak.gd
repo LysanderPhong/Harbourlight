@@ -12,6 +12,8 @@ const TURN=.818
 const FLARE=75.
 var rng=RandomNumberGenerator.new()
 var batches={}
+var signs=preload("res://scripts/hkia_t1/kai_wayfinding.gd").new()
+var terminal_finish=preload("res://scripts/hkia_t1/kai_finishes.gd").new()
 var hill=preload("res://scripts/hkia_t1/kai_hill.gd").new()
 var scene_body=StaticBody3D.new()
 var base=BoxMesh.new()
@@ -98,6 +100,7 @@ func flush(parent=self):
    runway.set_shader_parameter("aggregate",bank.tex("concrete_wall_003_diff.jpg"))
    runway.set_shader_parameter("noise_map",bank.tex("flow.png"))
    runway.set_shader_parameter("apron",key=="858685")
+   if key=="858685":terminal_finish.floor_maps(runway)
    runway.set_shader_parameter("inside",key=="c4c4b9")
    runway.set_shader_parameter("tarmac",key!="4b5257")
    runway.set_shader_parameter("base",Color(key))
@@ -189,6 +192,7 @@ func build(g):
  lights.batch(self,g.bank)
  digits()
  terminal(g)
+ terminal_finish.mount(self)
  perimeter(g)
  hill.build(self,g)
  preload("res://scripts/hkia_t1/kai_blocks.gd").new().build(self,g)
@@ -251,8 +255,8 @@ func terminal(g):
   solid_bar(s,3.71,-434.,.64,7.58,.64,"b8b8aa")
   for col in [s,s+6.]:
    if absf(fposmod(col-stand(0)+5.16+35.,70.)-35.)>1.8:bar(col,3.96,-405.,.24,7.98,.33,"b8b8aa")
-  if s%48==-278%48:
-   signboard(s,4.46,-430.,"登機閘口   •   K01 – K10",9.,.42,true)
+  if s%96==-278%96:
+   signs.pendant(self,s,4.56,-430.,"pier",7.28,"pier",7.56)
  bank=g.bank
  bank.airside()
  panels=preload("res://scripts/interior.gd").new()
@@ -477,24 +481,36 @@ func mount_planes():
  outbound.set_instance_shader_parameter("edition",21.)
  preload("res://scripts/hkia_t1/aircraft_lights.gd").attach(outbound,2)
 
+const Hall=preload("res://scripts/hkia_t1/kai_hall.gd")
+var warm_parts=0
+func warm_terminal():
+ if jets.is_empty():mount_planes()
+ if warm_parts>=5:return
+ var part=Hall.new()
+ part.mount(game,self,warm_parts if warm_parts<4 else -1)
+ warm_parts+=1
+ if warm_parts==5:hall=part
+
 func traffic(pos,seconds,protected):
  if pos.distance_squared_to(THR)>34000000.:
   if is_instance_valid(outbound):outbound.visible=false
   return
  if jets.is_empty():mount_planes()
  if not is_instance_valid(hall) and pos.distance_squared_to(at(113.,0.,-457.))<1100000. and is_instance_valid(game.explore):
-  for idx in [0,1,2,3,-1]:
-   hall=load("res://scripts/hkia_t1/kai_hall.gd").new()
-   hall.mount(game,self,idx)
- if is_instance_valid(hall):hall.refresh()
+  while warm_parts<5:warm_terminal()
+ if is_instance_valid(hall) and pos.distance_squared_to(at(113.,0.,-457.))<1100000.:hall.refresh()
  jets.back().visible=not protected and dispatched!=jets.size()-1
  if dispatched>=0:jets[dispatched].visible=false
  if absf(seconds-refreshed)>.37:
   refreshed=seconds
   for j in jets.size():
-   var d=pos.distance_squared_to(jets[j].position)
-   var lod=0 if d<60025. else 1 if d<448900. else 2
-   if jets[j].get_meta("lod",2)!=lod:
+   # Full geometry all around the player, including at the cabin door.
+   # Keep an overlap on exit so a parked jet never flickers between meshes.
+   var offset=(pos-jets[j].position).abs()
+   var d=maxf(offset.x,maxf(offset.z,offset.y))
+   var previous=jets[j].get_meta("lod",2)
+   var lod=0 if d<(144. if previous==0 else 124.) else 1 if d<(539. if previous==1 else 500.) else 2
+   if previous!=lod:
     var key=PARK[j][0] if j<PARK.size() else REMOTE[j-PARK.size()][0]
     jets[j].mesh=bank.model(key+"_"+str(lod))
     jets[j].set_meta("lod",lod)
@@ -566,7 +582,7 @@ static func crop(obj,trim,approach,city):
    keys.append(k)
    if trim and not links.has(k):
     links[k]=[]
-    if reserved(coords(v.x,v.z)) or city.cleared_for_hill(v.x,v.z):removed[k]=true
+    if city.lot_cut(v.x,v.z) or reserved(coords(v.x,v.z)) or city.cleared_for_hill(v.x,v.z):removed[k]=true
   if trim:
    for j in range(0,ids.size(),3):
     for n in 3:
@@ -610,7 +626,9 @@ static func crop(obj,trim,approach,city):
  if fresh.get_surface_count():obj.mesh=fresh
  else:obj.visible=false
 
+const Streets=preload("res://scripts/hkia_t1/kai_streets.gd")
 static func reserved(q):
+ if Streets.approach(q,2.):return true
  return (q.x> -528. and q.x<840. and q.y> -290. and q.y< -35.) or (q.x> -238. and q.x<739. and q.y>=-83. and q.y<278.) or (q.x> -35. and q.x<3420. and absf(q.y)<128.) or (q.x> -495. and q.x<785. and q.y> -597. and q.y< -36.) or (q.x>87. and q.x<313. and q.y> -747. and q.y<=-555.)
 
 static func coords(x,z):
@@ -618,9 +636,11 @@ static func coords(x,z):
  return Vector2(off.dot(D),off.dot(R))
 
 static func site(q):
+ if Streets.approach(q) or Streets.south(q):return true
  return (q.x>=-525. and q.x<=-455. and q.y>=-207. and q.y<=-67.) or (q.x>=750. and q.x<835. and q.y>=-286. and q.y<=-115.) or (q.x>=-227. and q.x<=721. and q.y> -80. and q.y<212.) or (q.x>=0. and q.x<=3390. and q.y>=-116. and q.y<=92.) or (q.x> -465. and q.x<755. and q.y> -562. and q.y< -70.) or (q.x>120. and q.x<280. and q.y>=-710. and q.y<=-562.)
 
 static func floor_at(q):
+ if Streets.south(q):return Streets.SOUTH_Y
  if q.y>92. or (q.x<.0 and q.y> -70.):return THR.y-.13
  if q.y< -562.:return lerpf(.08,THR.y-.06,clampf((q.y+686.)/124.,0.,1.))
  return THR.y-(.06 if q.y< -70. else .0)
@@ -651,23 +671,8 @@ func landside():
  var ramp=atan2(THR.y-.14,124.)
  box(at(200.,(.08-THR.y-.06)*.5-.16,-624.),Vector3(160.,.32,124.1/cos(ramp)),"c4c4b9",AXES*Basis(Vector3.RIGHT,-ramp))
  bar(200.,.0-THR.y-.076,-698.,160.,.31,24.,"c4c4b9")
+ preload("res://scripts/hkia_t1/kai_garden.gd").new().build(self)
  for lane in [180.,220.]:
-  for side in [-1.,1.]:
-   box(at(lane+side*3.,(.08-THR.y-.06)*.5+4.32,-624.),Vector3(4.,.25,124.1/cos(ramp)),"d7d6cd",AXES*Basis(Vector3.RIGHT,-ramp))
-   box(at(lane+side*2.,(.08-THR.y-.06)*.5+4.14,-624.),Vector3(.105,.07,124.1/cos(ramp)),"fff2c2",AXES*Basis(Vector3.RIGHT,-ramp))
-  box(at(lane,(.08-THR.y-.06)*.5+4.4,-624.),Vector3(2.,.1,124.1/cos(ramp)),"54646d",AXES*Basis(Vector3.RIGHT,-ramp))
-  for j in 13:
-   var w=-684.+j*10.
-   var y=floor_at(Vector2(lane,w))-THR.y
-   for side in [-1,1]:
-    solid_bar(lane+side*4.52,y+2.,w,.28,4.45,.28,"54646d")
-    if j<12:
-     box(at(lane+side*4.52,y+.94,w+5.),Vector3(.11,.11,10.04),"b8b8aa",AXES*Basis(Vector3.RIGHT,-ramp))
-    beam_local(Vector3(lane+side*4.52,y+2.63,w),Vector3(lane+side*2.01,y+4.22,w),.18,"d7d6cd")
-   bar(lane,y+4.04,w,6.,.12,.28,"f1efe4")
-   if j%5==0:
-    signboard(lane,y+3.11,w,"↑  啟德機場    Kai Tak Airport",8.6,.39)
-    signboard(lane,y+3.11,w+.42,"↑  港鐵    MTR",8.6,.39,true)
   for j in 22:
    bar(lane,.0,-562.+j*3.,6.,.018,1.24,"f1efe4")
  var glass=MeshInstance3D.new()
@@ -697,33 +702,30 @@ func landside():
   solid_bar(s,3.76,-466.,.42,7.7,61.,"c8c6b8")
   bar(s,14.28,-451.,.62,13.51,91.,"284050")
  for s in [180.,220.]:
-  signboard(s,4.24,-432.,"←  K01–K07     巴士 A    R01–R07      |      K08–K10     巴士 B    R08–R14  →",20.,.49)
-  signboard(s,4.24,-431.52,"↑   出口    Exit    /    港鐵    MTR",20.,.48,true)
-  for dx in [-8.,8.]:bar(s+dx,12.25,-432.,.06,15.3,.06,"54646d")
+  signs.pendant(self,s,4.62,-431.8,"split",17.92,"exit")
  for j in PARK.size():
   var center=stand(j)
   bar(center-Bridge.AXIS,3.38,-405.14,4.1,.042,.28,"fff2c2")
- for span in [[135.,62.],[200.,12.],[267.,66.]]:
-  solid_bar(span[0],4.92,-496.,span[1],10.,.38,"284050")
- for z in [-496.,-405.]:
+ for span in [[133.,66.],[200.,12.],[267.,66.]]:
+  var safety=CollisionShape3D.new()
+  var glass_wall=BoxShape3D.new()
+  glass_wall.size=Vector3(span[1],7.41,.27)
+  safety.shape=glass_wall
+  safety.transform=Transform3D(AXES,at(span[0],3.67,-496.))
+  scene_body.add_child(safety)
+ for z in [-405.]:
   bar(202.,15.1,z,198.,10.6,.45,"284050")
   if z>-460.:bar(202.,8.7,z,198.,2.5,.45,"284050")
   for u in range(104,301,4):
    bar(u,14.47,z,.17,13.,.78,"b8b8aa")
   for y in [10.,14.,18.,20.]:bar(202.,y,z,198.,.18,.88,"d7d6cd")
- for s in [180.,220.]:
-  panels.panel(Vector3(s,8.82,-496.6),25.,"↑    離港大堂","DEPARTURES",PI,"ffce41",2.94,"0b3052")
-  panels.panel(Vector3(s,8.82,-495.6),25.,"↑    港鐵及地面交通","MTR  /  Ground transport",.0,"ffce41",2.94,"0b3052")
- signboard(200.,15.78,-521.32,"香港啟德機場    HONG KONG   •   KAI TAK",128.,2.92)
  modern_hall()
  route_board()
  for w in [-481.,-467.,-443.,-424.]:
   bar(201.,19.11,w,196.,.24,.68,"fff2c2")
  for w in [-488.,-460.]:
   for s in [180.,220.]:
-   signboard(s,4.,w,"↑  值機  /  登機閘口    Gates" if w< -460. else "↑  登機閘口    All gates",10.,.52)
-   signboard(s,4.,w+.48,"↑  出口    Exit     /    港鐵   MTR",10.,.48,true)
-   for dx in [-4.,4.]:bar(s+dx,12.,w,.06,16.,.06,"54646d")
+   signs.pendant(self,s,4.64,w,"check" if w< -460. else "gates",9.12,"exit")
  for s in [180.,220.]:
   for w in [-490.,-459.,-425.]:
    var light=OmniLight3D.new()
@@ -813,21 +815,7 @@ func modern_hall():
    for side in [-1.,1.]:
     beam_local(Vector3(center,11.9,w),Vector3(center+side*8.6,21.6,w),.55,"d7d6cd")
     beam_local(Vector3(center,11.9,w),Vector3(center,24.71,w+side*7.),.42,"d7d6cd")
- # Curved arrivals canopy on the forecourt, with a brass soffit.
- for i in 12:
-  var z=-520.+i*2.
-  var y=13.9+.006*(z+502.)*(z+502.)
-  var slope=atan(.012*(z+502.))
-  box(at(200.,y,z),Vector3(218.,.29,2.04),"d7d6cd",AXES*Basis(Vector3.RIGHT,-slope))
-  bar(200.,y-.2,z,218.,.12,.22,"fff2c2" if i%4==1 else "ae8051")
- for s in range(100,301,20):
-  for side in [-1,1]:
-   beam_local(Vector3(s+9.,6.,-510.),Vector3(s+9.+side*7.,14.21,-510.),.62,"d7d6cd")
-  solid_bar(s+9.,3.05,-510.,.94,6.2,.94,"b8b8aa")
- for j in 63:
-  var s=107.+j*3.
-  if absf(s-180.)>14. and absf(s-220.)>14.:
-   bar(s,5.,-496.31,.115,10.,.25,"b8b8aa")
+ preload("res://scripts/hkia_t1/kai_portico.gd").new().build(self)
  for s in [180.,220.]:
   for side in [-1.,1.]:
    solid_bar(s+side*13.,3.52,-496.,.76,7.1,2.1,"b8b8aa")
@@ -836,14 +824,8 @@ func modern_hall():
   bar(s,6.81,-498.65,26.,.13,.21,"fff2c2")
  for s in [141.,200.,259.]:
   for w in [-470.,-433.]:
-   bar(s,5.1,w,8.26,3.52,.42,"153449")
-   signboard(s,6.29,w-.29,"離港航班   DEPARTURES",8.18,.46)
-   for idx in 4:
-    var base=[141.,200.,259.].find(s)*4+(12 if w> -450. else 0)
-    var flight=departures.rows[base+idx]
-    var copy=flight[0]+"   "+flight[1]+"    香港國際 HKG    "+flight[4]
-    signboard(s,5.54-idx*.536,w-.31,copy,8.12,.278)
-   for side in [-1.,1.]:bar(s+side*3.28,15.8,w,.091,18.2,.091,"54646d")
+   var base_index=[141.,200.,259.].find(s)*4+(12 if w> -450. else 0)
+   signs.fids(self,s,w,base_index)
 
 # Local airside boundary and adjacent Kowloon street frontage.
 func fence(x0,w0,x1,w1):
@@ -898,8 +880,8 @@ func perimeter(_g):
   service("tractor",s-12.,133.)
   service("carriage",s-7.,133.)
  # Local blocks outside the service road. Leave room at street level for pavements.
- bar(233.,.19-THR.y,220.,917.,.27,18.,"777878")
- for j in range(-209,687,10):bar(j,.37-THR.y,220.,4.7,.024,.21,"f1efe4")
+ bar(233.,Streets.SOUTH_Y-.21-THR.y,220.,917.,.42,18.,"777878")
+ for j in range(-209,687,10):bar(j,Streets.SOUTH_Y+.019-THR.y,220.,4.7,.024,.21,"f1efe4")
  for block in range(11):
   for j in 5:
    var s=-198.+block*82.+j*13.
@@ -907,14 +889,15 @@ func perimeter(_g):
    var n=rng.randi_range(4,8)
    var high=3.06*n+3.7
    var col=["d7d6cd","b7a097","b8b8aa","c8c6b8"][rng.randi_range(0,3)]
+   if Streets.streetside_gap(s):continue
    solid_bar(s,high*.5-THR.y,w,12.86,high,22.,col)
    bar(s,high-THR.y,w,13.,.48,22.12,"b8b8aa")
    bar(s+2.,high+1.05-THR.y,w+4.,4.9,2.31,5.42,"858685")
    bar(s-3.,high+.64-THR.y,w-3.,3.,1.62,2.7,"54646d")
-   bar(s,-1.9,w-11.,11.88,3.3,.42,"284050")
-   bar(s,-.13,w-11.87,12.92,.34,2.21,"006b6a" if j%2 else "cf3027")
+   bar(s,1.65-THR.y,w-11.,11.88,3.3,.42,"284050")
+   bar(s,3.57-THR.y,w-11.87,12.92,.34,2.21,"006b6a" if j%2 else "cf3027")
    for level in n:
-    var base_y=2.+3.06*level
+    var base_y=5.32-THR.y+3.06*level
     bar(s,base_y,w+11.04,10.86,1.57,.31,"284050")
     bar(s,base_y-.86,w+11.31,11.39,.15,.59,"b8b8aa")
     for dx in [-3.7,.0,3.7]:bar(s+dx,base_y,w+11.14,.39,1.58,.41,col)
@@ -927,11 +910,12 @@ func perimeter(_g):
     bar(s+(-3. if j%2 else 3.),base_y-.62,w-11.61,.83,.68,.74,"d7d6cd")
  # Trees break up the hard edge between the rows of workshops and the city.
  for i in range(-190,686,30):
-  bar(i,1.21,229.,.19,9.7,.19,"54646d")
+  if Streets.streetside_gap(i):continue
+  bar(i,4.85-THR.y,229.,.19,9.7,.19,"54646d")
   bar(i,6.06,227.,.16,.14,4.3,"54646d")
   bar(i,5.94,225.4,.51,.14,1.44,"fff2c2")
  for x in [-126.,120.,370.,624.]:
-  for j in range(-5,6):bar(x,.401,220.+1.31*j,4.,.04,.57,"f1efe4")
+  for j in range(-5,6):bar(x,Streets.SOUTH_Y+.028-THR.y,220.+1.31*j,4.,.018,.57,"f1efe4")
  var grove=MultiMesh.new()
  grove.transform_format=MultiMesh.TRANSFORM_3D
  grove.mesh=bank.model("plane0d")
@@ -945,6 +929,7 @@ func perimeter(_g):
  add_child(row)
 
 func forecourt():
+ Streets.build(self)
  # Two curbside carriageways, with clear crossings at both MTR exits.
  for center in [-526.,-549.]:
   bar(145.,-.014,center,1210.,.06,12.1,"4b5257")
@@ -966,14 +951,10 @@ func forecourt():
   if absf(x-180.)<12. or absf(x-220.)<12.:continue
   for z in [-559.,-514.,-538.]:
    if z==-538. and x>97 and x<303:continue
+   if x< -420 or x>709 or absf(x+361.)<19. or absf(x-479.)<19.:continue
    solid_bar(x,.25,z,12.6,.64,3.6,"b8b8aa")
    bar(x,.62,z,12.,.35,3.1,"475737")
    positions.append(at(x,.55,z))
- for x in [139.,159.,200.,241.,261.]:
-  for z in range(-675,-566,12):
-   var y=floor_at(Vector2(x,z))-THR.y
-   box(at(x,y+.11,z),Vector3(13.5,.54,12.),"475737",AXES*Basis(Vector3.RIGHT,-atan2(THR.y-.14,124.)))
-   positions.append(at(x,y+.1,z))
  var trees=MultiMesh.new()
  trees.transform_format=MultiMesh.TRANSFORM_3D
  trees.mesh=bank.model("plane0d")

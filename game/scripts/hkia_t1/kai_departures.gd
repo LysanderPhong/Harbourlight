@@ -123,6 +123,12 @@ func walk_in(g,before):
  var i=target(g)
  if i>=0 and i<10 and absf(p.x-gate_spot(k,i).x)<1.31:use(g)
 
+func door_transform(site,i):
+ var m=rows[i][12]
+ var tf=site.jets[i].global_transform.translated_local(Vector3(-site.Bridge.AXIS,0.,site.Bridge.DOOR[m]-site.Bridge.DEPTH))
+ tf.origin.y=-14.262+(.0 if i>=10 else site.Bridge.LEVEL[m]-.31)
+ return tf
+
 func use(g):
  var i=target(g)
  if i==-1:return false
@@ -148,11 +154,11 @@ func use(g):
  t.stands.assigned[t.flight_pick]=[rows[i][4],jet]
  jet.set_instance_shader_parameter("docking",1.)
  var bus=i>=10
- var c=load("res://scripts/hkia_t1/mobile_steps.gd").new() if bus else t.stands.Cabin.new()
+ var tf=door_transform(site,i)
+ var c=e.claim_staged(rows[i],"remote" if bus else rows[i][4],tf)
+ if not c:c=load("res://scripts/hkia_t1/mobile_steps.gd").new() if bus else t.stands.Cabin.new()
  t.stands.cabin=c
- var tf=jet.global_transform.translated_local(Vector3(-c.AXIS,0.,c.DOOR[m]-c.DEPTH))
  var floor0=site.THR.y-t.e.ORIGIN.y
- tf.origin.y=-14.262+(.0 if bus else c.LEVEL[m]-.31)
  c.link(t,"remote" if bus else rows[i][4],tf,m)
  c.position.y+=floor0+14.262
  c.inverse=c.transform.affine_inverse()

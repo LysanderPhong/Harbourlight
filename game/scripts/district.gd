@@ -228,6 +228,101 @@ func main_entrance(line:Array)->bool:
 
 const Checker=preload("res://scripts/hkia_t1/kai_hill.gd")
 var checker_sites=[]
+# The airfield cuts whole connected buildings. Keep the same decision for
+# doorway colliders, street recovery, and shells crossing the parcel line.
+var airport_corners={}
+var airport_lots={}
+# Profiles and detached roof/AC inserts stream in 56 m cells. A building
+# often straddles a cell boundary and these transforms have no building ID.
+var airport_detail={}
+var airport_kept={}
+func mark_detail(poly,keep=false):
+ var target=airport_kept if keep else airport_detail
+ var rect=Rect2(Vector2(poly[0],poly[1]),Vector2.ZERO)
+ var footprint=PackedVector2Array()
+ for i in range(0,poly.size(),2):
+  var pt=Vector2(poly[i],poly[i+1])
+  footprint.append(pt)
+  rect=rect.expand(pt)
+ rect=rect.grow(2.2)
+ var parcel=[rect,footprint]
+ for i in range(floori(rect.position.x/56.),floori(rect.end.x/56.)+1):
+  for j in range(floori(rect.position.y/56.),floori(rect.end.y/56.)+1):
+   var id=Vector2i(i,j)
+   if keep and not airport_detail.has(id):continue
+   if not target.has(id):target[id]=[]
+   target[id].append(parcel)
+
+func trim_detail(buf:PackedFloat32Array,stride:int,cell:Vector2i)->PackedFloat32Array:
+ if not airport_detail.has(cell):return buf
+ var rects=airport_detail[cell]
+ var out=PackedFloat32Array()
+ var start=0
+ for j in range(0,buf.size(),stride):
+  var anchor=Vector2(buf[j+3],buf[j+11])
+  for parcel in rects:
+   if not parcel[0].has_point(anchor):continue
+   if j>start:out.append_array(buf.slice(start,j))
+   start=j+stride
+   break
+ if start==0:return buf
+ if start<buf.size():out.append_array(buf.slice(start))
+ return out
+
+func lot_cut(x,z):
+ if airport_corners.has(Vector2i(roundi(x*100.),roundi(z*100.))):return true
+ # The static HK02 tiles also contain inset roof plant and lobby partitions
+ # disconnected from the outside walls. Check the exact demolished outline,
+ # never the padded streaming rectangle or the adjacent building lot.
+ var cell=Vector2i(floori(x/56.),floori(z/56.))
+ if not airport_detail.has(cell):return false
+ var pt=Vector2(x,z)
+ for parcel in airport_detail[cell]:
+  if not parcel[0].has_point(pt) or not Geometry2D.is_point_in_polygon(pt,parcel[1]):continue
+  # Some towers share a podium. A retained parcel wins in the overlap.
+  for kept in airport_kept.get(cell,[]):
+   if kept[0].has_point(pt) and Geometry2D.is_point_in_polygon(pt,kept[1]):return false
+  return true
+ return false
+
+func airport_polygon(poly):
+ if poly[0]<1000. or poly[0]>5400. or poly[1]< -5100. or poly[1]> -600.:return false
+ for i in range(0,poly.size(),2):
+  if Kai.reserved(Kai.coords(poly[i],poly[i+1])):return true
+ return false
+
+func clear_airfield():
+ # Spawn reservations come from the original city and bypass scenery's
+ # object filter. In particular, bay 1652 lies across the west ramp.
+ for zone in zones.values():
+  if not zone.has("car"):continue
+  for i in range(zone.car.size()-1,-1,-1):
+   var bay=zone.car[i]
+   if bay[0]<1600. or bay[0]>5000. or bay[1]> -810.:continue
+   var q=Kai.coords(bay[0],bay[1])
+   if Kai.site(q) or Kai.Streets.approach(q,2.):zone.car.remove_at(i)
+ for block in buildings.values():
+  if not block.has("b"):continue
+  for n in range(block.b.size()-1,-1,-1):
+   var lot=block.b[n]
+   if not airport_polygon(lot[6]):continue
+   var tag=int(lot[5])
+   airport_lots[tag]=true
+   mark_detail(lot[6])
+   for i in range(0,lot[6].size(),2):
+    airport_corners[Vector2i(roundi(lot[6][i]*100.),roundi(lot[6][i+1]*100.))]=true
+   block.b.remove_at(n)
+ for block in buildings.values():
+  for lot in block.get("b",[]):
+   if lot[0]>1000. and lot[0]<5400. and lot[1]> -5100. and lot[1]< -600.:mark_detail(lot[6],true)
+  if not block.has("s"):continue
+  for i in range(block.s.size()-1,-1,-1):
+   if airport_lots.has(int(block.s[i][5])):block.s.remove_at(i)
+ for tag in airport_lots:fronts.erase(tag)
+ for gates in main_gates.values():
+  for i in range(gates.size()-1,-1,-1):
+   if airport_lots.has(gates[i][0]):gates.remove_at(i)
+
 func cleared_for_hill(x,z):
  if x<1210. or x>1780. or z< -4690. or z> -4010.:return false
  if Checker.contains(x,z):return true
@@ -288,6 +383,7 @@ func read_life():
     rect=rect.expand(pt)
    checker_sites.append([rect.grow(.05),poly])
    block.b.remove_at(i)
+ clear_airfield()
  index_footprints()
  metro.deploy()
  traffic=library.json_file("res://world/traffic.hkd")
@@ -579,6 +675,7 @@ func neighbors(p:Vector3,r=1):
 var solids={}
 func index_footprints():
  for row in library.json_file("res://world/grounded_shells.hkd"):
+  if airport_polygon(row) or lot_cut(row[0],row[1]):continue
   var vertices=PackedVector2Array()
   var bounds=Rect2(Vector2(row[0],row[1]),Vector2.ZERO)
   for i in range(0,row.size(),2):

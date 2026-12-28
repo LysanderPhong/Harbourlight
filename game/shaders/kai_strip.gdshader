@@ -1,5 +1,7 @@
 shader_type spatial;
 uniform bool tarmac=false;
+uniform sampler2D aggregate_pbr:filter_linear_mipmap_anisotropic,repeat_enable;
+uniform sampler2D hall:source_color,filter_linear_mipmap,repeat_enable;
 uniform bool apron=false;
 uniform bool inside=false;
 uniform sampler2D aggregate:source_color,filter_linear_mipmap_anisotropic,repeat_enable;
@@ -47,15 +49,37 @@ void fragment(){
  vec2 local=slab-vec2(2260.,-3450.);
  float w=dot(local,vec2(-.693109,.720833));
  float scale=inside?.29:1.;
- if(apron && w< -405. && w> -496.){
-  vec2 t=vec2(dot(local,vec2(.720833,.693109)),w)/1.52;
-  vec2 joint0=min(fract(t),1.-fract(t));
-  float aa=max(.001,length(fwidth(t)));
-  float cut=(1.-smoothstep(.0,.003+aa,min(joint0.x,joint0.y)))*.003/(.003+aa);
-  ALBEDO=vec3(.365,.383,.398)*(.975-.42*cut+.029*cos(floor(t.y)*1.6));
-  scale=.32;
- }
  ALBEDO*=1.+dust*scale;
  ROUGHNESS=clamp(.83+.13*grit,.74,.99);
  SPECULAR=.16;
+ // The apron's top face is also the concourse floor. Shade it in place
+ // instead of adding a second coplanar slab beneath all the furniture.
+ if(apron && w< -405. && w> -496.){
+  vec2 t=vec2(dot(local,vec2(.720833,.693109)),w);
+  if(t.x> -283. && t.x<391.){
+   vec2 tile=(t+vec2(.0,420.))/vec2(1.6,.8);
+   vec2 grain=t*.742;
+   vec4 chip=texture(aggregate_pbr,grain);
+   float lot=fract(sin(dot(floor(tile),vec2(3.921,18.736)))*8347.152);
+   vec2 gap=fract(tile+.5)-.5;
+   vec2 aa=max(fwidth(tile),vec2(.00001));
+   vec2 seam=(1.-smoothstep(vec2(.003)-aa,vec2(.003)+aa,abs(gap)))*.003/(.003+aa);
+   float cut=max(seam.x,seam.y);
+   vec2 grad=chip.rg*1.5-.75;
+   grad-=sign(gap)*seam*.095;
+   vec3 n=normalize(vec3(dot(grad,vec2(.720833,-.693109)),1.,dot(grad,vec2(.693109,.720833))));
+   vec3 eye=normalize(CAMERA_POSITION_WORLD-vec3(slab.x,3.637,slab.y));
+   vec3 ray=reflect(-eye,n);
+   float fres=pow(1.-clamp(dot(n,eye),.0,1.),4.);
+   vec2 polar=vec2(atan(ray.x,ray.z)*.15915494+.5,acos(clamp(ray.y,-1.,1.))*.31830988);
+   float aisle=abs(abs(w+425.5)-3.18);
+   float band=1.-smoothstep(.14,.19,aisle);
+   vec3 stone=mix(vec3(.408,.399,.369),vec3(.142,.19,.19),band);
+   ALBEDO=stone*(.934+.084*lot+.086*dust)*(.73+.432*chip.a)*(1.-.52*cut);
+   NORMAL=normalize((VIEW_MATRIX*vec4(n,0.)).xyz);
+   SPECULAR=.31;
+   ROUGHNESS=clamp(chip.b+.129+.20*cut,.39,.7);
+   EMISSION=ALBEDO*vec3(.123,.115,.095)+textureLod(hall,polar,2.6+chip.b*3.).rgb*(.029+.147*fres)*(1.-.8*cut);
+  }
+ }
 }

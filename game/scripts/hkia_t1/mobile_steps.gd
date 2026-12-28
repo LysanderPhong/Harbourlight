@@ -39,6 +39,7 @@ func camera_fit(q,player):
  return transform*eye
 
 func build():
+ if loading_step>0:return
  # Share the new cabin's palette, slope shader and light rig before building
  # the air-stair surround. This subclass does not run Cabin.build() itself.
  prepare_cabin_style()

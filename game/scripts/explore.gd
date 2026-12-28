@@ -473,10 +473,13 @@ func enter(idx:int,place:String):
  suites.choose(self,idx)
  hotel.arrive(self)
  g.clear_targets()
- g.city.visible=false
- g.scenery.visible=false
+ # Kai Tak boards directly from the street scene. Leave its city tree
+ # attached to the renderer throughout the hand-over to the cabin.
+ if kai_boarding.is_empty():
+  g.city.visible=false
+  g.scenery.visible=false
  g.cars.visible=false
- g.air.mode_inside(true)
+ # make_room sets indoor_id before applying the lighting preset once.
  make_room(idx)
  g.player.position=ORIGIN+Vector3(.0,.06,4.34 if idx!=7 else 2.09)
  g.yaw=0.
@@ -588,6 +591,7 @@ func switch_musea(show:bool):
  g.notice("工艺展厅    ·    Q  欣赏展品    E  返回中庭" if show else "K11 MUSEA    /    中庭")
 
 func make_room(idx:int):
+ if kai_boarding.is_empty():release_staged()
  if is_instance_valid(threshold):
   threshold.close()
   threshold=null
@@ -599,7 +603,9 @@ func make_room(idx:int):
   room=null
  rail=null
  occupants.clear()
- var redesigned=false if suites.active() else b.room_materials(idx)
+ # Kai Tak borrows the airport station controller solely for boarding.
+ # No platform, train, route atlases or tunnel shaders are used at the gate.
+ var redesigned=false if suites.active() or not kai_boarding.is_empty() else b.room_materials(idx)
  g.air.indoor_id=idx
  g.air.mode_inside(true)
  interior_lights.clear()
@@ -779,6 +785,7 @@ func make_room(idx:int):
 
 
 func leave(remember=true):
+ release_staged()
  venue=""
  exhibit=false
  hotel.available=false
@@ -1112,7 +1119,56 @@ func finish_ride():
  g.fade_in(.63)
  g.camera_reset=true
 
+# Kai Tak is part of the street scene until the passenger enters the
+# bridge. Prepare the selected aircraft while walking through the hall.
+var staged_cabin
+var staged_frame=-1
+
+func release_staged():
+ if is_instance_valid(staged_cabin):staged_cabin.queue_free()
+ staged_cabin=null
+
+func claim_staged(row,key,tf):
+ var c=staged_cabin
+ staged_cabin=null
+ if not is_instance_valid(c):return null
+ if c.flight==row and c.code==key and c.transform.is_equal_approx(tf):return c
+ c.queue_free()
+ return null
+
+func prepare_gate(row,key,tf,kind):
+ if staged_frame==Engine.get_process_frames():return
+ staged_frame=Engine.get_process_frames()
+ if is_instance_valid(staged_cabin):
+  if staged_cabin.flight==row and staged_cabin.code==key and staged_cabin.transform.is_equal_approx(tf):
+   staged_cabin.stage_next()
+   return
+  release_staged()
+ if not city.Kai.Bridge.warm_aircraft(b,kind):return
+ staged_cabin=preload("res://scripts/hkia_t1/mobile_steps.gd").new() if key=="remote" else city.Kai.Bridge.new()
+ staged_cabin.stage_aircraft(self,row,key,tf,kind)
+
+func warm_kai():
+ if not is_instance_valid(city.kai_tak) or not is_instance_valid(city.kai_tak.hall):
+  if staged_cabin:release_staged()
+  return
+ var site=city.kai_tak
+ var flights=site.departures
+ if not flights.local_airport(g):
+  if staged_cabin:release_staged()
+  return
+ var i=flights.selected
+ var row=flights.rows[i]
+ var kind=row[12]
+ var pos=city.Kai.coords(g.player.position.x,g.player.position.z)
+ if i>=site.jets.size() or pos.distance_squared_to(flights.gate_spot(site,i))>11664.:
+  if staged_cabin:release_staged()
+  city.Kai.Bridge.warm_aircraft(b,kind)
+  return
+ prepare_gate(row,"remote" if i>=10 else row[4],flights.door_transform(site,i),kind)
+
 func tick(dt:float):
+ if not room:warm_kai()
  if room:
   if is_instance_valid(interior) and ride_id<0:interior.tick(dt)
   if suites.active() and not is_instance_valid(interior):

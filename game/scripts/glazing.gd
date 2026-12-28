@@ -31,6 +31,18 @@ var last_view=Vector3.ZERO
 var trim
 var updates=0
 var painted=[-100,-100]
+var compensated=[false,false]
+
+# A stationary eye turning at the same mirror plane samples the same
+# rays in different pixels. Transform the current ray into the last
+# captured frame instead of rendering both full shadow cascades twice.
+func mirror_shift(i:int,rotation:Basis):
+ var changed=not rotation.is_equal_approx(Basis.IDENTITY)
+ if not changed and not compensated[i]:return
+ compensated[i]=changed
+ for key in ["facade","streetglass"]:
+  if b.mats.has(key):b.mats[key].set_shader_parameter("shift"+str(i),rotation)
+
 var last_query=.0
 var metric=0
 var debug_still=false
@@ -137,6 +149,7 @@ func resize():
 
 var presented=[Vector4.INF,Vector4.INF]
 func reset_one(i:int):
+ mirror_shift(i,Basis.IDENTITY)
  presented[i]=Vector4.INF
  grace[i]=.0
  held[i]=false
@@ -412,8 +425,8 @@ func update(force=false):
   last_draw=tick
   if step_mix(get_process_delta_time()):force=true
  if planes[0]==NONE and planes[1]==NONE:return
- var drift=pos.distance_squared_to(previous.origin)
- var angle=tf.basis.z.distance_squared_to(previous.basis.z)
+ var motion=tf.origin.distance_to(previous.origin)
+ var turn_delta=previous.basis.transposed()*tf.basis
  var moving=not tf.is_equal_approx(previous)
  previous=tf
  if not force and not moving and age%3!=0:return
@@ -427,12 +440,16 @@ func update(force=false):
    continue
   var camera:Camera3D=cameras[i]
   var port:SubViewport=mirrors[i]
-  # Stagger only when the previous planar image is still a close match.
-  # Never reuse an old reflection after a cut, zoom, turn or plane change.
-  # Standing still already has its own cadence. Do not throttle it twice.
+  # Stagger just one frame. Refresh both for a new plane, camera cuts,
+  # zoom, significant parallax or more than 2 degrees of rotation.
   if moving and not force and tick-painted[i]==1 and (tick+i)%2==1 and absf(camera.fov-lens.fov)<.012:
-   var error_px=(sqrt(drift)/maxf(.28,d)+sqrt(angle))*port.size.y/(2.*tan(deg_to_rad(lens.fov)*.5))
-   if error_px<(.81 if i==0 else 1.31):continue
+   var slope=tan(deg_to_rad(lens.fov)*.5)
+   var parallax=motion*port.size.y/(2.*slope*maxf(.28,d))
+   if parallax<1.75 and turn_delta.get_rotation_quaternion().get_angle()<.035:
+    var projection=Basis.from_scale(Vector3(slope*float(last_size.x)/maxf(1.,last_size.y),slope,1.))
+    mirror_shift(i,projection.inverse()*turn_delta*projection)
+    continue
+  mirror_shift(i,Basis.IDENTITY)
   painted[i]=tick
   var normal=Vector4(n.x,n.y,n.z,plane.d)
   if presented[i]!=normal:

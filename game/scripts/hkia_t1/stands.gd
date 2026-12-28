@@ -156,6 +156,7 @@ func stand(tf,type):
  tr.origin.y=0.
  return tr
 func close(t):
+ if t.kai_service.is_empty():t.e.release_staged()
  if not current.is_empty():
   caps[current][0].visible=true
   caps[current][0].collision_layer=1
@@ -360,7 +361,8 @@ func open(t,key):
  caps[key][0].visible=false
  caps[key][0].collision_layer=0
  caps[key][1].visible=false
- cabin=Cabin.new()
+ cabin=t.e.claim_staged(t.traveller(),key,tf)
+ if not cabin:cabin=Cabin.new()
  cabin.link(t,key,tf,type)
 func nearby(t):
  var p=t.local()
@@ -475,5 +477,7 @@ func remote_board(t):
  if is_instance_valid(cabin):return
  var jet=assigned[t.flight_pick][1]
  jet.set_instance_shader_parameter("docking",1.)
- cabin=preload("res://scripts/hkia_t1/mobile_steps.gd").new()
- cabin.link(t,"remote",remote_tf(t),model_id(t.traveller()))
+ var tf=remote_tf(t)
+ cabin=t.e.claim_staged(t.traveller(),"remote",tf)
+ if not cabin:cabin=preload("res://scripts/hkia_t1/mobile_steps.gd").new()
+ cabin.link(t,"remote",tf,model_id(t.traveller()))
