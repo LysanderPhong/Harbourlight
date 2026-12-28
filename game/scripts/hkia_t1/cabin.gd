@@ -72,6 +72,21 @@ var flight=[]
 var code=""
 var inverse:Transform3D
 func link(t,key,tf,type):
+ if loading_step>0:
+  # Walking straight through the sensor may beat the final warm-up step.
+  while loading_step<READY_STEP:stage_next()
+  loading_step=0
+  radius=3430.
+  reparent(t,false)
+  transform=tf
+  inverse=tf.affine_inverse()
+  surface.set_shader_parameter("to_cabin",global_transform.translated_local(origin).affine_inverse())
+  body.collision_layer=1
+  process_mode=Node.PROCESS_MODE_INHERIT
+  visible=true
+  reset_physics_interpolation()
+  g.cam.far=radius
+  return
  transform=tf
  inverse=tf.affine_inverse()
  code=key
@@ -310,17 +325,68 @@ func prepare_cabin_style():
  surface.set_shader_parameter("accent_color",Color(accent))
  surface.set_shader_parameter("brand_logo",g.city.airport.west_paint.get_shader_parameter("mahan") if brand=="W5" else load(logo_path))
 
+# Preassemble only the chosen flight. Hidden nodes remain in the
+# scene so shader parameters and passenger rigs can use real transforms.
+# Disable physics as well as rendering until link() claims this exact flight.
+const READY_STEP=11
+var loading_step=0
+
+func stage_aircraft(scene,row,key,tf,kind):
+ process_mode=Node.PROCESS_MODE_DISABLED
+ visible=false
+ loading_step=1
+ transform=tf
+ inverse=tf.affine_inverse()
+ code=key
+ model=kind
+ flight=row
+ drop=LEVEL[kind]-.31-14.262-tf.origin.y
+ radius=scene.g.cam.far
+ scene.add_child(self)
+ setup(scene)
+ body.collision_layer=0
+
+func stage_next():
+ if loading_step<=0 or loading_step>=READY_STEP:return
+ var aft=length_m()-2.65
+ var cross_at=lerpf(14.,aft,.5)
+ var first_light=lights.size()
+ match loading_step:
+  1:prepare_cabin_style()
+  2:
+   if code=="remote":call("stair_frame")
+   else:build_link()
+  3:preload("res://scripts/hkia_t1/open_leaf.gd").new().build(self,code!="remote")
+  4:cabin_shell()
+  5:cabin_wall(-1.)
+  6:cabin_wall(1.)
+  7:cabin_front()
+  8:premium_seats()
+  9:coach_seats(aft,cross_at)
+  10:
+   cabin_aft()
+   if code!="remote" and is_widebody():preload("res://scripts/hkia_t1/cabin_joints.gd").finish(self)
+   bake()
+ # Preserve the original interior lighting if we build in the street.
+ if not g.air.indoors:
+  for i in range(first_light,lights.size()):lights[i].light_specular*=.329
+ loading_step+=1
+
 func build():
+ if loading_step>0:return
  prepare_cabin_style()
  if airborne:
   body.collision_layer=0
   cabin()
   return
- if not is_widebody():preload("res://scripts/hkia_t1/boarding_nb.gd").bridge(self)
- else:bridge()
+ build_link()
  preload("res://scripts/hkia_t1/open_leaf.gd").new().build(self,true)
  cabin()
  if is_widebody():preload("res://scripts/hkia_t1/cabin_joints.gd").finish(self)
+
+func build_link():
+ if not is_widebody():preload("res://scripts/hkia_t1/boarding_nb.gd").bridge(self)
+ else:bridge()
 
 # All heights are vertical offsets from the same ramp as level().
 func run_at(x,y,z):
@@ -424,17 +490,22 @@ func profile(s,z,len0,points,thickness,color,finish=PANEL):
   var mid=a+d*.5
   part(0,origin+Vector3(s*mid.x,mid.y,z),Vector3(d.length()+.006,thickness,len0),Basis(Vector3.BACK,atan2(d.y,s*d.x)),color,finish,0.)
 
-var reveals:SurfaceTool
+var reveals={}
 var smooth:SurfaceTool
 func cabin():
+ cabin_shell()
+ cabin_wall(-1.)
+ cabin_wall(1.)
+ cabin_front()
+ var aft=length_m()-2.65
+ seating(aft,lerpf(14.,aft,.5))
+ cabin_aft()
+
+func cabin_shell():
  recording=true
- reveals=SurfaceTool.new()
- reveals.begin(Mesh.PRIMITIVE_TRIANGLES)
  bevel_panels=false
  shell_widen=1.24 if is_widebody() else .81
  var end=length_m()
- var aft=end-2.65
- var cross_at=lerpf(14.,aft,.5)
  var mid=(end-1.)*.5
  # Keep the original floor rectangle: every sample point in floor_check()
  # stays covered, and the visual surface remains walkable.
@@ -477,24 +548,32 @@ func cabin():
  part(0,origin+Vector3(.83,.002,(end-1.)*.5),Vector3(1.08,.010,end-1.42),Basis.IDENTITY,pal.carpet2,FLOOR,0.)
  for xx in [-1.02,-.53,.53,1.02]:
   part(0,origin+Vector3(xx,.006,(end-1.)*.5),Vector3(.013,.005,end-1.52),Basis.IDENTITY,pal.trim,METAL,0.)
- for s in [-1.,1.]:
-  var span=end-1.
-  var center_z=span*.5+.9
-  hull(origin+Vector3(s*2.29,1.06,center_z),Vector3(.12,2.27,span+.18))
-  profile(s,center_z,span,[Vector2(2.13,-.05),Vector2(2.215,.19),Vector2(2.27,.396)],.058,LINER)
-  box(origin+Vector3(s*2.182,.124,center_z),Vector3(.092,.137,span),JOINT,METAL)
-  windows(s,end,cross_at)
-  if is_widebody():
-   profile(s,(end+.21)*.5,end-1.38,[Vector2(2.219,1.475),Vector2(2.124,1.602),Vector2(1.973,1.683)],.037,"d7d7d3")
-  if not is_widebody():
-   profile(s,(end+.21)*.5,end-1.38,[Vector2(2.25,1.53),Vector2(2.11,1.684),Vector2(1.92,1.811)],.032,"dbdfe2")
-   strip(origin+Vector3(2.11*s,1.655,mid+.65),Vector3(.032,.022,end-1.74),"e1efff",.81)
-  bins(s,end)
-  bevel_panels=true
-  for z in [12.84,cross_at,aft+.34]:exit_door(s,z)
-  curtain(s,12.2 if is_widebody() else club_end())
-  curtain(s,aft-.1)
-  bevel_panels=false
+
+func cabin_wall(s):
+ var end=length_m()
+ var aft=end-2.65
+ var cross_at=lerpf(14.,aft,.5)
+ var mid=(end-1.)*.5
+ var span=end-1.
+ var center_z=span*.5+.9
+ hull(origin+Vector3(s*2.29,1.06,center_z),Vector3(.12,2.27,span+.18))
+ profile(s,center_z,span,[Vector2(2.13,-.05),Vector2(2.215,.19),Vector2(2.27,.396)],.058,LINER)
+ box(origin+Vector3(s*2.182,.124,center_z),Vector3(.092,.137,span),JOINT,METAL)
+ windows(s,end,cross_at)
+ if is_widebody():
+  profile(s,(end+.21)*.5,end-1.38,[Vector2(2.219,1.475),Vector2(2.124,1.602),Vector2(1.973,1.683)],.037,"d7d7d3")
+ if not is_widebody():
+  profile(s,(end+.21)*.5,end-1.38,[Vector2(2.25,1.53),Vector2(2.11,1.684),Vector2(1.92,1.811)],.032,"dbdfe2")
+  strip(origin+Vector3(2.11*s,1.655,mid+.65),Vector3(.032,.022,end-1.74),"e1efff",.81)
+ bins(s,end)
+ bevel_panels=true
+ for z in [12.84,cross_at,aft+.34]:exit_door(s,z)
+ curtain(s,12.2 if is_widebody() else club_end())
+ curtain(s,aft-.1)
+ bevel_panels=false
+
+func cabin_front():
+ var end=length_m()
  cut_open=false
  # R1 is closed on the ground too. Only L1 opens onto the jetway.
  for side in [-1.,1.]:
@@ -531,7 +610,10 @@ func cabin():
  finish_reveals()
  forward_station()
  shell_widen=1.0
- seating(aft,cross_at)
+
+func cabin_aft():
+ var end=length_m()
+ var mid=(end-1.)*.5
  shell_widen=1.24 if is_widebody() else .81
  galley(end)
  if is_widebody():
@@ -681,9 +763,12 @@ func economy_pitch():
 func club_end():
  return 2.14+(ROWS[model]-1)*club_pitch()+.625
 func seating(aft,cross_at):
+ premium_seats()
+ coach_seats(aft,cross_at)
+
+func premium_seats():
  var front=FRONT[model]
  var count0=ROWS[model]
- var econ=ECONOMY_WIDE if is_widebody() else ECONOMY_NARROW
  for j in count0:
   var z=8.49+j*1.55 if twin() else 2.14+j*(9.49/(count0-1) if is_widebody() else club_pitch())
   row_sign(j+1,z,front)
@@ -695,7 +780,10 @@ func seating(aft,cross_at):
     preload("res://scripts/hkia_t1/seat_pose.gd").rest(guest,p,1.,0.)
     guest.set_deck(p.y,p.y+.504)
    chairs.place(self,p,true,x,j,taken)
- var row=count0
+
+func coach_seats(aft,cross_at):
+ var econ=ECONOMY_WIDE if is_widebody() else ECONOMY_NARROW
+ var row=ROWS[model]
  var station=13.85 if is_widebody() else club_end()+.728
  while station<aft-.58:
   if absf(station-cross_at)>=1.13 and (is_widebody() or absf(station-12.84)>.931):
@@ -850,63 +938,127 @@ func galley(end):
   part(0,cart+Vector3(0,.505,-.393),Vector3(.387,.012,.006),Basis.IDENTITY,pal.band,PANEL,0.)
   text3(flight[1].left(2)+"   /   0"+str(i+1),cart+Vector3(0,.506,-.393),.044,WHITE,PI,.296)
 
-# A single indexed lining for all open windows. The parked mesh is wider
-# than the interior. Hide the opposite face of the livery between apertures.
-func reveal(s,z,h):
- var radius=[.122,.133,.122,.161,.098,.098,.132,.132,.132][model]
- var half_y=.238 if model==3 else (.158 if not is_widebody() else .193)
- var depth=(.047 if not is_widebody() else [.569,.728,.407,.466,.047,.047,.41,.19,.63][model]-.066*maxf(0.,4.58-z)**1.18)
- if airborne or code=="remote":
-  # The flight pass has no outer livery skin here. End the lining at the pane.
+# L1, the stair variant and the airborne view share the same 40-section
+# profiles. Only the first few apertures taper with the nose. Do not rebuild
+# and re-index hundreds of thousands of vertices each time the player boards.
+static var profiles={}
+static var bezel:StandardMaterial3D
+static var warming={}
+static var warm_frame=-1
+static func warm_aircraft(bank,kind:int):
+ # At most one geometry upload on each call. The first call for a seat
+ # loads its .hkm from disk. Library.model() owns that cache.
+ var i:int=warming.get(kind,0)
+ if i>=12:return true
+ if warm_frame==Engine.get_process_frames():return false
+ warm_frame=Engine.get_process_frames()
+ warming[kind]=i+1
+ var narrow=kind in [4,5]
+ match i:
+  0:bank.model("seat_club" if narrow else "seat_suite")
+  1:bank.model("seat_slim" if narrow else "seat_tour")
+  2:profile_mesh(kind,true,.0)
+  3:profile_mesh(kind,false,5.)
+  _:
+   var z=(i-2)*PITCH[kind]
+   if narrow or z>=4.58:
+    warming[kind]=12
+   else:profile_mesh(kind,false,z)
+ return warming[kind]>=12
+
+static func profile_mesh(kind:int,short_liner:bool,z:float)->ArrayMesh:
+ var narrow=kind in [4,5]
+ var radius=[.122,.133,.122,.161,.098,.098,.132,.132,.132][kind]
+ var half_y=.238 if kind==3 else (.158 if narrow else .193)
+ var depth=.047 if narrow else [.569,.728,.407,.466,.047,.047,.41,.19,.63][kind]-.066*maxf(0.,4.58-z)**1.18
+ if short_liner:
   depth=.062
   radius=.138
   half_y=.193
- var ring=[]
+ # A remote or airborne profile depends only on cabin width. Keys for
+ # contact stands come from the finite per-model pitch table.
+ var key=Vector2(-2. if short_liner and narrow else -1. if short_liner else float(kind),depth)
+ if profiles.has(key):return profiles[key]
+ if not bezel:
+  bezel=StandardMaterial3D.new()
+  bezel.cull_mode=BaseMaterial3D.CULL_DISABLED
+  bezel.vertex_color_use_as_albedo=true
+  bezel.roughness=.62
+  bezel.metallic_specular=.42
+  bezel.emission_enabled=true
+  bezel.emission=Color("666c70")
+  bezel.emission_energy_multiplier=.22
+ var stops=[]
+ for shade in ["c9c5b9","c1beb5","b2b3ae","9a9e9c","7e8484","5c6365","434a4d"]:
+  stops.append(Color(shade).srgb_to_linear())
  var xa=maxf(.015,depth-.156*half_y-.034)
+ var points=PackedVector3Array()
+ var normals=PackedVector3Array()
+ var colors=PackedColorArray()
+ var indices=PackedInt32Array()
+ var last=PackedVector3Array()
  for step in 41:
   var angle=TAU*step/40.
   var a=Vector2(cos(angle),sin(angle))
   a=Vector2(signf(a.x)*pow(absf(a.x),.78),signf(a.y)*pow(absf(a.y),.78))
   var near_pt=Vector2(.155,.208)*a
   var far_pt=Vector2(radius+.003,half_y+.003)*a
-  var end_x=depth-(.046 if not is_widebody() else .156)*far_pt.y
+  var end_x=depth-(.046 if narrow else .156)*far_pt.y
   var r1=near_pt*.985
   var r5=far_pt*1.03
-  var defs=[
-   [-.031,near_pt*1.17], [.008,r1],
+  var contour=PackedVector3Array()
+  for data in [[-.031,near_pt*1.17],[.008,r1],
    [lerpf(.02,xa,.26),r1.lerp(r5,.24)],
    [lerpf(.02,xa,.56),r1.lerp(r5,.54)],
    [lerpf(.02,xa,.82),r1.lerp(r5,.80)],
-   [end_x-.034,r5], [end_x,far_pt]
-  ]
-  var contour=[]
-  for data in defs:
-   contour.append(origin+Vector3(s*(2.27*shell_widen+data[0]),h+data[1].y,z+data[1].x))
+   [end_x-.034,r5],[end_x,far_pt]]:
+   contour.append(Vector3(data[0],data[1].y,data[1].x))
   if step>0:
-   # Soft-touch bezel lip fading smoothly into the cool gasket behind glass.
-   var nrm=Vector3(-s*.42,-a.y,-a.x).normalized()
-   var stops=["c9c5b9","c1beb5","b2b3ae","9a9e9c","7e8484","5c6365","434a4d"]
-   for k in 6:
-    for id in [0,1,2,2,1,3]:
-     reveals.set_color(Color(stops[k+(1 if id in [1,3] else 0)]).srgb_to_linear())
-     reveals.set_normal(nrm)
-     reveals.add_vertex((ring if id<2 else contour)[k+id%2])
-  ring=contour
+   # Keep both edges of each segment and its original normal. The inboard
+   # and outboard faces can share a profile reflected in the lateral axis.
+   var base=points.size()
+   var normal=Vector3(-.42,-a.y,-a.x).normalized()
+   for j in 7:
+    points.append(last[j])
+    points.append(contour[j])
+    for _side in 2:
+     normals.append(normal)
+     colors.append(stops[j])
+    if j<6:
+     for index in [0,2,1,1,2,3]:indices.append(base+j*2+index)
+  last=contour
+ var arrays=[]
+ arrays.resize(Mesh.ARRAY_MAX)
+ arrays[Mesh.ARRAY_VERTEX]=points
+ arrays[Mesh.ARRAY_NORMAL]=normals
+ arrays[Mesh.ARRAY_COLOR]=colors
+ arrays[Mesh.ARRAY_INDEX]=indices
+ var mesh=ArrayMesh.new()
+ mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+ mesh.surface_set_material(0,bezel)
+ profiles[key]=mesh
+ return mesh
+
+func reveal(s,z,h):
+ var mesh=profile_mesh(model,airborne or code=="remote",z)
+ if not reveals.has(mesh):reveals[mesh]=[]
+ var center=origin+Vector3(s*2.27*shell_widen,h,z)
+ reveals[mesh].append(Transform3D(Basis.from_scale(Vector3(s,1.,1.)),center))
+
 func finish_reveals():
- var lining=MeshInstance3D.new()
- var mat=StandardMaterial3D.new()
- mat.cull_mode=BaseMaterial3D.CULL_DISABLED
- mat.vertex_color_use_as_albedo=true
- mat.roughness=.62
- mat.metallic_specular=.42
- mat.emission_enabled=true
- mat.emission=Color("666c70")
- mat.emission_energy_multiplier=.22
- reveals.set_material(mat)
- reveals.index()
+ var lining=Node3D.new()
  lining.name="WindowReveals"
- if code=="remote":lining.visible=false
- lining.layers=2
- lining.mesh=reveals.commit()
+ lining.visible=code!="remote"
  add_child(lining)
- reveals=null
+ for mesh in reveals:
+  var poses=reveals[mesh]
+  var mm=MultiMesh.new()
+  mm.transform_format=MultiMesh.TRANSFORM_3D
+  mm.mesh=mesh
+  mm.instance_count=poses.size()
+  for i in poses.size():mm.set_instance_transform(i,poses[i])
+  var group=MultiMeshInstance3D.new()
+  group.layers=2
+  group.multimesh=mm
+  lining.add_child(group)
+ reveals.clear()

@@ -24,7 +24,7 @@ func build(library):
   directory[key]=Vector3i(i+12,packed,raw)
   i+=12+packed
 
-func fill(parent:Node3D,key:Vector2i,quality:int):
+func fill(parent:Node3D,key:Vector2i,quality:int,city):
  if not directory.has(key):return
  var mark=Time.get_ticks_usec()
  var entry:Vector3i=directory[key]
@@ -39,8 +39,10 @@ func fill(parent:Node3D,key:Vector2i,quality:int):
    i+=size
    continue
   var count=size/48
-  var array=data.slice(i,i+size).to_float32_array()
+  var array=city.trim_detail(data.slice(i,i+size).to_float32_array(),12,key)
+  count=array.size()/12
   i+=size
+  if count==0:continue
   var ratio=[.417,.768,1.242][quality]
   if quality==2 and kind in [0,1,6,7,8]:ratio=1.43
   for level in (1 if quality==0 else 2):

@@ -23,6 +23,7 @@ var gate_at={}
 var gate_labels={}
 var lcds
 var gate_logos={}
+var gate_brands={}
 var airlines={}
 var wings={}
 var lifts=[Vector2(-291.,-3.5),Vector2(150.,-3.2),Vector2(628.,-3.5),Vector2(1750.,-3.5),Vector2(2800.,-3.5)]
@@ -134,19 +135,23 @@ func update_gate(code):
  if gate_logos.has(code):
   var badge=gate_logos[code]
   var airline=schedule[idx][1].left(2) if idx>=0 else ""
-  badge.visible=airline=="W5" or (airline!="" and ResourceLoader.exists("res://art/checkin/"+airline+".png"))
-  if badge.visible:badge.material_override=carrier_material(airline)
+  if gate_brands.get(badge)!=airline:
+   gate_brands[badge]=airline
+   badge.visible=airline=="W5" or (airline!="" and ResourceLoader.exists("res://art/checkin/"+airline+".png"))
+   if badge.visible:badge.material_override=carrier_material(airline)
  for lab in gate_labels.get(code,[]):
-  if idx<0:
-   lab.text="暫停登機    Gate closed"
-  else:
+  var message="暫停登機    Gate closed"
+  if idx>=0:
    var row=schedule[idx]
-   lab.text=row[1]+"   "+row[2]+"  "+row[8]+"   "+row[0]
-   if stands.RELIEF.has(code):lab.text+=("   → R"+row[4] if int(code)>=511 else "   備用口")
-  fit_sign(lab,lab.get_meta("span"),.195)
+   message=row[1]+"   "+row[2]+"  "+row[8]+"   "+row[0]
+   if stands.RELIEF.has(code):message+=("   → R"+row[4] if int(code)>=511 else "   備用口")
+  if lab.text!=message:
+   lab.text=message
+   fit_sign(lab,lab.get_meta("span"),.195)
 func choose(idx:int):
  if idx<0 or idx>=schedule.size() or trip.active:return
  var old=schedule[flight_pick][4]
+ var affected=schedule[flight_pick][7]+schedule[idx][7]
  if idx!=flight_pick:
   if public_hall and (public_hall.riding or public_hall.remote):return
   if stands.cabin and stands.cabin.inside(local()):return
@@ -163,8 +168,11 @@ func choose(idx:int):
  if public_hall:
   public_hall.refresh_express()
   if int(schedule[idx][4])>=511:public_hall.dock_at(schedule[idx][4])
- for info in active_desks:refresh_desk(info)
- for sign0 in row_signs:sign0[1].material_override=carrier_material(operator_at(sign0[0],0))
+ # operator_at only substitutes desks 0..3 of the old and new aisles.
+ for info in active_desks:
+  if info[1]<4 and info[0] in affected:refresh_desk(info)
+ for sign0 in row_signs:
+  if sign0[0] in affected:sign0[1].material_override=carrier_material(operator_at(sign0[0],0))
  update_gate(old)
  update_gate(schedule[idx][4])
  if boards:boards.tick(g.time,flight_pick)
@@ -1484,7 +1492,8 @@ func pier_gate(i:int,local_code:String=""):
  var at=p(x,.0,spot[i].y)
  var plane=Basis(Vector3.UP,face)
  var arr0=at+plane*Vector3(-.487,3.23,.383)
- preload("res://scripts/hkia_t1/gate_furniture.gd").header(self,self,gate_code,arr0,face,6.13)
+ if lcds and lcds.has_method("header"):lcds.header(gate_code,arr0,face)
+ else:preload("res://scripts/hkia_t1/gate_furniture.gd").header(self,self,gate_code,arr0,face,6.13)
  for d in [-2.72,2.72]:
   rod(arr0+plane*Vector3(d,.86,.0),arr0+plane*Vector3(d,5.452,.0),.053,SILVER)
  var q=at+plane*Vector3(-5.371,0.,1.111)
@@ -2429,6 +2438,8 @@ func walk_out():
     return true
  return false
 
+var warm_index=-1
+var warm_type=-1
 func tick(dt:float):
  if trip.active:
   detail=trip.phase+"   /   "+trip.flight_no
@@ -2444,6 +2455,23 @@ func tick(dt:float):
    if not public_hall.remote or absf(v.x)>6. or v.z< -8. or v.z>18.:return_kai()
   return
  if walk_out():return
+ if flight_pick!=warm_index:
+  warm_index=flight_pick
+  warm_type=stands.model_id(schedule[flight_pick])
+ if warm_type>=0:
+  if stands.Cabin.warm_aircraft(b,warm_type):warm_type=-1
+ elif not stands.cabin and not apm.active and int(traveller()[4])>=511:
+  var coach=gate_at.get(traveller()[4],Vector2.INF)
+  if coach.distance_squared_to(xy())<11664.:
+   e.prepare_gate(traveller(),"remote",stands.remote_tf(self),stands.model_id(traveller()))
+  elif e.staged_cabin:e.release_staged()
+ elif not stands.current.is_empty() and not stands.cabin and not apm.active:
+  # The active jet and bridge are already assigned. Keep the cap and
+  # its collision intact until the usual gate sensor opens the bridge.
+  var gate_tf=stands.exits[stands.current]
+  if gate_tf.origin.distance_squared_to(local())<11664.:
+   e.prepare_gate(traveller(),stands.current,gate_tf,stands.dock_type)
+  elif e.staged_cabin:e.release_staged()
  carts.recover(dt)
  if passed:stands.tick(self)
  move_bag(dt)

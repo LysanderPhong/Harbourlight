@@ -66,7 +66,8 @@ func build(d,bank,q:int):
   var size=data.decode_u32(begin+8)
   begin+=12
   if not raw.has(key):raw[key]=[]
-  raw[key].append([kind,data.slice(begin,begin+size).to_float32_array()])
+  var packed=city.trim_detail(data.slice(begin,begin+size).to_float32_array(),16,key)
+  if not packed.is_empty():raw[key].append([kind,packed])
   begin+=size
  for group in city.buildings.values():
   for line in group.get("s",[]):
@@ -110,6 +111,7 @@ func reset(q):
  target=FAR
  generation+=1
 
+const StreamBox=preload("res://scripts/stream_box.gd")
 func advance(eye:Vector3,immediate:bool=false):
  if eye.distance_squared_to(noticed)>6.25 or immediate:
   update_signs(eye)
@@ -121,7 +123,7 @@ func advance(eye:Vector3,immediate:bool=false):
   queued.clear()
   for x in range(-r,r+1):
    for z in range(-r,r+1):
-    if x*x+z*z>r*r+r+1:continue
+    if x*x+z*z>r*r+r+1 and StreamBox.gap(center+Vector2i(x,z),STEP,eye)>StreamBox.NEAR:continue
     var idx=center+Vector2i(x,z)
     if not raw.has(idx) and not rows.has(idx) and not new_rows.has(idx) and not joinery.directory.has(idx) and not city.units.visual.has(idx):continue
     wanted[idx]=true
@@ -130,14 +132,15 @@ func advance(eye:Vector3,immediate:bool=false):
    if not wanted.has(idx):
     # A footstep across the same grid line should not rebuild the shopfronts.
     var delta=(Vector2(idx)+Vector2(.5,.5))*STEP-Vector2(eye.x,eye.z)
-    if not immediate and delta.length_squared()<pow((r+.72)*STEP,2):continue
+    if not immediate and maxf(absf(delta.x),absf(delta.y))<(r+.79)*STEP:continue
     doors.drop(idx)
     active[idx].queue_free()
     active.erase(idx)
-  queued.sort_custom(func(a,b0):return (a-center).length_squared()<(b0-center).length_squared())
+  StreamBox.order(queued,STEP,eye,get_viewport().get_camera_3d())
  if queued.is_empty():return
  var tm=Time.get_ticks_usec()
  while not queued.is_empty():
+  if immediate and StreamBox.gap(queued[0],STEP,eye)>StreamBox.NEAR:break
   var key=queued.pop_front()
   show_cell(key)
   if not immediate and Time.get_ticks_usec()-tm>613:break
@@ -180,7 +183,7 @@ func show_cell(k:Vector2i):
   mi.visibility_range_end_margin=24.
   mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if quality==0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
   holder.add_child(mi)
- joinery.fill(holder,k,quality)
+ joinery.fill(holder,k,quality,city)
  if not rich and not retail:return
  var batches={}
  var leaves={}

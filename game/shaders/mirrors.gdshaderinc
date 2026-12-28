@@ -5,6 +5,13 @@ uniform sampler2D street1 : filter_linear, repeat_disable;
 uniform sampler2D relief : filter_nearest, repeat_disable;
 uniform sampler2D sky_tex : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D weather : filter_linear_mipmap, repeat_enable;
+uniform mat3 shift0=mat3(1.0);
+uniform mat3 shift1=mat3(1.0);
+vec2 mirror_pixel(vec2 screen,vec2 bend,bool first){
+ vec3 ray=vec3(screen.x*2.-1.,1.-screen.y*2.,-1.);
+ vec3 old_ray=first?shift0*ray:shift1*ray;
+ return clamp(vec2(.5)+old_ray.xy*(.5/old_ray.z)+bend,vec2(.0007),vec2(.9993));
+}
 uniform vec4 side0=vec4(0.,1.,0.,-3000.);
 uniform vec4 side1=vec4(0.,1.,0.,-3000.);
 uniform int level=2;
@@ -116,7 +123,7 @@ vec3 reflected_street(vec3 world,vec3 norm,vec3 view,float dist,vec2 screen,vec2
  vec3 local=vec3(.0);
  float weight=.0;
  if(first||second){
-  vec2 s=clamp(vec2(1.-screen.x,screen.y)+bend,vec2(.0007),vec2(.9993));
+  vec2 s=mirror_pixel(screen,bend,first);
   local=first?cover_plate(street0,s):cover_plate(street1,s);
   weight=(first?live_weight.x:live_weight.y)*plate_fade(s,dist);
   if(weight>.99991)return local;

@@ -50,6 +50,7 @@ func build(owner):
    v.y=minf(v.y,sqrt(5.06*flat(vertices[i+1]-v).length()+pow(vertices[i+1].y,2.))) if i<last-1 else .0
    vertices[i]=v
  assert(entries.size()==raw.decode_u32(16))
+ if is_instance_valid(owner.d.kai_tak):owner.d.kai_tak.Streets.trim_traffic(self,owner.d.kai_tak)
 
 static func flat(p:Vector3)->Vector3:return Vector3(p.x,.0,p.z)
 static func plan(p:Vector3)->Vector2:return Vector2(p.x,p.z)

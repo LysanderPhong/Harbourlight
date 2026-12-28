@@ -7,6 +7,8 @@ const TEAL="13545a"
 const PORCELAIN="ece6d9"
 const LIT="ffe8b7"
 const DARK="192e38"
+# The local surface shader repurposes the unused brick slot for paper cartons.
+const CARTON=9
 const Display=preload("res://scripts/display_finish.gd")
 var gallery
 
@@ -20,8 +22,8 @@ func install(k,hall):
  body=StaticBody3D.new()
  body.collision_mask=0
  add_child(body)
- finishes(g.bank)
- surface.set_shader_parameter("deck",k.THR.y-.05)
+ b=g.bank
+ surface=k.terminal_finish.material
  paving()
  atrium()
  amenities()
@@ -100,8 +102,9 @@ func island(s,j):
   var face=PI if d<0. else .0
   block(end+Vector3.UP*1.91,Vector3(4.37,3.82,1.09),TEAL,PANEL)
   box(end+Vector3.UP*4.04,Vector3(4.51,.38,1.22),BRASS,METAL)
-  text3("ABCD"[j],end+Vector3(.0,2.27,d*.557),1.81,"fff1ca",face,2.33)
-  text3("辦理登機    Check-in",end+Vector3(.0,.733,d*.557),.285,PAPER,face,3.81)
+  gallery.site.signs.mount(gallery.site,"ABCD"[j],s,1.97,end.z+d*.557,4.25,d>0.)
+  for z0 in [-1.,1.]:
+   box(end+Vector3(z0*2.146,1.91,d*.552),Vector3(.042,3.8,.042),BRASS,METAL)
   for side in [-1.,1.]:
    plant(end+Vector3(side*3.,0.,.0),1.34,"cabea5")
    var pin=end+Vector3(side*1.81,4.61,0.)
@@ -109,7 +112,7 @@ func island(s,j):
   var flag=end+Vector3.UP*6.05
   box(flag,Vector3(5.29,1.74,.32),DARK,PANEL)
   strip(flag+Vector3.DOWN*.854,Vector3(5.29,.076,.35),"63cfbf",1.52)
-  text3(["A01 – A20","B01 – B20","C01 – C20","D01 – D20"][j],flag+Vector3(0.,0.,d*.177),.835,PAPER,face,4.86)
+  if gallery.signs:gallery.signs.mount(self,"row"+str(j),flag+Vector3(0.,0.,d*.177),face,5.16,1.59)
  for side in [-1.,1.]:
   for n in 4:
    var pos=Vector3(s+side*5.86,.0,-475.+n*7.2)
@@ -153,9 +156,10 @@ func atrium():
  for side in [-1.,1.]:
   var yaw=PI if side<0. else .0
   var p=origin+Vector3(.0,3.72,side*4.84)
-  box(p,Vector3(8.43,1.28,.34),TEAL,PANEL)
-  text3("旅客服務    Information",p+Vector3(0.,0.,side*.182),.478,PAPER,yaw,7.97)
-  for dx in [-3.8,3.8]:rod(p+Vector3.RIGHT*dx,p+Vector3(dx,5.,0.),.04,BRASS)
+  box(p,Vector3(6.79,1.34,.185),DARK,METAL)
+  gallery.site.signs.mount(gallery.site,"info",p.x,p.y-.049,p.z+side*.099,6.63,side>0.)
+  for dx in [-2.76,2.76]:rod(p+Vector3.RIGHT*dx,p+Vector3(dx,5.,0.),.03,BRASS)
+  for y in [-.65,.65]:box(p+Vector3.UP*y,Vector3(6.81,.033,.19),BRASS,METAL)
   for dx in [-1.42,1.42]:
    Display.monitor(self,origin+Vector3(dx,1.41,side*4.77),yaw,.72,.43)
    gallery.person("lei" if dx>0 else "chi",gallery.to_local(to_global(origin+Vector3(dx,.0,side*3.72))),yaw)
@@ -226,20 +230,26 @@ func storefront(s,j):
   for i in 4:
    var a=q+Vector3.UP*(1.1+.591*i)
    box(a,Vector3(2.82,.088,.582),OAK,WOOD)
-   strip(a+Vector3(0.,-.03,.236),Vector3(2.69,.024,.052),LIT,1.09)
+   strip(a+Vector3(0.,-.045,.243),Vector3(2.69,.021,.052),LIT,1.09)
+   box(a+Vector3(0.,.012,.295),Vector3(2.82,.024,.017),BRASS,METAL)
    for n in 6:
     var h0=.227+.094*((i+j+n)%3)
-    box(a+Vector3((n-2.5)*.398,h0*.5+.042,.032),Vector3(.311,h0,.359),[PORCELAIN,"bd8342","954237","626c62"][posmod(i*7+j+n,4)],PANEL)
+    var width=.231+.031*posmod(i+j*2+n*3,4)
+    var tint=[PORCELAIN,"bd8342","954237","34625e","323e57"][posmod(i*7+j+n,5)]
+    box(a+Vector3((n-2.5)*.398,h0*.5+.044,.032),Vector3(width,h0,.359),tint,CARTON)
   post(q+Vector3(.0,3.82,1.8),.414,.241,BRASS)
   post(q+Vector3(.0,3.68,1.8),.381,.059,LIT,PANEL,1.56)
  block(p+Vector3(.0,.54,3.9),Vector3(13.74,1.08,1.14),tone,PANEL)
  box(p+Vector3(.0,1.14,3.9),Vector3(13.91,.124,1.23),PORCELAIN,MARBLE)
- for i in 64:box(p+Vector3((i-31.5)*.21,.53,4.49),Vector3(.092,1.04,.05),OAK,WOOD)
+ for i in 64:box(p+Vector3((i-31.5)*.21,.588,4.49),Vector3(.092,.932,.05),OAK,WOOD)
+ box(p+Vector3(.0,.066,4.492),Vector3(13.73,.13,.032),DARK,METAL)
+ box(p+Vector3(.0,.138,4.516),Vector3(13.73,.019,.044),BRASS,METAL)
+ strip(p+Vector3(.0,1.064,4.528),Vector3(13.64,.019,.042),LIT,.78)
  for side in [-1.,1.]:
   Display.monitor(self,p+Vector3(side*4.,1.53,3.98),.0,.684,.377)
   plant(p+Vector3(side*8.,.0,3.84),1.39,"77746b")
   gallery.person("ho" if side<0. else "yan",gallery.to_local(to_global(p+Vector3(side*3.,.0,2.88))),.0)
-  lamp(p+Vector3(side*4.51,3.76,2.84),"ffdca9",2.26,8.)
+  lamp(p+Vector3(side*4.51,3.76,2.84),"ffe6c7",1.94,8.)
 
 func amenities():
  # Luggage trolley bays and self-service desks outside the two entrance lanes.

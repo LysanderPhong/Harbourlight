@@ -303,6 +303,7 @@ func arrange_lamps(eye:Vector3):
   m.set_shader_parameter("emitters",sources)
   m.set_shader_parameter("hues",strengths)
 
+const StreamBox=preload("res://scripts/stream_box.gd")
 func spread(pos:Vector3,force=false):
  if force:architecture.advance(pos,true)
  var cell=city.cell(pos.x,pos.z)
@@ -320,17 +321,17 @@ func spread(pos:Vector3,force=false):
    var k=cell+Vector2i(a,b)
    keys.append(k)
  for k in groups.keys():
-  if not keys.has(k):
+  if not keys.has(k) and (force or StreamBox.gap(k,180.,pos)>radius*180.+28.):
    groups[k].queue_free()
    groups.erase(k)
    places.erase(k)
  if pending and (force or not groups.has(pending_cell)):
   build_slice.emit(true)
- keys.sort_custom(func(a,b):return (a-cell).length_squared()<(b-cell).length_squared())
+ StreamBox.order(keys,180.,pos,get_viewport().get_camera_3d())
  next_cells.clear()
  for k in keys:
   if not groups.has(k):
-   if force or k==cell:load_cell(k)
+   if k==cell or (force and StreamBox.gap(k,180.,pos)<=StreamBox.NEAR):load_cell(k)
    else:next_cells.append(k)
  arrange_lamps(pos)
 
@@ -398,7 +399,7 @@ func load_cell(k:Vector2i,streamed:bool=false):
   return
  var key=city.key(k)
  var kai=preload("res://scripts/hkia_t1/kai_tak.gd").coords(k.x*180.+90.,k.y*180.+90.)
- var on_field=(kai.x> -600. and kai.x<890. and kai.y<99. and kai.y> -860.) or (kai.x>=-125. and kai.x<3518. and absf(kai.y)<256.)
+ var on_field=(kai.x> -730. and kai.x<1040. and kai.y<485. and kai.y> -930.) or (kai.x>=-165. and kai.x<3680. and absf(kai.y)<360.)
  if not city.zones.has(key) and not city.buildings.has(key) and not city.paths.blocks.has(k) and not shell_data.has(k) and not city.region.ridge_tiles.has(k):return
  var begin=Time.get_ticks_usec()
  var area=Node3D.new()
@@ -442,7 +443,7 @@ func load_cell(k:Vector2i,streamed:bool=false):
     for j in range(0,faces.size(),3):
      var skip=false
      for v in [faces[j],faces[j+1],faces[j+2]]:
-      if city.Kai.reserved(city.Kai.coords(v.x,v.z)) or city.cleared_for_hill(v.x,v.z):
+      if city.lot_cut(v.x,v.z) or city.Kai.reserved(city.Kai.coords(v.x,v.z)) or city.cleared_for_hill(v.x,v.z):
        skip=true
        break
      if not skip:

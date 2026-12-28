@@ -301,6 +301,7 @@ func set_flight_view(enabled_now:bool):
  # Invalidate the cell on both transitions, even if the player has not moved.
  centre=Vector2i(9999,9999)
 
+var last_slice=-1
 func refresh(city,p0:Vector3,force:bool):
  if not enabled:return
  if not started:roof_plant.setup(city)
@@ -363,12 +364,17 @@ func refresh(city,p0:Vector3,force:bool):
     drop(key)
   queue.sort_custom(func(a,b0):return a[0]>b0[0])
   last_rebuild=Time.get_ticks_msec()
+ # Several physics ticks may run before one rendered frame. Spend the
+ # streaming budget once, except for warps and fast airborne traversal.
+ var frame=Engine.get_process_frames()
+ if not force and not flight_view and last_slice==frame and started:return
+ last_slice=frame
  var started_us=Time.get_ticks_usec()
  var room_time=2010 if grain>=1 else 1530
  if flight_view and not queue.is_empty() and queue.back()[0]<2450.:room_time=3700
  while not queue.is_empty():
   var next=queue.back()
-  if (not force or next[0]>4220.) and Time.get_ticks_usec()-started_us>room_time:break
+  if (not force or next[0]>(4220. if flight_view else 1540.)) and Time.get_ticks_usec()-started_us>room_time:break
   queue.pop_back()
   put(city,next[1],next[2])
  woods.update(city,p0,grain)

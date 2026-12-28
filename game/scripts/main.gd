@@ -258,14 +258,20 @@ func boot():
  cars.impacts.scenery=scenery
  cars.audio_fx=sound
  scenery.spread(start,true)
- await stage(.94,"对焦星光大道")
- if busy:return
  air=Air.new()
  add_child(air)
  air.vapour.mist=clampi(int(last_save.get("mist",1)),0,2)
  air.build(bank,cam,quality,1)
  if prefs.scaler!=0:air.scaling(prefs.scaler)
  air.build_glazing(city)
+ # Build one island per loading frame. Opening a nearby gate should never
+ # have to construct all four islands, the concourse and 24 aircraft.
+ for section in 5:
+  await stage(.85+.016*section,"准备启德机场")
+  if busy:return
+  kai.warm_terminal()
+ await stage(.94,"对焦星光大道")
+ if busy:return
  lens_controls.golden=last_save.get("golden",false)
  lens_controls.follow_time(self)
  if debug_args.has("--capture"):air.water_visible=true
