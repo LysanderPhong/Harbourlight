@@ -1,0 +1,778 @@
+"""Rebuild clearance patches from the original HK02 survey. Requires numpy and shapely 2.1+. The road mesh and building packs are inputs, never overwritten. Review the aperture fixtures before replacing live game data."""
+
+import argparse
+import itertools
+from pathlib import Path
+
+arg = argparse.ArgumentParser(description=__doc__)
+arg.add_argument(
+    "--world", required=True, type=Path, help="Existing imported game/world directory"
+)
+arg.add_argument(
+    "--out",
+    required=True,
+    type=Path,
+    help="Empty scratch directory for the generated files",
+)
+opts = arg.parse_args()
+world = opts.world.resolve()
+target = opts.out.resolve()
+target.mkdir(parents=True, exist_ok=True)
+from pathlib import Path
+import numpy as np, zlib, json, struct
+
+
+def hkd(name):
+    return zlib.decompress((world / (name + ".hkd")).read_bytes()[4:])
+
+
+def load(name):
+    return json.loads(hkd(name))
+
+
+def hkm(name):
+    b = zlib.decompress((world / (name + ".hkm")).read_bytes()[8:])
+    n = struct.unpack_from("I", b)[0]
+    p = 4
+    for i in range(n):
+        l = struct.unpack_from("I", b, p)[0]
+        p += 4
+        name = b[p : p + l].decode()
+        p += l
+        v, f = struct.unpack_from("II", b, p)
+        p += 8
+        pos = np.frombuffer(b, dtype=np.float32, count=v * 3, offset=p).reshape(-1, 3)
+        p += v * 44
+        ids = np.frombuffer(b, dtype=np.int32, count=f, offset=p).reshape(-1, 3)
+        p += f * 4
+        yield name, pos, ids
+
+
+import shapely as sh, time, collections
+
+
+def readwalls(pack):
+    data = hkd(pack)
+    i = 0
+    out = []
+    while i < len(data):
+        x, z, size = struct.unpack_from("<hhI", data, i)
+        i += 8
+        out.append(np.frombuffer(data, "<f4", size // 4, i).reshape(-1, 3, 3))
+        i += size
+    w = np.vstack(out)
+    # walls are extruded; one low and one high triangle. Keep both until merging.
+    v = w[:, :, [0, 2]]
+    a, b, c = v[:, 0], v[:, 1], v[:, 2]
+    e = np.abs(a - b).sum(1) < 0.003
+    a[e] = c[e]
+    valid = (np.abs(a - b).sum(1) > 0.015) & (np.ptp(w[:, :, 1], axis=1) > 0.36)
+    swap = (a[:, 0] > b[:, 0]) | ((a[:, 0] == b[:, 0]) & (a[:, 1] > b[:, 1]))
+    lines = np.column_stack(
+        [
+            np.where(swap[:, None], b, a),
+            np.where(swap[:, None], a, b),
+            w[:, :, 1].min(1),
+            w[:, :, 1].max(1),
+        ]
+    )
+    unique = np.unique(lines[valid], axis=0)
+    print(pack, len(w), len(unique), flush=True)
+    return unique
+
+
+def cross(x, y):
+    return x[..., 0] * y[..., 1] - x[..., 1] * y[..., 0]
+
+
+def main():
+    t = time.time()
+    packs = [
+        "walls",
+        "ranges_walls",
+        "district_shell",
+        "garden_shell",
+        "parks_shell",
+        "ridge_shell",
+    ]
+    ws = [readwalls(p) for p in packs]
+    wall = np.vstack(ws).astype("d")
+    geom = sh.linestrings(wall[:, :4].reshape(-1, 2, 2))
+    tree = sh.STRtree(geom)
+    results = collections.defaultdict(list)
+    counts = collections.Counter()
+    for group, pattern in [("paving", "*.hkm"), ("territory", "d*.hkm")]:
+        for f in sorted((world / group).glob(pattern)):
+            for name, v, ids in hkm(str(f.with_suffix(""))):
+                if name not in ["walk", "road", "track"]:
+                    continue
+                counts[name] += len(ids)
+                tri = v[ids].astype("d")
+                pts = tri[:, :, [0, 2]]
+                pairs = tree.query(sh.polygons(pts), predicate="intersects")
+                if not pairs.shape[1]:
+                    continue
+                i, j = pairs
+                hit = pts[i]
+                p = wall[j, :2]
+                q = wall[j, 2:4]
+                uv = hit[:, 1] - hit[:, 0]
+                vv = hit[:, 2] - hit[:, 0]
+                D = cross(uv, vv)
+                D[np.abs(D) < 1.0e-10] = np.nan
+
+                def bary(p):
+                    u, v = cross(p - hit[:, 0], vv) / D, cross(uv, p - hit[:, 0]) / D
+                    return np.stack((1.0 - u - v, u, v), axis=1)
+
+                m, n = bary(p), bary(q)
+                with np.errstate(invalid="ignore", divide="ignore"):
+                    low = np.maximum(0, np.where(n > m, m / (m - n), -10).max(1))
+                    high = np.minimum(1, np.where(m > n, m / (m - n), 10).min(1))
+                h = np.sum(
+                    (m + (n - m) * (0.5 * (low + high))[:, None]) * tri[i, :, 1], axis=1
+                )
+                ok = (
+                    (high > low)
+                    & (wall[j, 4] < h + 2.25)
+                    & (wall[j, 5] > h + 0.32)
+                    & np.isfinite(h)
+                )
+                if np.any(ok):
+                    results[name].append(np.c_[j[ok], low[ok], high[ok], h[ok]])
+        print(group, counts, time.time() - t, flush=True)
+    np.savez(
+        target / "clash.npz",
+        wall=wall,
+        ends=np.cumsum([len(w) for w in ws]),
+        **{k: np.vstack(r) for k, r in results.items()},
+    )
+    for kind, l in results.items():
+        a = np.vstack(l)
+        i = a[:, 0].astype(int)
+        print(kind, len(a), len(set(i)))
+
+
+if __name__ == "__main__":
+    main()
+raw = np.load(target / "clash.npz")
+wall = raw["wall"]
+ends = raw["ends"]
+
+
+def groups(kind):
+    p = raw[kind]
+    r = []
+    a = np.column_stack((wall[:, 2:4] - wall[:, :2], np.ones(len(wall))))
+    length = np.linalg.norm(a[:, :2], axis=1)
+
+    for i, l, h, y in p[np.lexsort([p[:, 1], p[:, 0]])]:
+        if not r or i != r[-1][0] or l > r[-1][2] + 1.0e-3:
+            r.append([int(i), l, h, y])
+        else:
+            r[-1][2] = max(h, r[-1][2])
+    r = np.array(r)
+    i = r[:, 0].astype(int)
+    v = wall[i, :2] + a[i, :2] * r[:, 1, None]
+    w = wall[i, :2] + a[i, :2] * r[:, 2, None]
+    row = np.c_[
+        i,
+        (v + w) / 2,
+        (r[:, 2] - r[:, 1]) * length[i],
+        r[:, 3],
+        wall[i, 4:],
+        v,
+        w,
+        np.searchsorted(ends, i, "right"),
+    ]
+    return row[np.argsort(-row[:, 3])]
+
+
+np.save(target / "road.npy", groups("road"))
+r = np.load(target / "road.npy")
+r = r[r[:, 3] > 0.2]
+mx = r[:, 1:3]
+a = (r[:, 9:11] - r[:, 7:9]) / r[:, 3, None]
+d = a[:, ::-1] * [-1.0, 1.0]
+P = np.array(
+    [
+        mx + o * d + u * a
+        for o in [-12, -6, -3, -1, 0, 1, 3, 6, 12]
+        for u in [-1.25, 0, 1.25]
+    ]
+).reshape(-1, 2)
+tree = sh.STRtree(sh.points(P))
+hits = np.zeros(len(P), dtype=np.uint8)
+for group, pattern in [("paving", "*.hkm"), ("territory", "d*.hkm")]:
+    for f in sorted((world / group).glob(pattern)):
+        for name, v, ids in hkm(str(f.with_suffix(""))):
+            if name != "road":
+                continue
+            tri = v[ids].astype("d")
+            pts = tri[:, :, [0, 2]]
+            i, j = tree.query(sh.polygons(pts), predicate="intersects")
+            if not len(i):
+                continue
+            ok = abs(tri[i, :, 1].mean(1) - r[j % len(mx), 4]) < 2.8
+            hits[j[ok]] = 1
+ok = hits.reshape(9, 3, len(mx)).transpose(2, 0, 1)
+np.save(target / "depth.npy", ok)
+for width in [1, 3]:
+    for h in [1, 2, 3, 4]:
+        idx = (ok[:, 4 - h : 5 + h].sum(2) >= width).all(1)
+        print(width, h, idx.sum(), np.bincount(r[idx, -1].astype(int)))
+from collections import defaultdict, Counter
+
+r = np.load(target / "road.npy")
+r = r[r[:, 3] > 0.2]
+ok = np.load(target / "depth.npy")
+w = wall[: ends[1]]
+idx = (ok[:, 2:7].sum(2) == 3).all(1) & (r[:, -1] < 2) & (r[:, 3] >= 2.45)
+by = defaultdict(list)
+for i in np.where(idx)[0]:
+    by[int(r[i, 0])].append(i)
+
+
+def poskey(a, b):
+    return tuple(sorted((tuple(a), tuple(b))))
+
+
+def gen():
+    hits = set(map(tuple, w[list(by), 4:]))
+    groups = defaultdict(list)
+    for j, (a, b) in enumerate(w[:, 4:]):
+        if (a, b) in hits:
+            groups[a, b].append(j)
+    for (bot, top), ids in groups.items():
+        ids = np.array(ids)
+        pts = w[ids, :4].reshape(-1, 2, 2)
+        edges = {poskey(a, b): i for (a, b), i in zip(pts, ids)}
+        for poly in sh.get_parts(sh.polygonize(sh.linestrings(pts))):
+            if not poly.is_valid or len(poly.interiors) > 0:
+                continue
+            boundary = list(poly.exterior.coords)
+            ids = [edges[poskey(a, b)] for a, b in zip(boundary, boundary[1:])]
+            span = [i for j in ids for i in by.get(j, [])]
+            if span:
+                yield poly, bot, top, ids, span
+
+
+ls = list(gen())
+bounds = sh.STRtree([a[0].envelope.buffer(6) for a in ls])
+bins = defaultdict(list)
+for group, pattern in [("paving", "*.hkm"), ("territory", "d*.hkm")]:
+    for f in sorted((world / group).glob(pattern)):
+        for name, v, ids in hkm(str(f.with_suffix(""))):
+            if name != "road":
+                continue
+            tri = v[ids].astype("d")
+            for j in bounds.query(
+                sh.box(*tri.min((0, 1))[[0, 2]], *tri.max((0, 1))[[0, 2]])
+            ):
+                a, b, c, d = ls[j][0].bounds
+                sub = tri[
+                    (tri[:, :, 0].max(1) > a - 5)
+                    & (tri[:, :, 0].min(1) < c + 5)
+                    & (tri[:, :, 2].max(1) > b - 5)
+                    & (tri[:, :, 2].min(1) < d + 5)
+                ]
+                if len(sub):
+                    bins[j].append(sub)
+roads = {j: np.vstack(v) for j, v in bins.items()}
+rows = [a for g in load("structures").values() for a in g.get("b", [])]
+rowmap = {tuple(a[6]): a for a in rows}
+fronts = {int(a[0]): a for a in load("fronts") + load("range_fronts")}
+
+
+def polykey(poly):
+    return tuple(sorted(tuple(np.round(p, 2)) for p in list(poly.exterior.coords)[:-1]))
+
+
+tags = {
+    tuple(sorted(map(tuple, np.array(k).reshape(-1, 2)))): a for k, a in rowmap.items()
+}
+
+
+def through(j, margin=1.3):
+    poly, low, top, ids, span = ls[j]
+    if len(span) < 2:
+        return
+    tri = roads[j]
+    sy = r[span, 4].mean()
+    tri = tri[abs(tri[:, :, 1].mean(1) - sy) < 3.0]
+    if not len(tri):
+        return
+    verts = tri[:, :, [0, 2]]
+    # Join lanes across the surveyed triangulation seams, not across medians.
+    surface = sh.union_all(sh.polygons(verts), grid_size=0.006).buffer(
+        0.08, quad_segs=1
+    )
+    if surface.is_empty:
+        return
+    cuts = []
+    mouths = set()
+    for a, b in itertools.combinations(span, 2):
+        p, q = r[[a, b], 1:3]
+        length = np.linalg.norm(q - p)
+        if length < 1.2 or abs(r[a, 4] - r[b, 4]) > 3.8:
+            continue
+        d = (q - p) / length
+        if any(
+            abs(
+                np.cross(np.r_[d, 0], np.r_[(r[ii, 9:11] - r[ii, 7:9]) / r[ii, 3], 0])[
+                    2
+                ]
+            )
+            < 0.44
+            for ii in (a, b)
+        ):
+            continue
+        line = sh.LineString([p, q])
+        if poly.intersection(line).length < length * 0.98:
+            continue
+        path = sh.LineString([p - 2.25 * d, q + 2.25 * d])
+        if not surface.covers(path.buffer(0.94, cap_style="flat")):
+            continue
+        mouths.update([a, b])
+        # Limit the opening to this lane group rather than carving unrelated roads in the lot.
+        strip = path.buffer(max(r[a, 3], r[b, 3]) * 0.68 + 1.3, cap_style="square")
+        part = surface.intersection(strip)
+        for sub in sh.get_parts(part):
+            if sub.contains(path):
+                cuts.append(sub)
+    if not cuts:
+        return
+    corridor = (
+        sh.union_all(cuts)
+        .buffer(margin, join_style="mitre", mitre_limit=1.35)
+        .simplify(0.075)
+    )
+    hole = poly.intersection(corridor)
+    if hole.area > poly.area * 0.88:
+        return
+    ymax = max(
+        r[list(mouths), 4].max(),
+        np.max(tri[sh.intersects(sh.polygons(verts), hole), :, 1], initial=-1e3),
+    )
+    ceiling = np.ceil((ymax + 5.45) * 10) / 10
+    if ceiling > top - 0.95:
+        return
+    return poly.difference(corridor), hole, ceiling, sorted(mouths)
+
+
+if __name__ == "__main__":
+    out = {}
+    doors = []
+    counts = Counter()
+    for j, (poly, low, top, ids, span) in enumerate(ls):
+        plan = through(j)
+        if plan is None:
+            continue
+        rem, hole, ceiling, ports = plan
+        row = tags.get(polykey(poly))
+        if row and row[5] in fronts:
+            f = fronts[row[5]]
+            if sh.Point(f[1:3]).distance(hole) < f[4] * 0.5 + 2.0:
+                doors.append(j)
+                continue
+        group = int(r[span[0], -1])
+        counts[group] += 1
+        out[j] = plan
+        if 165297 in ids or 336088 in ids:
+            print(
+                "key",
+                j,
+                hole.area,
+                ceiling,
+                "tag",
+                row and row[5],
+                len(ports),
+                hole.bounds,
+            )
+    print(
+        "through",
+        len(out),
+        sum(len(x[-1]) for x in out.values()),
+        counts,
+        "doors",
+        len(doors),
+    )
+    print("complex", Counter(len(ls[j][3]) // 30 for j in out))
+
+
+def segments(poly):
+    p = list(poly.exterior.coords)
+    for a, b in zip(p, p[1:]):
+        yield a, b
+
+
+# These five entrances have a second, adjoining wall or a protruding
+# corner inside the road width. Survey the adjoining parcel separately.
+def adjacent():
+    for case, mid, source, ceiling, clip in [
+        (431, 304912, 431, 28.6, None),
+        (517, 516080, 517, 8.2, (-11073, -15410, -11046, -15318)),
+        (512, 516611, 512, 5.26, None),
+        (796, 458046, 495, 6.0, None),
+        (797, 781445, 686, 119.6, None),
+    ]:
+        if case >= len(ls):
+            group = np.where((w[:, 4:] == w[mid, 4:]).all(1))[0]
+            q = w[group, :4].reshape(-1, 2, 2)
+            edges = {poskey(a, b): i for (a, b), i in zip(q, group)}
+            for poly in sh.get_parts(sh.polygonize(sh.linestrings(q))):
+                ids = [edges[poskey(a, b)] for a, b in segments(poly)]
+                if mid in ids:
+                    assert len(ls) == case
+                    ls.append((poly, *w[mid, 4:], ids, []))
+                    break
+        poly = ls[case][0]
+        assert mid in ls[case][3]
+        tri = roads[source]
+        surf = (
+            sh.union_all(sh.polygons(tri[:, :, [0, 2]]), grid_size=0.005)
+            .buffer(1.35, join_style="mitre", mitre_limit=1.25)
+            .simplify(0.12)
+        )
+        if clip:
+            surf = surf.intersection(sh.box(*clip))
+        mask = sh.union_all(
+            [
+                sh.Polygon(p.exterior)
+                for p in sh.get_parts(poly.intersection(surf))
+                if p.area > 0.5
+            ]
+        )
+        # Keep existing pedestrian entrances and the upper occupied floors.
+        out[case] = poly.difference(mask), mask, ceiling, []
+
+
+adjacent()
+
+
+def extract():
+    needed = defaultdict(list)
+    for j, (rem, hole, ceil, ports) in out.items():
+        poly, low, top, ids, span = ls[j]
+        for a, b in segments(poly):
+            line = sh.LineString([a, b])
+            # Compute cuts from the original buffered corridor, retain clean flush end jambs.
+            cuts = []
+            for c in sh.get_parts(line.intersection(hole.buffer(0.003))):
+                if c.length < 0.02:
+                    continue
+                x, y = sorted(
+                    [
+                        line.project(sh.Point(q), normalized=True)
+                        for q in [c.coords[0], c.coords[-1]]
+                    ]
+                )
+                cuts.append([x, y])
+            if cuts:
+                needed[poskey(a, b)].append((j, a, b, low, top, ceil, cuts))
+    return needed
+
+
+def scan(needed):
+    geom = sh.linestrings(np.array(list(needed)))
+    tree = sh.STRtree(geom)
+    maps = defaultdict(list)
+    for group, pattern in [("blocks", "*.hkm"), ("territory", "b*.hkm")]:
+        for f in sorted((world / group).glob(pattern)):
+            file = group + "/" + f.name
+            for name, v, ix in hkm(str(f.with_suffix(""))):
+                if (
+                    name not in ("facade", "foyer", "casting")
+                    or not len(v)
+                    or len(v) % 4
+                ):
+                    continue
+                if not len(tree.query(sh.box(*v.min(0)[[0, 2]], *v.max(0)[[0, 2]]))):
+                    continue
+                quads = v.reshape(-1, 4, 3)
+                i1, i2 = tree.query(sh.linestrings(quads[:, :2, :][:, :, [0, 2]]))
+                for i in np.unique(i1):
+                    a, b, c, d = quads[i].astype("d")
+                    k = poskey(a[[0, 2]], b[[0, 2]])
+                    if k not in needed:
+                        continue
+                    maps[k].append(
+                        [file, name, int(i), a, b, c, d, ix[2 * i : 2 * i + 2] - 4 * i]
+                    )
+    return maps
+
+
+needed = extract()
+maps = scan(needed)
+import base64
+
+
+def encoded(verts, fmt="<f4"):
+    return base64.b64encode(np.asarray(verts, dtype=fmt).tobytes()).decode()
+
+
+def kai(pt):
+    x, z = np.subtract(pt, [2260, -3450])
+    s = 0.720833 * x + 0.693109 * z
+    t = -0.693109 * x + 0.720833 * z
+    return (
+        (-530 < s < 845 and -600 < t < 280)
+        or (-42 < s < 3425 and abs(t) < 134)
+        or (80 < s < 320 and -750 < t < -550)
+    )
+
+
+def pack(x, z, x2, z2, y, t):
+    return (poskey((x, z), (x2, z2)), y, t)
+
+
+lookup = {}
+for key, vals in needed.items():
+    for j, a, b, bot, top, h, cuts in vals:
+        lookup[key, bot, top] = j
+coll = defaultdict(list)
+for pn in ("walls", "ranges_walls"):
+    data = hkd(pn)
+    i = 0
+    while i < len(data):
+        x, z, n = struct.unpack_from("<hhI", data, i)
+        i += 8
+        tris = np.frombuffer(data, "<f4", n // 4, i).reshape(-1, 3, 3)
+        i += n
+        tri = tris.astype("d")
+        pos = tri[:, :, [0, 2]]
+        a, b, c = pos[:, 0], pos[:, 1], pos[:, 2]
+        same = (a == b).all(1)
+        a[same] = c[same]
+        for m in np.where(np.isin(tri[:, :, 1].max(1), [k[2] for k in lookup]))[0]:
+            k = poskey(a[m], b[m]), tri[m, :, 1].min(), tri[m, :, 1].max()
+            if k in lookup:
+                coll[k].append((pn, str(x) + "," + str(z), m, len(tris)))
+shells = load("grounded_shells")
+deck = load("decks")
+under = {
+    str(i): deck[str(rowmap[tuple(p)][5])]
+    for i, p in enumerate(shells)
+    if tuple(p) in rowmap and str(rowmap[tuple(p)][5]) in deck
+}
+index = {
+    tuple(sorted(map(tuple, np.array(row).reshape(-1, 2)))): i
+    for i, row in enumerate(shells)
+}
+plan = {
+    "mesh": {},
+    "walls": {},
+    "ranges_walls": {},
+    "solids": {},
+    "under": under,
+    "occlusion": [],
+}
+extra = defaultdict(list)
+reasons = Counter()
+portals = []
+
+
+def point(p, y):
+    return [p[0], y, p[1]]
+
+
+def quad(a, b, y, h):
+    p, q, u, v = point(a, y), point(b, y), point(b, h), point(a, h)
+    return [p, q, u, p, u, v]
+
+
+def trims(a, b, cuts):
+    start = 0.0
+    for s, t in cuts:
+        if s > start + 0.0001:
+            yield start, s, False
+        yield s, t, True
+        start = t
+    if start < 0.9999:
+        yield start, 1.0, False
+
+
+def polygon_parts(geom):
+    return [
+        p for p in sh.get_parts(geom) if p.geom_type == "Polygon" and p.area > 0.005
+    ]
+
+
+def build(j, rem, hole, ceiling, ports):
+    if tags.get(polykey(ls[j][0]), [None] * 6)[5] == 184284415:
+        return "removed"
+    poly, low, top, ids, span = ls[j]
+    if any(kai(a) for a in poly.exterior.coords):
+        return "airport"
+    if (ceiling - low > 17 and j != 431) or any(
+        len(q.interiors) > 0 for q in polygon_parts(hole)
+    ):
+        return "layer"
+    rows = []
+    for a, b in segments(poly):
+        k = poskey(a, b)
+        for owner, v1, v2, bot, yt, c, cut in needed.get(k, []):
+            if owner != j:
+                continue
+            shell = coll[k, low, top]
+            if not shell or len(shell) % 2:
+                return "collision"
+            vis = [
+                m
+                for m in maps[k]
+                if abs(m[5][1] - top) < 0.05 and m[3][1] < min(ceiling - 0.4, low + 1.5)
+            ]
+            if len(vis) != 1:
+                return "mesh"
+            f, kind, i, p, q, u, v, ix = vis[0]
+            if f in ("territory/b1586.hkm", "territory/b1108.hkm"):
+                return "airport"
+            if tuple(p[[0, 2]]) != a:
+                cut = [[1 - t, 1 - s] for s, t in reversed(cut)]
+            rows.append((shell, f, kind, i, p, q, cut))
+    if not rows:
+        return "empty"
+    f = rows[0][1]
+    base = plan["mesh"].setdefault(f, {"facade": []})
+    keys = set()
+
+    def faces(cell, verts):
+        cell["add"].extend(verts)
+
+    for shell, file, kind, i, p, q, cut in rows:
+        assert file == f and kind == "facade"
+        record = [i, *p, *q, ceiling, cut]
+        base["facade"].append(record)
+        for pn, tile, m, n in shell:
+            obj = plan[pn].setdefault(tile, {"size": n, "omit": [], "add": []})
+            obj["omit"].append(int(m))
+        for pn, tile in {(a, b) for a, b, _, _ in shell}:
+            obj = plan[pn][tile]
+            keys.add((pn, tile))
+            a, b = p[[0, 2]], q[[0, 2]]
+            for s, t, up in trims(a, b, cut):
+                faces(
+                    obj,
+                    quad(a + s * (b - a), a + t * (b - a), ceiling if up else low, top),
+                )
+
+    def inner(tris, code):
+        for p in tris:
+            extra[f].append([*p, code])
+
+    # Return faces of the reveal, including plinth and a continuous soffit.
+    innerfaces = []
+    polygons = polygon_parts(hole)
+    for part in polygons:
+        for triangle in sh.get_parts(sh.constrained_delaunay_triangles(part)):
+            tri = [point(p, ceiling) for p in list(triangle.exterior.coords)[:3]]
+            inner(tri, 0)
+            innerfaces.extend(tri)
+        for a, b in segments(part):
+            line = sh.LineString([a, b])
+            if line.length < 0.003:
+                continue
+            ext = line.interpolate(0.5, normalized=True).distance(poly.boundary) < 0.002
+            if ext:
+                # Narrow lintel below the spandrel, tucked under the wall.
+                n = (np.array(b) - a) / line.length
+                d = np.array([-n[1], n[0]]) * 0.19
+                if not part.covers(sh.Point((np.array(a) + b) * 0.5 + d)):
+                    d = -d
+                inner(
+                    [point(q, ceiling - 0.025) for q in [a, b, b + d, a, b + d, a + d]],
+                    4,
+                )
+                continue
+            innerfaces.extend(quad(a, b, low, ceiling))
+            for y1, y2, code in [
+                (low, ceiling - 4.65, 1),
+                (ceiling - 4.65, ceiling - 4.53, 2),
+                (ceiling - 4.53, ceiling - 0.42, 3),
+                (ceiling - 0.42, ceiling - 0.34, 4),
+                (ceiling - 0.34, ceiling, 1),
+            ]:
+                if y2 > y1:
+                    inner(quad(a, b, y1, y2), code)
+    # Only the cells hosting a cut wall need the new short returns.
+    for pk, cell in keys:
+        faces(plan[pk][cell], innerfaces)
+    ident = index.get(polykey(poly))
+    if ident == None and f.startswith("blocks/"):
+        # A facade may split a straight edge at a detail vertex.
+        for i, row in enumerate(shells):
+            if not poly.envelope.buffer(0.1).covers(sh.Point(row[:2])):
+                continue
+            if (
+                poly.symmetric_difference(sh.Polygon(np.array(row).reshape(-1, 2))).area
+                < 0.75
+            ):
+                ident = i
+                break
+    if ident != None:
+        plan["solids"][str(ident)] = [
+            ceiling,
+            [
+                np.array(q.buffer(0.04, join_style="mitre").exterior.coords)[:-1]
+                .round(4)
+                .ravel()
+                .tolist()
+                for q in polygons
+            ],
+        ]
+    for a in ports:
+        portals.append([j, *r[a, 1:5], ceiling, *r[a, 7:11], f])
+    return "done"
+
+
+done = []
+for j, params in out.items():
+    reason = build(j, *params)
+    reasons[reason] += 1
+    if reason == "done":
+        done.append(j)
+    if j in (384, 458, 431, 517, 512, 796, 797, 204):
+        print("key", j, reason)
+print(reasons, len(portals), len(plan["solids"]), len(plan["under"]))
+for f, data in plan["mesh"].items():
+    data["lining"] = encoded(extra[f])
+for pn in ("walls", "ranges_walls"):
+    for tile, data in plan[pn].items():
+        data["add"] = encoded(data["add"])
+        data["omit"] = sorted(data["omit"])
+# Old opaque proxy walls must not occlude the newly visible street beyond.
+vis = np.frombuffer(hkd("visibility"), "<f4").reshape(-1, 4, 3)
+tree = sh.STRtree([out[j][1].buffer(0.25) for j in done])
+pairs = tree.query(sh.linestrings(vis[:, :2, :][:, :, [0, 2]]), predicate="intersects")
+for i in np.unique(pairs[0]):
+    y = max(out[done[t]][2] for t in pairs[1, pairs[0] == i])
+    if y > vis[i, :, 1].min():
+        plan["occlusion"].append([int(i), float(y)])
+raw = json.dumps(plan, separators=(",", ":")).encode()
+(target / "street_passages.hkd").write_bytes(
+    struct.pack("<I", len(raw)) + zlib.compress(raw, 9)
+)
+print(
+    "manifest",
+    len(raw),
+    len(zlib.compress(raw, 9)),
+    len(plan["mesh"]),
+    len(plan["occlusion"]),
+)
+(target / "mouths.json").write_text(json.dumps(portals, separators=(",", ":")))
+
+
+# The Lok Fu setback has two additional probes at the former walls.
+for i in np.where(np.isin(r[:, 0], [163818, 165297]))[0]:
+    portals.append([384, *r[i, 1:5], 60.0, *r[i, 7:11], "blocks/3_-9.hkm"])
+with (target / "street_mouths.csv").open("w", encoding="utf8", newline="") as f:
+    f.write("case,x,z,span,y,ceiling,x0,z0,x1,z1,tile\n")
+    for j, *rest in portals:
+        f.write(
+            str(j)
+            + ","
+            + ",".join(f"{v:.4f}" for v in rest[:-1])
+            + ","
+            + rest[-1]
+            + "\n"
+        )

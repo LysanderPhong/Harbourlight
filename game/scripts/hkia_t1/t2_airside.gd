@@ -42,10 +42,12 @@ func install(w):
   w.box(Vector3(-637.+16.*i,.048,-325.),Vector3(.039,.005,372.),"55575a")
  for i in 23:
   w.box(Vector3(-533.,.048,-145.-16.*i),Vector3(220.,.005,.039),"55575a")
- for v in [[-356.,-411.,-356.,-489.],[-356.,-489.,-596.,-489.],[-596.,-489.,-596.,-158.],[-596.,-158.,-508.,-158.]]:
+ for v in [[-356.,-411.,-356.,-489.],[-356.,-489.,-596.,-489.],[-596.,-489.,-596.,-158.],[-596.,-158.,-515.5,-158.]]:
   var a=Vector3(v[0],.066,v[1])
   var b=Vector3(v[2],.066,v[3])
   w.lane(a,b)
+ # End the lane four metres short of the pier wall with a stop bar.
+ w.box(Vector3(-512.6,.098,-158.),Vector3(.32,.012,7.86),"f9f6e7",w.PANEL)
  for x in [-596.,-356.]:
   w.panel(Vector3(x,4.89,-473.),8.8,"登機閘   301 – 304    "+("→" if x< -400. else "←"),"T2    /    Aircraft stands",0.,GOLD,1.48,NAVY)
   for side in [-1.,1.]:
@@ -140,7 +142,8 @@ func stand(w,i):
   for dz in [27.,27.39]:w.box(Vector3(-550.,.06,z+side*dz),Vector3(81.,.012,.206),"f4f4e7" if dz==27. else "c54633")
   var dx=4.85*side
   w.field.equipment(w.field.apron_objects,jet.transform.translated_local(Vector3(dx,.5,17.)),Vector3(2.8,3.,4.9))
-  var car=Vector3(-552.,.06,z+side*22.)
+  # Stand 301 borders the service road. Park the cart beyond its footway.
+  var car=Vector3(-552.,.06,-148.5 if i==0 and side>0. else z+side*22.)
   var key="tractor" if side<0. else "carriage"
   w.field.bank.instance("gse_"+key,w.field,car,-PI*.5,Vector3.ONE,2)
   barrier(w,car,Vector3(3.52,1.71,1.91))

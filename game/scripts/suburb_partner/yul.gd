@@ -9,7 +9,7 @@ func build(b):
  transfer(b)
  b.path(Vector2(-9,0),Vector2(-14,-34),3.6,"bab5a7",RED)
  b.path(Vector2(-14,-48),Vector2(-20,-66),3.6,"cca982",RED)
- b.crosswalk(-14,-41.5,.08,8.4)
+ b.crosswalk(-13.81,-39.16,-.144,6.7,8,[Vector3(1.8868,1.8871,1.8874),Vector3(1.8884,1.8884,1.8885)])
  b.signboard(-9,-4,.67,"舊墟方向   ↑","KAU HUI    /    朗日路",RED,"元朗站    B   ↖")
  b.signboard(-17,-32,.06,"舊墟方向   ↑","過路處    CROSSING",RED,"元朗站   ↑")
  b.signboard(-12,-51,.1,"餅家    ↖","鮮果   /   茶餐廳",RED,"元朗站   ↗")
@@ -57,7 +57,7 @@ func build(b):
 func transfer(b):
  b.signboard(-11,3.4,1.95,"元朗站  B   ↗","輕鐵  /  形點   →",JADE,"舊墟方向   ↖")
  b.signboard(10,1,-1.48,"輕鐵   •   形點   ↑","LIGHT RAIL   /   YOHO",JADE,"元朗站   B   ↑")
- b.crosswalk(34,1.1,-1.57,9.2)
+ b.crosswalk(31.25,-4.93,.863,6.7,8,[Vector3.ONE*1.8887,Vector3.ONE*1.8887])
  b.signboard(46,5.48,-1.6,"輕鐵元朗站   ↑","LIGHT RAIL",RED,"B  出口    ↑")
  b.signboard(84,5.55,-1.55,"形點 II    ↑","YOHO MALL   /   E",JADE,"B 出口    ↑")
  b.at(158,6.98,PI)

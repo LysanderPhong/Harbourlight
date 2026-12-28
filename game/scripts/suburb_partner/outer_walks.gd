@@ -196,7 +196,7 @@ func arcade():
  trail([[.15,5],[-2.72,23],[-5.77,41]],"cb8961",2.19)
  trail([[4,55.34],[-106,36.63]],"cb8961",2.18)
  ground(-3.21,47.34,-.168)
- k.crosswalk(k.frame.origin.x,k.frame.origin.z,yaw-.168,9.)
+ k.crosswalk(k.frame.origin.x,k.frame.origin.z,yaw-.171,6.7,8,[Vector3(1.8755,1.8751,1.8769),Vector3(1.8616,1.8615,1.8628)])
  # Folded market hoods and pendant lanterns. The projecting edge stays
  # behind the moving traffic. Alternate stall widths break up the long wall.
  for start in [-10,-41,-72]:

@@ -7,7 +7,9 @@ var data=PackedByteArray()
 var blocks={}
 var meshes={}
 var recent=[]
+var suburban=preload("res://scripts/street_kerbs.gd").new()
 func build():
+ suburban.load_index()
  var src=FileAccess.get_file_as_bytes("res://world/curbstones.hkd")
  data=src.slice(4).decompress(src.decode_u32(0),FileAccess.COMPRESSION_DEFLATE)
  var ptr=0
@@ -19,6 +21,7 @@ func build():
   blocks[key]=ptr
   ptr+=BYTES+nv*20+ni*4
 func piece(key:Vector2i,holder:Node,material:Material):
+ suburban.piece(key,holder,material)
  if not blocks.has(key):return
  if not meshes.has(key):
   var start=blocks[key]

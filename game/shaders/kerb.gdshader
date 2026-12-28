@@ -18,6 +18,7 @@ void fragment(){
  bool vertical=UV.x>2.5;
  bool kerbstone=UV.x>1.5;
  vec3 n=normalize(cross(dFdy(world),dFdx(world)));
+ if(UV.x>3.5)vertical=abs(n.y)<.64;
  vec3 eye=CAMERA_POSITION_WORLD-world;
  n=dot(n,eye)>.0?n:-n;
  vec2 xy=vec2(world.x*.805-world.z*.593,world.x*.593+world.z*.805);

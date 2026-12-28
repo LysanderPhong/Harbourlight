@@ -2,6 +2,7 @@ extends RefCounted
 # Street-level pedestrian network. Each directed CSR link was checked
 # against the road, rail, building, parking and street furniture geometry.
 const BIN=24.
+const Clearance=preload("res://scripts/walk_clearance.gd")
 var point:PackedVector2Array
 var offsets:PackedInt32Array
 var neighbors:PackedInt32Array
@@ -37,23 +38,119 @@ func setup(d):
  sector=raw.slice(off).to_int32_array()
  assert(point.size()==count and sector.size()==count and offsets[-1]==neighbors.size())
 
+ for id in Clearance.MOVES:
+  var fix:Vector4=Clearance.MOVES[id]
+  if id<point.size() and point[id].distance_squared_to(Vector2(fix.x,fix.y))<.000001:
+   point[id]=Vector2(fix.z,fix.w)
+ reconcile()
+
+# At the edge of the inner road survey, a few outer pavement links run
+# through older city blocks. Reconcile those bins with the live street
+# height and footprints once. Keep the CSR and the sector IDs intact.
+# Rects are in 24 m bins from the FW01/grounded_shells overlap audit.
+const SEAMS=[
+ Rect2i(-153,-203,1,1),Rect2i(-144,-196,3,5),Rect2i(-138,-199,1,2),
+ Rect2i(-133,-194,1,1),Rect2i(-122,-192,3,1),Rect2i(-64,-197,1,1),
+ Rect2i(-60,-193,1,1),Rect2i(-11,-197,3,3),Rect2i(7,-195,2,2),
+ Rect2i(10,-199,2,1),Rect2i(16,-200,7,8),Rect2i(33,-193,1,1),
+ Rect2i(69,-205,2,2),Rect2i(73,-201,6,5),Rect2i(83,-197,2,2),
+ Rect2i(96,-202,1,2),Rect2i(119,-201,6,7),Rect2i(138,-197,2,2),
+ Rect2i(148,-201,1,1),Rect2i(151,-193,2,2),Rect2i(156,-196,3,5),
+ Rect2i(342,-57,4,8),Rect2i(-37,135,1,2),Rect2i(269,143,1,1),
+ Rect2i(273,143,2,2),Rect2i(285,136,6,9),Rect2i(303,133,1,2),
+ Rect2i(336,138,1,1),Rect2i(337,134,5,5)]
+var blocked={}
+var blocked_link={}
+
+func reconcile():
+ blocked.clear()
+ blocked_link.clear()
+ for pair in Clearance.PINCHES:
+  if pair.y>=point.size():continue
+  for id in [pair.x,pair.y]:
+   for j in range(offsets[id],offsets[id+1]):
+    if neighbors[j]==pair.x+pair.y-id:blocked_link[j]=true
+ # These three ground-level facades are in walls.hkd but missing
+ # from grounded_shells. Do not close the street under raised decks.
+ var extra=[]
+ for tile in ["4,-26","16,-27","38,18"]:
+  for b in city.buildings.get(tile,{}).get("b",[]):
+   if int(b[5]) not in [186786771,263472368,247200862]:continue
+   var poly=PackedVector2Array()
+   var bounds=Rect2(Vector2(b[6][0],b[6][1]),Vector2.ZERO)
+   for j in range(0,b[6].size(),2):
+    var p=Vector2(b[6][j],b[6][j+1])
+    poly.append(p)
+    bounds=bounds.expand(p)
+   extra.append([bounds,poly,b[2]])
+ var candidates={}
+ for pair in Clearance.PINCHES:
+  for id in [pair.x,pair.y]:
+   if id<point.size():candidates[id]=city.grounded(point[id].x,point[id].y)
+ for rect in SEAMS:
+  for z in range(rect.position.y,rect.end.y):
+   for x in range(rect.position.x,rect.end.x):
+    var span:Vector2i=ranges.get(2048+x+(2048+z)*4096,Vector2i.ZERO)
+    for i in range(span.x,span.x+span.y):
+     var n=sector[i]
+     var p=point[n]
+     var at=city.grounded(p.x,p.y)
+     candidates[n]=at
+     if city.in_shell(at):
+      blocked[n]=true
+      continue
+     for f in extra:
+      if at.y<f[2] and f[0].has_point(p) and Geometry2D.is_point_in_polygon(p,f[1]):
+       blocked[n]=true
+       break
+ # A concave corner may clip a link even if both ends are free.
+ # The graph stores both directions. Test the interior once per pair.
+ for n in candidates:
+  if blocked.has(n):continue
+  var a:Vector3=candidates[n]
+  for j in range(offsets[n],offsets[n+1]):
+   var k=neighbors[j]
+   if k<=n or not candidates.has(k) or blocked.has(k):continue
+   var b:Vector3=candidates[k]
+   if city.in_shell(a.lerp(b,.5)) or city.in_shell(a.lerp(b,.25)) or city.in_shell(a.lerp(b,.75)):
+    blocked_link[j]=true
+    for r in range(offsets[k],offsets[k+1]):
+     if neighbors[r]==n:blocked_link[r]=true
+ # Never snap a player or start an NPC on an isolated point.
+ for n in candidates:
+  if blocked.has(n):continue
+  var open=false
+  for j in range(offsets[n],offsets[n+1]):
+   if blocked.has(neighbors[j]) or blocked_link.has(j):continue
+   open=true
+   break
+  if not open:blocked[n]=true
+
 func cell(p:Vector2)->int:
  return 2048+floori(p.x/BIN)+(2048+floori(p.y/BIN))*4096
 
-func nearest(p:Vector2,radius:float,avoid=-1)->int:
+func nearest(p:Vector2,radius:float,avoid=-1,allow_detour=false)->int:
  var base=cell(p)
  var best=radius*radius
  var node=-1
- for z in [-4096,0,4096]:
-  for dx in [-1,0,1]:
+ var obstructed=false
+ var reach=ceili(radius/BIN)
+ for z in range(-reach*4096,(reach+1)*4096,4096):
+  for dx in range(-reach,reach+1):
    var span:Vector2i=ranges.get(base+z+dx,Vector2i.ZERO)
    for i in range(span.x,span.x+span.y):
     var n=sector[i]
     if n==avoid:continue
     var dist=point[n].distance_squared_to(p)
     if dist<best:
+     if blocked.has(n):
+      obstructed=true
+      continue
      best=dist
      node=n
+ # Only extend map endpoints rejected at a real shell. Never widen
+ # a station/shop connection or NPC recovery across the street.
+ if node<0 and allow_detour and obstructed:return nearest(p,2.5*BIN,avoid)
  return node
 
 func pick(p:Vector3,first:bool,near:bool)->int:
@@ -66,6 +163,7 @@ func pick(p:Vector3,first:bool,near:bool)->int:
   var span:Vector2i=ranges.get(cell(center),Vector2i.ZERO)
   if not span.y:continue
   var id=sector[randi_range(span.x,span.x+span.y-1)]
+  if blocked.has(id):continue
   var dist=point[id].distance_to(base)
   if dist>=close and dist<=far:return id
  return -1
@@ -89,7 +187,7 @@ func lane(start:int,direction:Vector2,avoid=-1,limit=126.):
   var best=-INF
   for i in range(offsets[node],offsets[node+1]):
    var k=neighbors[i]
-   if chosen.has(k):continue
+   if chosen.has(k) or blocked.has(k) or blocked_link.has(i):continue
    var diff=point[k]-pos
    var along=diff.normalized()
    var head=previous.dot(along)
