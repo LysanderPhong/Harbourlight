@@ -140,6 +140,7 @@ func _ready():
  arrival=JSON.parse_string(FileAccess.get_file_as_string("res://world/arrival.hkd"))
  var arrival13=preload("res://scripts/hkia_t1/kai_tak.gd").at(180.,0.,-439.)
  arrival[13]=["启德机场","Kai Tak Airport",arrival13.x,arrival13.z,-.805]
+ arrival.append(["元朗青岭苑","Ching Ling Court",-14810.,-16541.,-2.897])
  if not test_run:
   last_save=resume_file(SAVE_FILE,EARLIER_SAVE)
   quality=clampi(int(last_save.get("quality",quality)),0,2)
@@ -795,6 +796,7 @@ func visit(index:int):
  atlas.set_point(Vector2.ZERO,point_way)
  sound.cue("ticket")
  if index in [18,19,21]:notice("按 E 进楼，再按 Q "+("前往天台，也可以按 F 去办公室" if index==18 else "坐下用餐"),3.2)
+ elif index==23:notice("元朗青岭苑   ·   楼门前 F 选层，E 进屋",4.1)
  elif index in [20,22]:notice(r[0]+"   ·   按 E 进楼",3.1)
  else:notice("已到达   "+r[0])
  tutorial=0.
@@ -871,6 +873,7 @@ func respawn_car():
 func f_key():
  if boarding.busy:return
  if avatar.balance.active:return
+ if explore.Estate.select_floor(explore):return
  if explore.hotel.available and not explore.hotel.floor_open:
   explore.hotel.front(explore)
   return

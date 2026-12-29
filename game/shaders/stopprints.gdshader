@@ -25,6 +25,7 @@ void fragment(){
   float ink=texture(lettering,(slot.xy+uv)/vec2(9.,60.)).r;
   float coverage=smoothstep(.5-clamp(fwidth(ink)*.603,.029,.401),.5+clamp(fwidth(ink)*.603,.029,.401),ink);
   vec3 pale=vec3(.972,.959,.826);
+  if(slot.y>=60.)coverage=0.;
   rgb=mix(vec3(.0082,.027,.034),pale,coverage);
   glow=pale*coverage*(.137+.737*night);
  }else if(face>3.5){

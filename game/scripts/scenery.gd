@@ -104,11 +104,13 @@ func build(d,b,q:int):
  city=d
  bank=b
  lod=q
+ bank.fixtures.apply_zones(city.zones)
  bank.mats.terrain.set_shader_parameter("bank_detail",bank.tex("rocky_terrain_02_diff.jpg"))
  for pack in ["walls","ranges_walls","walk_edges","district_shell","garden_shell","parks_shell","ridge_shell"]:
   if pack=="district_shell":
    var shops={}
    index_shell_pack(city.region.inflate(pack),shops)
+   bank.fixtures.align_shell(shops)
    preload("res://scripts/traffic_clearance.gd").arcade_walls(shops)
    for cell in shops:
     if shell_data.has(cell):shell_data[cell].append_array(shops[cell])
@@ -439,6 +441,8 @@ func load_cell(k:Vector2i,streamed:bool=false):
  area.add_child(sb)
  var destructible=[]
  if k==Vector2i(26,6):rail_arcade(area,sb)
+ if k==Vector2i(-83,-92):preload("res://scripts/yuen_estate.gd").court(self,area,sb)
+ if k==Vector2i(-83,-93):preload("res://scripts/yuen_park.gd").install(city,area)
  if k==Passage.CELL and has_passage:
   var passage=Passage.new()
   area.add_child(passage)
@@ -520,7 +524,7 @@ func load_cell(k:Vector2i,streamed:bool=false):
      var post_id=props.fixture_id(kind,pos)
      if kind=="lamp":places[k].append([pos+facing*2.96+Vector3.UP*7.17,Color("ffe3b9"),15.44,1.31,post_id])
      else:places[k].append([pos+Vector3.UP*4.1,Color("ffdbac"),10.79,1.,post_id])
-   if kind=="lamp" and lod>0:
+   if kind=="lamp" and lod>0 and not bank.fixtures.unadorned.has(Vector2(pos.x,pos.z)):
     var variation=posmod(roundi(pos.x*67.+pos.z*131.),13)
     if variation<5:
      var prop_pos=pos+Vector3(facing.z,0,-facing.x)*.841
@@ -533,6 +537,12 @@ func load_cell(k:Vector2i,streamed:bool=false):
    if kind=="bench":
     props.fixture(kind,pos,yaw,ext,Vector3(1.88,.71,.49),sb,batches,destructible)
     continue
+   elif kind=="stop_flag":
+    bank.fixtures.prepare_flag(bank)
+    add_box(sb,pos+Vector3.UP*1.307,Vector3(.145,2.66,.145),yaw)
+    add_box(sb,pos+facing*.078+Vector3.UP*1.631,Vector3(.559,.89,.094),yaw)
+    add_batch(batches,kind,pos,yaw,Vector3.ONE)
+    continue
    elif kind=="busstop":
     var axis=Vector3(facing.z,.0,-facing.x)
     places[k].append([pos+facing*.36+Vector3.UP*2.308,Color("fff0d4"),4.48,1.51])
@@ -544,6 +554,8 @@ func load_cell(k:Vector2i,streamed:bool=false):
     add_box(sb,pos+facing*.985+Vector3.UP*2.412,Vector3(4.571,.401,.117),yaw)
     add_batch(batches,"hkshelter",pos,yaw,Vector3.ONE)
     preload("res://scripts/campaigns.gd").shelter(area,pos,yaw,facing)
+    if preload("res://scripts/yuen_estate.gd").local_stop(pos):
+     preload("res://scripts/yuen_estate.gd").stop_names(area,pos,yaw)
     continue
    elif kind.begins_with("station"):
     add_box(sb,pos-facing*.58+Vector3.UP*1.41,Vector3(4.78,2.82,4.44),yaw)
@@ -645,15 +657,18 @@ func render_batch(area:Node3D,model:String,list:Array)->Array:
   var mm=MultiMesh.new()
   mm.transform_format=MultiMesh.TRANSFORM_3D
   mm.mesh=bank.model(model+"d" if low else model)
-  if model in ["hkhead","hkshelter"]:mm.use_custom_data=true
+  if model in ["hkhead","hkshelter","stop_flag"]:mm.use_custom_data=true
   mm.instance_count=list.size()
   for j in list.size():
    mm.set_instance_transform(j,list[j])
    if model=="hkhead":
     var moment=city.crossings.at(list[j].origin)
     mm.set_instance_custom_data(j,Color(moment/34.,.0,.0,1.))
-   elif model=="hkshelter":
-    mm.set_instance_custom_data(j,city.crossings.shelter(list[j].origin))
+   elif model in ["hkshelter","stop_flag"]:
+    var ink=city.crossings.shelter(list[j].origin)
+    if model=="hkshelter" and preload("res://scripts/yuen_estate.gd").local_stop(list[j].origin):
+     ink.g=1. # Reserve row 60 for individually lettered stop names.
+    mm.set_instance_custom_data(j,ink)
   var node=MultiMeshInstance3D.new()
   node.multimesh=mm
   if detail and n==2:

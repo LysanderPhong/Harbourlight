@@ -47,7 +47,7 @@ func include(kind:String,center:Vector3,yaw:float,scale:Vector3,body:StaticBody3
   var key=Vector3i(roundi(pos.x*100.),roundi(pos.z*100.),TYPES.find(kind))
   var size=scale if not rail else Vector3(span/2.60,1.,1.)
   if rail:scene.add_batch(batches,"railfoot",pos,yaw,size)
-  elif scene.lod>0:scene.add_batch(batches,"treewell",pos,yaw,size)
+  elif scene.lod>0 and not b.fixtures.unadorned.has(Vector2(pos.x,pos.z)):scene.add_batch(batches,"treewell",pos,yaw,size)
   if scars.has(key):
    if not rail:scene.add_batch(batches,"remain_"+kind,pos,yaw,size)
    continue

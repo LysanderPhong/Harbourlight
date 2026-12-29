@@ -100,6 +100,11 @@ func dimensions(row:Array,building:Array,ground:float):
  wide=clampf(.5*footprint*sqrt(ratio),4.17,23.45)
  depth=clampf(.5*footprint/sqrt(ratio)+1.42,5.83,22.37)
  if frontage!=Vector2.ZERO:
+  # Leave room for shops and services, but give long commercial blocks
+  # a real reception hall aligned with the long side of their footprint.
+  if area>1200.:
+   wide=maxf(wide,minf(frontage.x*.285,30.))
+   depth=maxf(depth,minf(frontage.y*.302,29.))
   wide=minf(wide,maxf(4.17,frontage.x*.462))
   depth=minf(depth,maxf(5.83,frontage.y*.462))
  high=clampf(3.238+sqrt(area)*.066+tower*.016,3.134,15.38)
@@ -587,7 +592,7 @@ func express_index()->int:
 
 func choose_floor():
  g.open_panel("lift")
- g.hud.choice=express_index()
+ g.hud.choice=options[express_index()][1]-1
 
 func hints()->String:
  if up():return "沿玻璃栏杆前往楼梯    ·    下楼乘电梯"
@@ -628,14 +633,23 @@ func interact():
   use()
  elif local().z>depth-2.6 and absf(local().x)<2.37:e.leave()
  else:g.open_panel("guide")
+func tenant_at(storey:int)->int:
+ for express in options:
+  if express[1]==storey:return express[0]
+ return posmod(tag+storey+floori(storey/4.),3)
+
 func travel(n:int):
+ # F and the express buttons keep their old option indices.
+ travel_to(options[n][1] if n>=0 and n<options.size() else floors+1)
+
+func travel_to(storey:int):
  if not g.panel.is_empty():g.close_panel()
- if busy or not aboard():return
- if n<0 or n>=options.size():
+ if busy or not aboard() or storey<1 or storey>floors+1:return
+ if storey==floors+1:
   action()
   return
- tenant=options[n][0]
- floor_no=options[n][1]
+ tenant=tenant_at(storey)
+ floor_no=storey
  busy=true
  opening=false
  g.motion=Vector3.ZERO

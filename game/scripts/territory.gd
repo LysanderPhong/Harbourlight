@@ -124,6 +124,23 @@ func occlusion_at(city,center:Vector2i):
  for name in LIT_SURFACES:city.library.mats[name].set_shader_parameter("districts_centre",Vector2(center))
  publish_mask(city)
 
+var estate_light:Image
+
+func shade_image(k:int,data:PackedByteArray)->Image:
+ var tile=Image.create_from_data(384,384,false,Image.FORMAT_RGBA8,data)
+ if k!=838:return tile
+ # The two old 92 m podiums still darken the public footpath. Only patch
+ # the original survey, never overwrite a rebaked atlas or the whole tile.
+ if tile.get_pixel(245,32).to_rgba32()!=0x4c5e270f or tile.get_pixel(250,57).to_rgba32()!=0x26434f00:return tile
+ if estate_light==null:
+  var compressed=FileAccess.get_file_as_bytes("res://scripts/yul_838.hkd")
+  if compressed.is_empty():return tile
+  var patch=compressed.decompress(61*78*4,FileAccess.COMPRESSION_DEFLATE)
+  if patch.size()!=61*78*4:return tile
+  estate_light=Image.create_from_data(61,78,false,Image.FORMAT_RGBA8,patch)
+ tile.blit_rect(estate_light,Rect2i(0,0,61,78),Vector2i(225,13))
+ return tile
+
 func publish_shade(city):
  if shade_queue.is_empty() or shade_last_frame==Engine.get_process_frames():return
  shade_last_frame=Engine.get_process_frames()
@@ -135,7 +152,7 @@ func publish_shade(city):
   shadegrid.seek(item.x)
   var data=shadegrid.get_buffer(item.y).decompress(589824,FileAccess.COMPRESSION_DEFLATE)
   if data.size()!=589824:continue
-  atlas.update_layer(Image.create_from_data(384,384,false,Image.FORMAT_RGBA8,data),task.z)
+  atlas.update_layer(shade_image(task.y,data),task.z)
   field_layers[task.z]=task.y
   shade_mask[task.z/21]|=1<<(task.z%21)
   shade_uploads+=1
@@ -266,6 +283,7 @@ func put(city,key:String,k:int):
   else:
    node=city.static_mesh(PATH+key+".hkm",city.surface_root,layer,shade)
    if kind=="b":
+    if k==838:preload("res://scripts/yuen_estate.gd").new().install(city,node)
     roof_plant.install(node,key)
     node.set_instance_shader_parameter("hillside_lot",1.)
  node.name="HK_"+key

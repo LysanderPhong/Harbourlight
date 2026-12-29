@@ -1,4 +1,4 @@
-extends "res://scripts/hospitality.gd"
+extends "res://scripts/guest_layout.gd"
 const EDGES=[-11.2,-5.,3.18,13.02]
 const Fittings=preload("res://scripts/floor_interiors.gd")
 var home=0
@@ -13,7 +13,14 @@ var service=preload("res://scripts/room_service.gd").new()
 var reading_lights=[true,true,true]
 func build():
  home=Fittings.house(e)
- detail="12F    酒店客房层"
+ detail=str(e.hotel.floor_number)+"F    酒店客房层"
+ scheme=e.hotel.layout()
+ if scheme>=0:
+  floor_plan(self)
+  room_view()
+  sun=daylight()
+  adapt()
+  return
  bevel_panels=true
  trace_layout="guest12"
  deck(.0,Vector4(4.26,4.8,4.1,.682),"edcca4")
@@ -43,25 +50,26 @@ func build():
  sun=daylight()
  adapt()
 func bedroom(i):
- var x=e.hotel.AXES[i]
+ var x=axes[i]
+ var door_z=fronts[i]
  var family=(home+i)%Fittings.INKS.size()
  var tone=Fittings.INKS[family]
  var timber=Fittings.LACQUER[home]
- var a=EDGES[i]+.094
- var b0=EDGES[i+1]-.094
+ var a=edges[i]+.094
+ var b0=edges[i+1]-.094
  var w=b0-a
  for side in [-1.,1.]:
   var stop=x+side*.736
   var end=b0 if side>.0 else a
-  var at=Vector3((end+stop)*.5,1.774,.0)
+  var at=Vector3((end+stop)*.5,1.774,door_z)
   block(at,Vector3(absf(end-stop),3.545,.206),"c4ad8b",PANEL)
-  box(Vector3(stop,1.32,.052),Vector3(.083,2.64,.239),"453329",WOOD)
-  box(Vector3(stop,1.31,.182),Vector3(.026,2.62,.031),BRASS,METAL)
- block(Vector3(x,3.068,.0),Vector3(1.532,.923,.214),"69462b",WOOD)
- box(Vector3(x-1.21,1.621,.139),Vector3(.671,.382,.052),tone,PANEL)
- text3("120"+str(i+1),Vector3(x-1.21,1.62,.181),.18,PAPER,.0,.538)
- strip(Vector3(x-1.21,1.411,.142),Vector3(.65,.022,.047),"ffdc9a",1.945)
- strip(Vector3(x,2.65,.147),Vector3(1.413,.031,.045),"ffdc9a",2.4)
+  box(Vector3(stop,1.32,door_z+.052),Vector3(.083,2.64,.239),"453329",WOOD)
+  box(Vector3(stop,1.31,door_z+.182),Vector3(.026,2.62,.031),BRASS,METAL)
+ block(Vector3(x,3.068,door_z),Vector3(1.532,.923,.214),"69462b",WOOD)
+ box(Vector3(x-1.21,1.621,door_z+.139),Vector3(.671,.382,.052),tone,PANEL)
+ text3(str(e.hotel.room_number(i)),Vector3(x-1.21,1.62,door_z+.181),.18,PAPER,.0,.538)
+ strip(Vector3(x-1.21,1.411,door_z+.142),Vector3(.65,.022,.047),"ffdc9a",1.945)
+ strip(Vector3(x,2.65,door_z+.147),Vector3(1.413,.031,.045),"ffdc9a",2.4)
  var door=MeshInstance3D.new()
  var material=StandardMaterial3D.new()
  material.albedo_color=Color(timber)
@@ -70,7 +78,7 @@ func bedroom(i):
  door.mesh=BoxMesh.new()
  door.mesh.size=Vector3(1.462,2.621,.079)
  door.material_override=material
- door.position=Vector3(x,1.315,0.)
+ door.position=Vector3(x,1.315,door_z)
  door.layers=2
  add_child(door)
  portals.append(door)
@@ -98,8 +106,11 @@ func bedroom(i):
     drapes[i].append([node,side,w,middle,curtain])
   if side<0.:rod(Vector3(a,3.548,-11.051),Vector3(b0,3.548,-11.051),.023,BRASS)
   var xx=middle+side*(w*.5-.22)
-  box(Vector3(xx,3.414,-5.923),Vector3(.412,.253,11.64),"c9b495",WOOD)
-  strip(Vector3(xx-side*.212,3.429,-5.93),Vector3(.022,.058,11.593),"ffd694",2.618)
+  box(Vector3(xx,3.414,-5.923+door_z*.5),Vector3(.412,.253,11.64+door_z),"c9b495",WOOD)
+  strip(Vector3(xx-side*.212,3.429,-5.93+door_z*.5),Vector3(.022,.058,11.593+door_z),"ffd694",2.618)
+ if scheme>=0:
+  furnish(self,i,a,b0,family)
+  return
  # Alcove shower, vanity and luggage console flank an unobstructed entry.
  var bath=a+1.07
  block(Vector3(bath,1.386,-3.078),Vector3(2.14,2.772,.106),"b9b0a2",MARBLE)
@@ -249,17 +260,20 @@ func room_view():
  e.threshold=preload("res://scripts/threshold.gd").new()
  e.room.add_child(e.threshold)
  e.threshold.build(e,12,panorama,[3.64,-1])
+ if scheme>=0 and e.threshold.running:
+  e.threshold.centre.y+=e.hotel.view_height()-39.54
+  e.threshold.elevated=e.hotel.view_height()>3.
  g.air.threshold=e.threshold
 
 func room_id():
  var q=local()
- if q.z>-.219:return -1
- return 0 if q.x<EDGES[1] else 1 if q.x<EDGES[2] else 2
+ var i=0 if q.x<edges[1] else 1 if q.x<edges[2] else 2
+ return -1 if q.z>fronts[i]-.219 else i
 func tick(dt:float):
  total+=dt
  var q=local()
  var active_room=room_id()
- detail="12F    酒店客房层" if active_room<0 else "12F    120"+str(active_room+1)+"    "+e.hotel.NAMES[active_room]
+ detail=str(e.hotel.floor_number)+"F    "+("酒店客房层" if active_room<0 else str(e.hotel.room_number(active_room))+"    "+e.hotel.NAMES[active_room])
  for i in 3:
   for entry in drapes[i]:
    var row=entry[0]
@@ -267,16 +281,16 @@ func tick(dt:float):
    var target=entry[3]+entry[1]*(entry[2]*.5-.49-spread)
    row.position.x=move_toward(row.position.x,target,dt*2.32)
   for l in room_lamps[i]:l.light_energy=move_toward(l.light_energy,1.087 if reading_lights[i] else .013,dt*2.71)
-  var near=absf(q.x-e.hotel.AXES[i])<1.64 and absf(q.z)<2.65
-  portals[i].position.x=move_toward(portals[i].position.x,e.hotel.AXES[i]+(1.438 if near else 0.),dt*5.67)
+  var near=absf(q.x-axes[i])<1.64 and absf(q.z-fronts[i])<2.65
+  portals[i].position.x=move_toward(portals[i].position.x,axes[i]+(1.438 if near else 0.),dt*5.67)
 func fit(q:Vector3):
  var i=room_id()
- if i>=0 and q.z<.0:q.x=clampf(q.x,EDGES[i]+.16,EDGES[i+1]-.16)
- return Vector3(clampf(q.x,-10.97,12.8),clampf(q.y,.127,3.38),clampf(q.z,-11.46,4.112))
+ if i>=0 and q.z<fronts[i]:q.x=clampf(q.x,edges[i]+.16,edges[i+1]-.16)
+ return Vector3(clampf(q.x,-10.97,12.8),clampf(q.y,.127,3.38),clampf(q.z,-11.46,rear-.2))
 func label()->String:
  var id=room_id()
  if id<0:return "乘电梯回大堂"
- if id!=e.hotel.booked():return "入住  120"+str(id+1)+"    "+e.hotel.NAMES[id]
+ if not e.hotel.owns(id):return "入住  "+str(e.hotel.room_number(id))+"    "+e.hotel.NAMES[id]
  return "在房内休息"
 func hints()->String:
  if room_id()<0:return "走近门牌参观三间客房    ·    Q 返回大堂"
@@ -287,10 +301,10 @@ func hints()->String:
 func interact():
  var id=room_id()
  if id<0:e.hotel.move(e,false)
- elif id!=e.hotel.booked():
-  e.hotel.reservations[e.hotel.address]=id
+ elif not e.hotel.owns(id):
+  e.hotel.reserve(id)
   g.sound.cue("chime")
-  g.notice("已入住  120"+str(id+1)+"    "+e.hotel.NAMES[id])
+  g.notice("已入住  "+str(e.hotel.room_number(id))+"    "+e.hotel.NAMES[id])
  else:
   e.hotel.rested+=1
   g.fade_in(.82)

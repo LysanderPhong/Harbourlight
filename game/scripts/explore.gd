@@ -13,6 +13,12 @@ var b
 var room:Node3D
 const Venue=preload("res://scripts/venue.gd")
 var venue=""
+var market_level=0
+const Estate=preload("res://scripts/yuen_estate.gd")
+var estate_id=-1
+var estate_level=2
+var estate_window=Vector3.ZERO
+var estate_yaw=PI
 var souvenirs={}
 var hotel=preload("res://scripts/registration.gd").new()
 var current=-1
@@ -173,6 +179,7 @@ func probe(p:Vector3,force=false):
    poi=i
  door=null
  if in_car:return
+ if Estate.probe(self,p):return
  var auto_door=city.on_threshold(pp)
  if auto_door>=0 and (poi<0 or best>1.238):
   poi=-1
@@ -448,6 +455,7 @@ func enter(idx:int,place:String):
  back_position=g.player.position
  back_yaw=g.yaw
  back_pitch=g.pitch
+ market_level=0
  building_data=door if door!=null else []
  # Both automatic and manual entry pass through this point. Never classify
  # a transport arrival using an old door from a previous street.
@@ -571,6 +579,16 @@ func mount_room(node):
  room.add_child(node)
  node.setup(self)
 
+func change_market_level(n:int):
+ if venue!="mall" or current!=1 or not is_instance_valid(interior) or suites.tag==Gallery.MUSEA:return
+ if n<0 or n>=interior.level_count or n==market_level:return
+ market_level=n
+ g.sound.cue("chime",-6.)
+ make_room(1)
+ interior.position_player()
+ g.fade_in(.22)
+ g.notice(interior.detail)
+
 func switch_musea(show:bool):
  if current!=1 or suites.tag!=Gallery.MUSEA or ride_id>=0 or exhibit==show:return
  exhibit=show
@@ -612,8 +630,14 @@ func make_room(idx:int):
  room=Node3D.new()
  add_child(room)
  room.position=ORIGIN
+ if idx==1 and suites.tag>=Estate.FIRST and suites.tag<Estate.FIRST+Estate.BLOCKS.size():
+  mount_room(preload("res://scripts/estate_home.gd").new())
+  return
  if hotel.floor_open and hotel.available:
   mount_room(preload("res://scripts/guest_floor.gd").new())
+  return
+ if idx==2 and hotel.available and not hotel.landmark and hotel.building_id>0 and not suites.active():
+  mount_room(preload("res://scripts/guest_lobby.gd").new())
   return
  if idx==1 and suites.upper_floor and city.fronts.has(suites.tag) and building_data.size()>=6:
   mount_room(preload("res://scripts/office_floor.gd").new())
@@ -630,8 +654,11 @@ func make_room(idx:int):
  if idx==1 and suites.tag==623740603 and wek_zone=="hall":
   mount_room(preload("res://scripts/west_concourse.gd").new())
   return
- if idx==1 and not exhibit and not suites.upper_floor and city.fronts.has(suites.tag) and Gallery.matches(building_data):
-  mount_room(Gallery.new())
+ if idx==1 and not exhibit and not suites.upper_floor and city.fronts.has(suites.tag) and (venue=="mall" or Gallery.matches(building_data)):
+  if suites.tag==Gallery.MUSEA:
+   mount_room(Gallery.new())
+  else:
+   mount_room(preload("res://scripts/market_halls.gd").new())
   return
  if idx==1 and not suites.upper_floor and not suites.special_room() and city.fronts.has(suites.tag) and not building_data.is_empty():
   mount_room(preload("res://scripts/atrium.gd").new())

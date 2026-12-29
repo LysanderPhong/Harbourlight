@@ -13,6 +13,58 @@ func _init():
 # The upper Lok Fu annex (184284415) was extruded over a bend in four
 # lanes. The lower retail building 158466417 has its own entrance and roof.
 const ANNEX=184284415
+const SHA_TIN_PODIUM=227755035
+
+static func removed(id:int)->bool:
+ return id==ANNEX or id==SHA_TIN_PODIUM
+
+# The Sha Tin podium and the tower above the MTR station are independent.
+# Only the lower extrusion spans the five lanes and both tunnel mouths.
+# Run after split() so the original facade indices remain valid there.
+static func clear_podium(path:String,key:String,arr:Array)->bool:
+ if path=="territory/u1231.hkm" and key=="solid":
+  # Each of the five batches in the detail mesh contains one side of all
+  # parapets, roof machinery and PV panels. Keep the station's own canopy.
+  var src:PackedInt32Array=arr[Mesh.ARRAY_INDEX]
+  if src.size()!=30580*3:
+   push_error("Sha Tin rooftop detail indices changed")
+   return false
+  var retained=PackedInt32Array()
+  var previous=0
+  for side in 5:
+   var offset=(3038+side*6116)*3
+   for i in range(offset,offset+52*3):
+    var p=arr[Mesh.ARRAY_VERTEX][src[i]]
+    if p.x<1761.68 or p.x>1859.44 or p.z< -9741.28 or p.z> -9649.62 or p.y<25.19 or p.y>30.82:
+     push_error("Sha Tin rooftop detail footprint changed")
+     return false
+   retained.append_array(src.slice(previous,offset))
+   previous=offset+52*3
+  retained.append_array(src.slice(previous))
+  arr[Mesh.ARRAY_INDEX]=retained
+  return true
+ if path!="territory/b1231.hkm" or key not in ["facade","roof"]:return false
+ var ids:PackedInt32Array=arr[Mesh.ARRAY_INDEX]
+ var verts:PackedVector3Array=arr[Mesh.ARRAY_VERTEX]
+ var start=1599*6 if key=="facade" else 1371*3
+ var end=1611*6 if key=="facade" else 1381*3
+ if ids.size()<end:
+  push_error("Sha Tin podium index range changed")
+  return false
+ for i in range(start,end,3):
+  var peak=-INF
+  for j in 3:
+   var point=verts[ids[i+j]]
+   if point.x<1761.84 or point.x>1859.29 or point.z< -9741.12 or point.z> -9649.78:return false
+   peak=maxf(peak,point.y)
+  if absf(peak-25.36249)>.001:
+   push_error("Sha Tin podium geometry changed")
+   return false
+ var keep=ids.slice(0,start)
+ keep.append_array(ids.slice(end))
+ arr[Mesh.ARRAY_INDEX]=keep
+ return true
+
 static func annex(p:Vector3)->bool:
  return p.x>1750.3 and p.x<1845.7 and p.z> -4748.5 and p.z< -4663.2 and absf(p.y-35.14)<.005
 
@@ -51,15 +103,19 @@ func split(path:String,arr:Array)->bool:
  var uv2=arr[Mesh.ARRAY_TEX_UV2]
  var colors=arr[Mesh.ARRAY_COLOR]
  var normals=arr[Mesh.ARRAY_NORMAL]
+ var discard=[]
  for line in plan.mesh[path].facade:
-  var start=int(line[0])*4
-  var offset=int(line[0])*6
+  var start=int(line[0][0]) if line[0] is Array else int(line[0])*4
+  var offset=int(line[0][1]) if line[0] is Array else int(line[0])*6
+  var corners=[start,start+1,start+2,start+3]
+  if line[0] is Array and line[0].size()==3:
+   corners=line[0][2].map(func(id):return int(id))
   var left=Vector3(line[1],line[2],line[3])
   var right=Vector3(line[4],line[5],line[6])
-  if start+3>=verts.size() or offset+5>=ids.size() or not verts[start].is_equal_approx(left) or not verts[start+1].is_equal_approx(right):
+  if start+3>=verts.size() or offset+5>=ids.size() or not verts[start].is_equal_approx(left) or not verts[corners[1]].is_equal_approx(right):
    push_error("Street facade geometry changed in "+path)
    continue
-  var rise=verts[start+3].y-left.y
+  var rise=verts[corners[3]].y-left.y
   var v=(line[7]-left.y)/rise
   var slices=[]
   var edge=.0
@@ -68,6 +124,13 @@ func split(path:String,arr:Array)->bool:
    slices.append([cut[0],cut[1],v])
    edge=cut[1]
   if edge<.9999:slices.append([edge,1.,.0])
+  # Single-storey infill below the opening can be completely removed.
+  # Compact indices once, after every tile-relative reference has been read.
+  if v>=.999999:
+   slices=slices.filter(func(s):return s[2]<.999999)
+   if slices.is_empty():
+    discard.append(offset)
+    continue
   var pattern=ids.slice(offset,offset+6)
   for k in slices.size():
    var s=slices[k]
@@ -77,11 +140,20 @@ func split(path:String,arr:Array)->bool:
     normals.append(normals[start])
     colors.append(colors[start])
     for channel in [uv,uv2]:
-     channel.append(channel[start].lerp(channel[start+1],corner.x).lerp(channel[start+3].lerp(channel[start+2],corner.x),corner.y))
+     channel.append(channel[start].lerp(channel[corners[1]],corner.x).lerp(channel[corners[3]].lerp(channel[corners[2]],corner.x),corner.y))
    for n in 6:
-    var index=base+pattern[n]-start
+    var index=base+corners.find(pattern[n])
     if k==0:ids[offset+n]=index
     else:ids.append(index)
+ if not discard.is_empty():
+  discard.sort()
+  var keep=PackedInt32Array()
+  var first=0
+  for offset in discard:
+   keep.append_array(ids.slice(first,offset))
+   first=offset+6
+  keep.append_array(ids.slice(first))
+  ids=keep
  arr[Mesh.ARRAY_VERTEX]=verts
  arr[Mesh.ARRAY_INDEX]=ids
  arr[Mesh.ARRAY_TEX_UV]=uv
@@ -114,6 +186,9 @@ func line_tunnel(path:String,mesh:ArrayMesh):
  mesh.surface_set_material(idx,finish)
 
 func walls(pack:String,cell:Vector2i,tris:PackedVector3Array)->PackedVector3Array:
+ const Yul=preload("res://scripts/yul_clearance.gd")
+ if pack=="ranges_walls" and (cell==Yul.NORTH or cell==Yul.SOUTH):
+  tris=Yul.clear_walls(cell,tris)
  if not plan.has(pack):return tris
  var cut=plan[pack].get("%d,%d"%[cell.x,cell.y])
  if cut==null:return tris
