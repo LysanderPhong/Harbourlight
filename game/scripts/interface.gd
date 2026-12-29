@@ -1047,7 +1047,7 @@ func action(tag:String,n:int):
    if is_instance_valid(g.explore.interior):g.explore.interior.choose_service(n)
   "lift_go":
    if g.panel=="guide":g.close_panel()
-   elif is_instance_valid(g.explore.interior):g.explore.interior.travel(n)
+   elif is_instance_valid(g.explore.interior):g.explore.interior.travel_to(n+1)
   "r_line":journey.switch(self,n-2600)
   "r_pick":journey.select_station(self,n-2700)
   "r_go":journey.confirm(self)
@@ -1113,10 +1113,17 @@ func keyboard(key):
   if key in [KEY_ESCAPE,KEY_Q]:
    back()
    return
-  if key in [KEY_UP,KEY_W,KEY_DOWN,KEY_S]:
-   choice=posmod(choice+(-1 if key in [KEY_UP,KEY_W] else 1),g.explore.interior.options.size()+1)
+  var lobby=g.explore.interior
+  if not is_instance_valid(lobby):return
+  var step=mini(12,lobby.floors+1)
+  if key in [KEY_UP,KEY_W]:choice=maxi(0,choice-step)
+  elif key in [KEY_DOWN,KEY_S]:choice=mini(lobby.floors,choice+step)
+  elif key in [KEY_LEFT,KEY_A,KEY_RIGHT,KEY_D]:
+   choice=posmod(choice+(-1 if key in [KEY_LEFT,KEY_A] else 1),lobby.floors+1)
   elif key in [KEY_ENTER,KEY_KP_ENTER,KEY_SPACE,KEY_E,KEY_F]:action("lift_go",choice)
-  elif key>=KEY_1 and key<=KEY_4 and key-KEY_1<=g.explore.interior.options.size():action("lift_go",key-KEY_1)
+  elif key>=KEY_1 and key<=KEY_4 and key-KEY_1<=lobby.options.size():
+   var i=key-KEY_1
+   action("lift_go",lobby.options[i][1]-1 if i<lobby.options.size() else lobby.floors)
   return
  if g.panel in ["rail","stations"]:
   journey.key_input(self,key)
@@ -1338,33 +1345,39 @@ func floors():
  var a=g.explore.interior
  if not is_instance_valid(a):return
  var on=g.panel=="lift"
- var vw=clampf(w*.491,691.,983.)
- var ht=166.+(a.options.size()+1)*102.+102.
+ var vw=minf(w-52.,954.)
+ var cols=mini(12,a.floors+1)
+ var rows=ceili((a.floors+1.)/cols)
+ var rh=minf(58.,(h-315.)/rows)
+ var ht=255.+rh*rows
  var x=center.x-vw*.5
  var y=center.y-ht*.5
+ var cw=(vw-76.)/cols
  fill(.0,.0,w,h,Color("020e17b4"))
  fill(x,y,vw,ht,Color("051822f5"))
- fill(x,y,5.,ht,GOLD)
- txt(a.lobby_title,x+42.,y+48.,31,PAPER,BOLD,0,vw-274.)
- txt(a.lifts[a.cab].letter+"   /   选择楼层" if on else "大堂楼层指南",x+vw-46.,y+48.,23,ICE,BOLD,2)
- line(Vector2(x+42.,y+91.),Vector2(x+vw-44.,y+91.),Color("486275"))
- txt("G     首层大堂      /      L O B B Y",x+45.,y+126.,18,MUTED,BOLD)
- for i in a.options.size()+1:
-  var roof=i==a.options.size()
-  var name_en="Observation Terrace" if roof else "Multi-tenant floor   /   01 – 04"
-  var name_zh="天台观景" if roof else ["建筑设计","传媒编辑","金融研究"][a.options[i][0]]+"  ·  另有三家租户"
-  var floorname="R" if roof else str(a.options[i][1])+"F"
-  var active=choice==i and on
-  var top=y+162.+i*102.
-  fill(x+39.,top,vw-78.,91.,Color("c3e4dc" if active else "12313e"))
-  txt(floorname,x+68.,top+43.,32,INK if active else GOLD,BOLD)
-  txt(name_zh,x+196.,top+31.,24,INK if active else PAPER,BOLD)
-  txt(name_en,x+196.,top+63.,17,Color("244953") if active else MUTED)
-  if on:
-   txt("↑    "+str(i+1),x+vw-71.,top+45.,25,INK if active else ICE,BOLD,2)
-   track(Rect2(x+39.,top,vw-78.,91.),i,"lift_go")
- txt("↑ ↓  选层    回车  确认    Esc  取消" if on else "走向内侧电梯，按 F 呼叫     ·     Esc  返回",center.x,y+ht-52.,20,MUTED,BOLD,1,vw-49.)
- track(Rect2(x+28.,y+ht-99.,vw-56.,91.),502,"back")
+ fill(x,y,4.,ht,GOLD)
+ txt(a.lobby_title,x+38.,y+47.,30,PAPER,BOLD,0,vw-304.)
+ txt(a.lifts[a.cab].letter+"   /   选择楼层" if on else "大堂楼层指南",x+vw-38.,y+47.,22,ICE,BOLD,2)
+ line(Vector2(x+38.,y+81.),Vector2(x+vw-38.,y+81.),Color("486275"))
+ var selected=clampi(choice,0,a.floors)
+ var desc="R   /   天台观景"
+ if selected<a.floors:
+  desc=str(selected+1)+"F   /   "+preload("res://scripts/office_floor.gd").directory(a.tag,selected+1,a.tenant_at(selected+1))
+ txt(desc,x+38.,y+118.,23,GOLD,BOLD)
+ txt("G    大堂     /     1 – "+str(a.floors)+" F",x+vw-38.,y+118.,18,MUTED,BOLD,2)
+ for i in a.floors+1:
+  var px=x+38.+cw*(i%cols)
+  var py=y+150.+rh*floori(float(i)/cols)
+  var active=selected==i
+  fill(px,py,cw-4.,rh-4.,Color("c3e4dc" if active else "12313e"))
+  txt("R" if i==a.floors else str(i+1),px+cw*.5-2.,py+rh*.5-2.,mini(23,floori(rh*.55)),INK if active else GOLD if i==a.floors else PAPER,BOLD,1)
+  if on:track(Rect2(px,py,cw-4.,rh-4.),i,"lift_go")
+ var quick="直达"
+ for i in a.options.size():quick+="     "+str(i+1)+" 键  "+str(a.options[i][1])+"F"
+ quick+="     "+str(a.options.size()+1)+" 键  天台"
+ txt(quick if on else "在电梯厅按 F 呼叫电梯",center.x,y+ht-71.,18,ICE,BOLD,1)
+ txt("方向键选层     回车确认     Esc 返回" if on else "方向键浏览楼层     Esc 返回",center.x,y+ht-33.,18,MUTED,BOLD,1)
+ track(Rect2(x+28.,y+ht-53.,vw-56.,49.),502,"back")
 
 func intercity_board():
  var s=g.explore.interior

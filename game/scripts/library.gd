@@ -3,6 +3,7 @@ extends RefCounted
 const Streams=preload("res://scripts/meshbank.gd")
 var streams=Streams.new()
 var passages=preload("res://scripts/street_passages.gd").new()
+var fixtures=preload("res://scripts/street_fixtures.gd").new()
 var rainfall=.0
 var mats: Dictionary = {}
 var models: Dictionary = {}
@@ -414,6 +415,8 @@ func mesh_from(path:String,region=null) -> ArrayMesh:
   arr[Mesh.ARRAY_TEX_UV2]=buf.slice(offset,offset+v*8).to_vector2_array()
   offset+=v*8
   var colors=buf.slice(offset,offset+v*4)
+  if key=="terrain" and v==9409 and path.begins_with("res://world/territory/t"):
+   colors=fixtures.dry_ground(path,colors)
   if key=="road" and path.begins_with("res://world/territory/d"):
    colors=preload("res://scripts/street_kerbs.gd").road_colors(path,v,colors)
   arr[Mesh.ARRAY_COLOR]=Streams.normalized_colors(colors,v)
@@ -421,10 +424,14 @@ func mesh_from(path:String,region=null) -> ArrayMesh:
   arr[Mesh.ARRAY_INDEX]=buf.slice(offset,offset+ni*4).to_int32_array()
   offset+=ni*4
   var levels=streams.lookup(stem,idx,v,ni)
+  if path in ["res://world/territory/b838.hkm","res://world/territory/u838.hkm"]:
+   if preload("res://scripts/yul_clearance.gd").strip_mesh(key,arr):levels={}
+  if key=="facade" and passages.split(path.trim_prefix("res://world/"),arr):levels={}
   if path=="res://world/blocks/3_-9.hkm" and key in ["facade","roof"]:
    preload("res://scripts/street_passages.gd").remove_annex(arr)
    levels={}
-  if key=="facade" and passages.split(path.trim_prefix("res://world/"),arr):levels={}
+  if path in ["res://world/territory/b1231.hkm","res://world/territory/u1231.hkm"]:
+   if preload("res://scripts/street_passages.gd").clear_podium(path.trim_prefix("res://world/"),key,arr):levels={}
   if stem.begins_with("a333_") and key=="flightdeck":
    # Keep the lower console and upper rear bulkhead inside the curved shell.
    var deck=arr[Mesh.ARRAY_VERTEX]
@@ -457,6 +464,9 @@ func mesh_from(path:String,region=null) -> ArrayMesh:
   preload("res://scripts/tree_canopy.gd").refine(stem,key,arr,levels)
   if region!=null and path.begins_with("res://world/territory/d") and key in ["road","walk"]:
    preload("res://scripts/pavement_grade.gd").conform(path,key,arr,region,levels)
+  if key in ["road","track"] and path.begins_with("res://world/territory/d"):
+   preload("res://scripts/street_links.gd").connect_ends(path,key,arr,v,ni,levels)
+  if path.begins_with("res://world/territory/v") and fixtures.align_visual(path,key,arr):levels={}
   if path in ["res://world/territory/v1478.hkm","res://world/territory/v1479.hkm"]:
    preload("res://scripts/traffic_clearance.gd").shopfront(arr)
   if path==preload("res://scripts/suburb_partner/lhp_passage.gd").TILE:

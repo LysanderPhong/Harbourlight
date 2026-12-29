@@ -411,7 +411,7 @@ def segments(poly):
 def adjacent():
     for case, mid, source, ceiling, clip in [
         (431, 304912, 431, 28.6, None),
-        (517, 516080, 517, 8.2, (-11073, -15410, -11046, -15318)),
+        (517, 516080, 517, 8.2, (-11073, -15410, -11012, -15306)),
         (512, 516611, 512, 5.26, None),
         (796, 458046, 495, 6.0, None),
         (797, 781445, 686, 119.6, None),
@@ -448,6 +448,16 @@ def adjacent():
 
 
 adjacent()
+# Two back-to-back parcels share a wall on the b904/b905 cell boundary.
+# Include both lots, taking each half of that wall from its own datum.
+p = ls[523][0]
+assert 518161 in ls[523][3]
+street = sh.union_all(sh.polygons(np.vstack([roads[521], roads[523]])[:, :, [0, 2]]), grid_size=.005)
+cut = p.intersection(street.buffer(1.36).simplify(.04))
+out[523] = p.difference(cut), cut, 7.6, sorted(ls[523][-1])
+p = ls[521][0]
+cut = p.intersection(street.buffer(1.36).simplify(.04))
+out[521] = p.difference(cut), cut, 7.6, sorted(ls[521][-1])
 
 
 def extract():
@@ -504,6 +514,20 @@ def scan(needed):
 
 needed = extract()
 maps = scan(needed)
+# These two tiles contain a degenerate source triangle. Address the
+# intact wall pairs by their own index and vertex offsets, not i*6 and i*4.
+for j, tile, offsets in [(627, "b2046", [2896, 2900]), (648, "b2047", [5977, 5981])]:
+    for name, v, ix in hkm("territory/" + tile):
+        if name != "facade":
+            continue
+        for tri in offsets:
+            anchor = int(ix[tri, 0])
+            a, b, c, d = v[anchor:anchor+4].astype("d")
+            key = poskey(a[[0, 2]], b[[0, 2]])
+            assert key in needed and not maps[key]
+            assert np.array_equal(ix[tri:tri+2]-anchor, [[0, 1, 2], [0, 2, 3]])
+            maps[key].append(["territory/" + tile + ".hkm", name, [anchor, tri*3],
+                              a, b, c, d, ix[tri:tri+2]-anchor])
 import base64
 
 
@@ -530,6 +554,12 @@ lookup = {}
 for key, vals in needed.items():
     for j, a, b, bot, top, h, cuts in vals:
         lookup[key, bot, top] = j
+# The low Sha Tin deck spans five lanes. The taller MTR tower has its own
+# footprint and roof. Index only the lower 12 walls for removal.
+podium, base_y, roof_y, podium_ids, _ = ls[689]
+assert len(podium_ids) == 12 and abs(roof_y - 25.36249) < 0.0001
+for a, b in segments(podium):
+    lookup[poskey(a, b), base_y, roof_y] = 689
 coll = defaultdict(list)
 for pn in ("walls", "ranges_walls"):
     data = hkd(pn)
@@ -567,6 +597,12 @@ plan = {
     "under": under,
     "occlusion": [],
 }
+for a, b in segments(podium):
+    shell = coll[poskey(a, b), base_y, roof_y]
+    assert len(shell) == 2
+    for pk, tile, m, n in shell:
+        record = plan[pk].setdefault(tile, {"size": n, "omit": [], "add": []})
+        record["omit"].append(int(m))
 extra = defaultdict(list)
 reasons = Counter()
 portals = []
@@ -598,13 +634,108 @@ def polygon_parts(geom):
     ]
 
 
+from functools import lru_cache
+
+
+@lru_cache(maxsize=6)
+def panels(f):
+    for name, v, ix in hkm(f[:-4]):
+        if name == "facade" and len(v) % 4 == 0 and len(ix) * 2 == len(v):
+            quads = v.astype(float).reshape(-1, 4, 3)
+            lines = sh.linestrings(quads[:, :2, :][:, :, [0, 2]])
+            return sh.STRtree(lines), quads, ix
+    return None
+
+
+def ground_panels(file, left, right, ceiling, low, source):
+    # The upper floors span the entrance, but the ground floor is exported
+    # as separate quads to the left and right of each actual shop entrance.
+    data = panels(file)
+    if data is None:
+        return
+    tree, quads, ix = data
+    wall_line = sh.LineString((left[[0, 2]], right[[0, 2]]))
+    for k in tree.query(wall_line, predicate="dwithin", distance=.002):
+        p, q, u, v = quads[k]
+        if (k == source or u[1] < low - .02 or u[1] > left[1]+.005
+                or p[1] >= ceiling or u[1] < p[1]+.05):
+            continue
+        a, b = p[[0, 2]], q[[0, 2]]
+        if max(wall_line.distance(sh.Point(a)), wall_line.distance(sh.Point(b))) > .003:
+            continue
+        if not (np.array_equal(a, v[[0, 2]]) and np.array_equal(b, u[[0, 2]])
+                and p[1] == q[1] and u[1] == v[1]):
+            continue
+        if set(ix[k*2:k*2+2].ravel()) != set(range(k*4, k*4+4)):
+            continue
+        yield int(k), p, q, u[1], wall_line.project(sh.Point(a), normalized=True), wall_line.project(sh.Point(b), normalized=True)
+
+
+# Some indexed core-city tiles share corners. Others split the collider
+# at a door while the visible wall spans two or more such pieces.
+INDEXED = {
+    43:"11_-3", 73:"8_-6", 83:"13_-1", 125:"4_1", 131:"8_-6",
+    141:"6_-8", 160:"-1_-1", 171:"13_6", 173:"-1_0", 202:"6_-9",
+    210:"1_-4", 231:"8_-6", 259:"-4_1",
+    341:"3_-3", 342:"3_-3", 360:"1_-9", 390:"12_6", 405:"9_-5",
+}
+
+
+def indexed_panels(file, poly, hole, ceiling, low):
+    # Intersect the actual vertical panels with a through-road hole. Restrict
+    # the operation to panels collinear with the owning parcel's boundary.
+    boundary = poly.boundary.buffer(.006, quad_segs=1)
+    aliases = []
+    for name, v, ix in hkm(file[:-4]):
+        if name != "facade":
+            continue
+        quads = v[ix].astype(float)
+        candidates = sh.dwithin(sh.polygons(quads[:, :, [0, 2]]), hole, .003)
+        candidates &= (quads[:, :, 1].min(1)<ceiling) & (quads[:, :, 1].max(1)>low)
+        for tri in np.flatnonzero(candidates):
+            if tri+1>=len(ix):
+                continue
+            a, c, b = ix[tri].tolist()
+            a2, d, c2 = ix[tri+1].tolist()
+            if a!=a2 or c!=c2:
+                continue
+            p, q, u, t = v[[a,b,c,d]].astype(float)
+            if not (p[1]==q[1] and t[1]==u[1] and u[1]>p[1]+.05
+                    and np.array_equal(t[[0,2]],p[[0,2]])
+                    and np.array_equal(u[[0,2]],q[[0,2]])):
+                continue
+            line=sh.LineString([p[[0,2]],q[[0,2]]])
+            common=line.intersection(boundary)
+            if common.length < min(line.length*.95, .5):
+                continue
+            sliced=[]
+            for piece in sh.get_parts(common.intersection(hole.buffer(.003))):
+                if piece.length < .02:
+                    continue
+                sliced.append(sorted(line.project(sh.Point(pt),normalized=True)
+                                     for pt in [piece.coords[0],piece.coords[-1]]))
+            if sliced:
+                aliases.append([[a,int(tri*3),[a,b,c,d]],*p,*q,min(ceiling,u[1]),sorted(sliced)])
+    return aliases
+
+
 def build(j, rem, hole, ceiling, ports):
     if tags.get(polykey(ls[j][0]), [None] * 6)[5] == 184284415:
         return "removed"
     poly, low, top, ids, span = ls[j]
     if any(kai(a) for a in poly.exterior.coords):
         return "airport"
-    if (ceiling - low > 17 and j != 431) or any(
+    # Surveyed stepped terrain at New Town Plaza and Diamond Hill. Heights
+    # are absolute and include deep foundations on the downslope edge.
+    # These entrances run through occupied foyers or separate adjacent
+    # properties. A partial aperture would leave an unpaired solid wall.
+    if j in (53, 80, 88, 235, 292, 313, 314):
+        return "adjacent"
+    if j == 519:  # Sub-centimetre sliver left by the union of adjacent lanes.
+        assert sum(sh.Polygon(ring).area for q in polygon_parts(hole)
+                   for ring in q.interiors) < .0001
+        hole = sh.union_all([sh.Polygon(q.exterior) for q in polygon_parts(hole)])
+    if (ceiling - low > 17 and j not in (264, 292, 300, 382, 390, 415, 419, 431, 692, 699)) or any(
         len(q.interiors) > 0 for q in polygon_parts(hole)
     ):
         return "layer"
@@ -617,10 +748,15 @@ def build(j, rem, hole, ceiling, ports):
             shell = coll[k, low, top]
             if not shell or len(shell) % 2:
                 return "collision"
+            if j in INDEXED:
+                f = f"blocks/{INDEXED[j]}.hkm"
+                rows.append((shell, f, "facade", None, np.array(point(a, low)), np.array(point(b, low)), cut))
+                continue
             vis = [
                 m
                 for m in maps[k]
-                if abs(m[5][1] - top) < 0.05 and m[3][1] < min(ceiling - 0.4, low + 1.5)
+                if (abs(m[5][1] - top) < .002 or (len(maps[k]) == 1 and m[5][1] > ceiling + .25))
+                and m[1] == "facade" and m[5][1] > m[3][1]
             ]
             if len(vis) != 1:
                 return "mesh"
@@ -635,6 +771,8 @@ def build(j, rem, hole, ceiling, ports):
     f = rows[0][1]
     base = plan["mesh"].setdefault(f, {"facade": []})
     keys = set()
+    if j in INDEXED:
+        base["facade"].extend(indexed_panels(f,poly,hole,ceiling,low))
 
     def faces(cell, verts):
         cell["add"].extend(verts)
@@ -642,7 +780,20 @@ def build(j, rem, hole, ceiling, ports):
     for shell, file, kind, i, p, q, cut in rows:
         assert file == f and kind == "facade"
         record = [i, *p, *q, ceiling, cut]
-        base["facade"].append(record)
+        if i is not None and p[1] < ceiling:
+            base["facade"].append(record)
+        if p[1] > low + 1.5 and file.startswith("blocks/"):
+            for k, x, z, top_y, ta, tb in ground_panels(file, p, q, ceiling, low, i):
+                slices = []
+                if abs(tb-ta) < .000001:
+                    continue
+                for a, b in cut:
+                    s, t = sorted([(a-ta)/(tb-ta), (b-ta)/(tb-ta)])
+                    s, t = max(0., s), min(1., t)
+                    if t-s > .0001:
+                        slices.append([s, t])
+                if slices:
+                    base["facade"].append([k, *x, *z, min(ceiling,top_y), sorted(slices)])
         for pn, tile, m, n in shell:
             obj = plan[pn].setdefault(tile, {"size": n, "omit": [], "add": []})
             obj["omit"].append(int(m))
@@ -765,6 +916,9 @@ print(
 # The Lok Fu setback has two additional probes at the former walls.
 for i in np.where(np.isin(r[:, 0], [163818, 165297]))[0]:
     portals.append([384, *r[i, 1:5], 60.0, *r[i, 7:11], "blocks/3_-9.hkm"])
+# Six approach and exit lanes plus the bend beside the former fruit shop.
+for i in np.where(np.isin(r[:, 0], podium_ids) & (r[:, 3] > 2.0))[0]:
+    portals.append([689, *r[i, 1:5], 60.0, *r[i, 7:11], "territory/b1231.hkm"])
 with (target / "street_mouths.csv").open("w", encoding="utf8", newline="") as f:
     f.write("case,x,z,span,y,ceiling,x0,z0,x1,z1,tile\n")
     for j, *rest in portals:

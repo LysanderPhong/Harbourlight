@@ -215,7 +215,9 @@ void fragment(){
   course*=1.-.56*wheeltrack;
   float dust=verge*(.27+.37*geology.g);
   course=mix(course,vec3(.105,.092,.073)*(.61+.42*fine+.29*cavity.r),dust);
-  course*=1.-.29*(1.-smoothstep(.0,.17,edge))*lane_open;
+  // The edge of an individual source strip can end in the middle of
+  // another lane. Use only a subtle dust margin away from intersections.
+  course*=1.-.075*(1.-smoothstep(.0,.17,edge))*lane_open;
   color=mix(color,course,town);
   repair*=1.-town;
   float bead=smoothstep(.137,.251,geology.r*.53+.38*fine+detail.r*.49);
@@ -243,7 +245,9 @@ void fragment(){
   chip=mix(chip,vec3(.135,.126,.072)*(.72+.48*grit.g),shoulder);
   color=mix(color,chip,hill*(.27+.59*smoothstep(13.,119.,d))*(1.-strip));
   r=.48+fine*.106-wheeltrack+cavity.g*.213+repair*.132;
-  if(d<51. && lane_open>.96){
+  // A repeated cover on each short slip lane produced crescents where
+  // two strips overlap. Keep ironwork on full-width straight runs.
+  if(d<51. && lane_open>.96 && (town<.01 || (width>5.2 && service<.5 && UV.y>7.))){
    // Cast covers and continuous slotted gullies in road-local metric UVs.
    vec2 drain=vec2((lip-.358)/.419,(fract((UV.y+.71)/14.6)-.5)*14.6/.691);
    vec2 hole=vec2(x-width*.369,(fract((UV.y+2.23)/23.4)-.5)*23.4)/.831;
@@ -254,6 +258,7 @@ void fragment(){
     vec2 tile=vec2(dr*.5,0.)+clamp(feature+.5,.008,.992)*vec2(.5,1.);
     vec3 iron=texture(casting,tile).rgb;
     float gate=(1.-smoothstep(23.,51.,d));
+    gate*=mix(1.,.62,town);
     float edge_width=clamp(d*.00086,.005,.044);
     casting_mask=(1.-smoothstep(.475-edge_width,.475+edge_width,rad))*gate;
     color*=1.-.46*exp(-abs(.471-rad)*17.)*gate;

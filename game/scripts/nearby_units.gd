@@ -131,6 +131,9 @@ func load_block(city,key):
   i+=36
   var end=i+8*count
   if end>data.size():break
+  if preload("res://scripts/yul_clearance.gd").DOORS.has(tag):
+   i=end
+   continue
   var delta=p-MARKET_ANCHOR
   if delta.length_squared()<6000.:
    var axis=Vector2(sin(MARKET_ANGLE),cos(MARKET_ANGLE))

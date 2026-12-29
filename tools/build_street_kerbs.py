@@ -70,10 +70,15 @@ def uvhkm(name):
 
 import shapely as sh, time
 from functools import lru_cache
+import street_links
+
+links, rails = street_links.build(world, target)
 
 
 @lru_cache(maxsize=18)
 def road(key):
+    if (key, "road") in links:
+        return links[key, "road"][0]
     path = "territory/d" + str(key)
     if not (world / (path + ".hkm")).exists():
         return
@@ -123,6 +128,8 @@ def group(key):
         within = (x >= low[0]) & (y >= low[2]) & (x <= high[0]) & (y <= high[2])
         if within.any():
             out.append(v[ix[within[ix].any(1)]])
+    if key in rails:
+        out.append(rails[key])
     tris = np.vstack(out)
     # Outside edge must be clear on its full length. A different deck above
     # or below the verge is not an intersecting street.
@@ -264,10 +271,22 @@ def lanes(key):
     mask = np.ones(len(p), bool)
     low = p.min(0) - 14
     high = p.max(0) + 14
-    # Sample the whole road body at the centre and both wheel tracks.
+    # Probe almost the entire cross-section. A narrow centre probe missed
+    # overlapping left turns and merging slip lanes on broad divided roads.
+    half = np.maximum(0.6, 0.5 * b[1::3, :1] - 0.28)
     probes = sh.linestrings(
-        np.stack((p[:, [0, 2]] + axis * 0.88, p[:, [0, 2]] - axis * 0.88), axis=1)
+        np.stack((p[:, [0, 2]] + axis * half, p[:, [0, 2]] - axis * half), axis=1)
     )
+    if key in rails:
+        tri = rails[key]
+        tree = sh.STRtree(sh.polygons(tri[:, :, [0, 2]]))
+        i, j = tree.query(probes, predicate="intersects")
+        mask[
+            i[
+                (tri[j, :, 1].min(1) < p[i, 1] + 0.24)
+                & (tri[j, :, 1].max(1) > p[i, 1] - 0.24)
+            ]
+        ] = False
     for delta in (0, -1, 1, -62, 62, -63, 63, -64, 64):
         other = road(key + delta)
         if other is None:
@@ -284,7 +303,10 @@ def lanes(key):
         row = (faces[j, 0] // 3) * 3
         heading = (verts[row] - verts[row + 2])[:, [0, 2]]
         dp = np.abs(np.sum(axis[i] * heading, 1))
-        crossing = dp < 0.84 * np.linalg.norm(heading, axis=1)
+        crossing = dp < 0.963 * np.linalg.norm(heading, axis=1)
+        if delta == 0:
+            # The two adjoining faces of the same strip are not a junction.
+            crossing &= np.all(faces[j] // 3 != i[:, None], axis=1)
         level = (tri[j, :, 1].min(1) < p[i, 1] + 0.17) & (
             tri[j, :, 1].max(1) > p[i, 1] - 0.17
         )
@@ -302,10 +324,19 @@ def lanes(key):
     valid = np.ones(len(p), bool)
     valid[idx[~mask]] = False
     mask = valid[idx]
-    rgba = np.empty((len(v), 4), "u1")
+    # Keep a whole clear row beside the crossing. Never expand through a
+    # cut in the index buffer to an unrelated road stored next to it.
+    near_clear = mask.copy()
+    left, right = ids[:, 0] // 3, ids[:, 1] // 3
+    near_clear[left[~mask[right]]] = False
+    near_clear[right[~mask[left]]] = False
+    mask = near_clear
+    original = links[key, "road"][1] if (key, "road") in links else len(v)
+    mask = mask[: original // 3]
+    rgba = np.empty((original, 4), "u1")
     rgba[:, :3] = [0, 255, 0]
     rgba[:, 3] = mask.repeat(3) * 255
-    return len(v), zlib.compress(rgba.tobytes(), 6), int((~mask).sum())
+    return original, zlib.compress(rgba.tobytes(), 6), int((~mask).sum())
 
 
 def main_mask():

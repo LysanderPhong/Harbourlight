@@ -33,7 +33,32 @@ static func matches(building:Array)->bool:
  # A utility building can include its host mall in the address.
  var address=str(building[4]).strip_edges().to_lower()
  if "變電站" in address or "substation" in address or "電機房" in address or "泵房" in address:return false
- return tag in [MUSEA,1415166820,41498903,26469269,755914808,102411832] or "商場" in str(building[4]) or "購物中心" in str(building[4])
+ return tag in [MUSEA,1415166820,41498903,26469269,755914808,102411832,628515212,112453139] or "商場" in address or "購物中心" in address or " mall" in address or "shopping centre" in address or "形點" in address or "新城市廣場" in address
+
+static func retail_block(row:Array)->bool:
+ # Class 3 also covers a single tenancy. Measure the host polygon rather
+ # than the width of its door. Don't convert small stand-alone shops.
+ if row.size()<7 or int(row[3])!=3 or row[6].size()<6 or row[6].size()%2!=0:return false
+ for word in ["戲院","酒家","食堂","餐廳","教會","油站","加油","物業"]:
+  if word in str(row[4]):return false
+ var outline=row[6]
+ var origin=Vector2(row[0],row[1])
+ var last=Vector2(outline[-2],outline[-1])-origin
+ var bounds=Rect2(last,Vector2.ZERO)
+ var area=.0
+ for i in range(0,outline.size(),2):
+  var corner=Vector2(outline[i],outline[i+1])-origin
+  bounds=bounds.expand(corner)
+  area+=last.cross(corner)
+  last=corner
+ return absf(area)>=2400. and bounds.size.length()>=55. and minf(bounds.size.x,bounds.size.y)>=18.
+
+static func retail_name(row:Array)->String:
+ match int(row[5]):
+  1467369753:return "新城市廣場一期"
+  157655572:return "新城市廣場三期"
+ var address=str(row[4]).strip_edges()
+ return address if not address.is_empty() else "社區商場"
 
 func build():
  var tag=e.suites.tag
@@ -183,19 +208,28 @@ func arcade(row:Array,height:float):
  tilt=.015
  adapt()
 
+func shop_index(k:int,s:float)->int:
+ return posmod(k+int(s>0)*bays+e.suites.tag,STORES.size())
+
+func brand(idx:int,_s:float)->String:
+ return COMPUTE[idx] if computers else STORES[idx]
+
+func open_bay(_k:int,_s:float,_v:Transform3D,_w:float,_yaw:float,_idx:int,_name:String)->bool:
+ return false
+
 func storefronts(s:float):
  var span=(depth-3.4)*2./bays
  var yaw=-s*PI*.5
  var face=Basis(Vector3.UP,yaw)
  for k in bays:
-  var idx=posmod(k+int(s>0)*bays+e.suites.tag,STORES.size())
-  var name0=STORES[idx]
-  if computers:name0=COMPUTE[idx]
+  var idx=shop_index(k,s)
+  var name0=brand(idx,s)
   var col=["334345","2c5357","82422d","584138","652638","334736","583627","283644"][idx]
   var base=Vector3((width-4.28)*s,0.,(k-(bays-1.)*.5)*span)
   var v=Transform3D(face,base)
   var w=span*.5
   stalls.append({"label":name0,"item":GOODS[idx] if not computers else "電腦與影音設備","centre":base,"half":w,"sku":idx})
+  if open_bay(k,s,v,w,yaw,idx,name0):continue
   var finish="d2bda5" if idx%3==0 else ("435757" if idx%3==1 else "896346")
   var till=v*Vector3(.0,.0,-3.061)
   block(till+Vector3.UP*.503,Vector3(1.803,1.006,.618),finish,WOOD,yaw)
@@ -494,7 +528,7 @@ func draw_card(u):
   u.txt(title,x+26.,y+42.,18,u.ICE,u.REG,0,342.)
   u.txt(stall.label,x+26.,y+97.,29,u.PAPER,u.BOLD,0,344.)
   u.txt(stall.item,x+26.,y+152.,21,u.GOLD,u.BOLD)
-  u.txt("G   /   "+str(101+open_shop)+"     ·     商场纪念卡",x+26.,y+196.,18,u.ICE,u.REG)
+  u.txt(("G" if e.market_level==0 else str(e.market_level)+"F")+"   /   "+str(101+e.market_level*100+open_shop)+"     ·     商场纪念卡",x+26.,y+196.,18,u.ICE,u.REG)
   u.txt("已盖章" if e.souvenirs.has(stamp_key(open_shop)) else "E   盖章并收入纪念册",x+26.,y+267.,19,u.PAPER,u.BOLD)
 
 func product(p:Vector3,yaw:float,idx:int,number:int,front:bool):

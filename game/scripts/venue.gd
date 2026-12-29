@@ -35,14 +35,15 @@ static func category(row:Array)->String:
  if id==37664321:return "tower"
  if id in PRIORITY or Suites.LANDMARKS.has(id):return ""
  var address=str(row[4]).strip_edges().to_lower()
- if address.is_empty():return ""
+ if address.is_empty():return "mall" if GalleryPlan.retail_block(row) else ""
  if GalleryPlan.matches(row):return "mall"
  for kind in HINTS:
   for token in HINTS[kind]:
    if address.contains(token):return kind
+ if GalleryPlan.retail_block(row):return "mall"
  return ""
 static func display(row:Array,kind:String)->String:
- var title=str(row[4]).strip_edges()
+ var title=GalleryPlan.retail_name(row) if kind=="mall" else str(row[4]).strip_edges()
  if title.unicode_at(0)>1000:title=title.get_slice(" ",0)
  var tail="商场入口" if kind=="mall" else ("酒店大堂" if kind=="hotel" else TYPES[kind][0])
  return title.left(22)+" · "+tail

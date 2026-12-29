@@ -204,6 +204,7 @@ func stock(e):
  door.set_shader_parameter("night",b.day_mix)
  door.set_shader_parameter("live",false)
  door.set_shader_parameter("panorama",b.tex(slug+"_r.png"))
+ if preload("res://scripts/tenant_rooms.gd").lease(e,self,door):return
  if slug=="westhall":
   if not b.mats.has("westboard"):b.create("westboard",preload("res://shaders/westboard.gdshader"),{"schedule":b.tex("wk_schedule.png"),"hall":b.tex("westhall_r.png")})
   departure_board=b.mats.westboard

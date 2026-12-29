@@ -43,11 +43,11 @@ func _init():
  _ball.rings=12
  _handle.rings=32
  _handle.ring_segments=12
-func register(host,i:int,centre:Vector3):
+func register(host,i:int,centre:Vector3,room_no:int=0):
  if i<0 or i>=3 or not is_instance_valid(host): return
  if is_instance_valid(_spots[i]): _spots[i].free()
  if is_instance_valid(_signs[i]):_signs[i].free()
- _signs[i]=Sign.make(host,centre,1201+i)
+ _signs[i]=Sign.make(host,centre,room_no if room_no>0 else 1201+i)
  _spots[i]=_at(host,centre.x,centre.y,centre.z)
  orders[i]=0
 func near(i:int,p:Vector3)->bool:

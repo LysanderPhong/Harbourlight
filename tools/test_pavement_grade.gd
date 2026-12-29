@@ -14,6 +14,8 @@ const AREAS={
  "TUC":Vector2(-23557,637),"LCK":Vector2(-2224,-4695),"FAN":Vector2(-3227,-21827),
  "DIH":Vector2(3257,-4984),"TKO":Vector2(9270,-1371),"WKS":Vector2(7611,-14855)}
 var surveys={}
+var surfaces_checked=0
+var vertices_checked=0
 
 func _initialize():
  region.setup()
@@ -43,8 +45,28 @@ func _initialize():
   if row[1]-row[0]>.004:
    before+=1
    if row[3]-row[2]>.004:after+=1
- print("Shared seam vertices >4 mm ",before," -> ",after,"  returns ",edges,"  failures ",failures)
- quit(0 if failures==0 and before>100 and after<before*.1 and edges>0 else 1)
+ # Keep this sample separate from the deliberate overpass check below.
+ if before!=71079 or after!=0 or edges==0:failures+=1
+ print("Shared seam vertices >4 mm ",before," -> ",after,"  returns ",edges)
+ shared.clear()
+ check_tile(1276)
+ var stack=shared.get(Vector3(-18472.412109375,0.,-7793.76171875),Vector4.ZERO)
+ if stack.y-stack.x<8.57 or stack.x!=stack.z or stack.y!=stack.w:failures+=1
+ print("d1276 vertical separation ",stack.y-stack.x," -> ",stack.w-stack.z,"  failures ",failures)
+ if OS.get_cmdline_user_args().has("--all-pavement"):
+  # Check runtime decoding, topology, LODs and ArrayMesh creation for every
+  # surface. audit_pavement_points.py also compares copies across tile IDs.
+  var visited=tiles.size()+1
+  for file in DirAccess.get_files_at(Region.PATH):
+   if not file.begins_with("d") or not file.ends_with(".hkm"):continue
+   var k=file.get_basename().substr(1).to_int()
+   if k==1276 or tiles.has(k):continue
+   shared.clear()
+   check_tile(k)
+   visited+=1
+  if visited!=1102 or vertices_checked!=12087240:failures+=1
+  print("All pavement tiles ",visited," surfaces ",surfaces_checked," vertices ",vertices_checked," failures ",failures)
+ quit(0 if failures==0 else 1)
 
 func check_tile(k):
  var path="res://world/territory/d%d.hkm"%k
@@ -75,6 +97,8 @@ func check_tile(k):
   arr[Mesh.ARRAY_INDEX]=buf.slice(offset,offset+ni*4).to_int32_array()
   offset+=ni*4
   if name not in ["road","walk"]:continue
+  surfaces_checked+=1
+  vertices_checked+=nv
   var old=arr[Mesh.ARRAY_VERTEX].duplicate()
   var original=arr[Mesh.ARRAY_INDEX].duplicate()
   var levels={}
@@ -86,6 +110,7 @@ func check_tile(k):
   var ground=levels.get(.094,ids)
   var returns=(ids.size()-ground.size())/6
   edges+=returns
+  if k==839 and name=="road":check_rail_crossing(arr,ground)
   print("d",k,".",name,"  ",nv," -> ",verts.size(),"  sides ",returns,"  usec ",elapsed)
   if levels.has(.094) and (ids.size()<=ground.size() or ids.slice(0,ground.size())!=ground):failures+=1
   if ground.size()<ni or (ids.size()-ground.size())%6:failures+=1
@@ -107,6 +132,30 @@ func check_tile(k):
   var mesh=ArrayMesh.new()
   mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arr,[],levels)
   if mesh.get_surface_count()!=1:failures+=1
+
+func check_rail_crossing(arr,ground):
+ var samples=[Vector2(-14149.873,-16624.48),Vector2(-14142.19,-16618.078),Vector2(-14133.932,-16611.196),
+              Vector2(-14143.727,-16631.855),Vector2(-14136.045,-16625.453),Vector2(-14127.786,-16618.571),
+              Vector2(-14137.517,-16639.307),Vector2(-14129.835,-16632.905),Vector2(-14134.458,-16614.355)]
+ var uv2=arr[Mesh.ARRAY_TEX_UV2]
+ var xyz=arr[Mesh.ARRAY_VERTEX]
+ var added=0
+ var low=INF
+ var high=-INF
+ for i in range(0,ground.size(),3):
+  if uv2[ground[i]]!=Vector2(44.,1.5):continue
+  added+=1
+  var a=xyz[ground[i]]
+  var b=xyz[ground[i+1]]
+  var c=xyz[ground[i+2]]
+  var p=(a+b+c)/3.
+  var dy=p.y-region.raw(p.x,p.z)
+  low=minf(low,dy)
+  high=maxf(high,dy)
+  for j in range(samples.size()-1,-1,-1):
+   if Geometry2D.point_is_inside_triangle(samples[j],Vector2(a.x,a.z),Vector2(b.x,b.z),Vector2(c.x,c.z)):samples.remove_at(j)
+ print("YUL infill ",added," faces, uncovered probes ",samples.size()," terrain clearance ",low,"..",high)
+ if not samples.is_empty() or low<=0. or high>.08:failures+=1
 
 func collect(code,name,old,verts,ids):
  var section=surveys[code][name]

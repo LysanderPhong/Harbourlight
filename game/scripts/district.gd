@@ -333,13 +333,15 @@ func cleared_for_hill(x,z):
   if site[0].has_point(pt) and Geometry2D.is_point_in_polygon(pt,site[1]):return true
  return false
 
+const StreetPassages=preload("res://scripts/street_passages.gd")
+
 func read_life():
  var tenant=library.json_file("res://world/tenancy.hkd")
  var portals=library.json_file("res://world/fronts.hkd")
  portals.append_array(library.json_file("res://world/range_fronts.hkd"))
  for row in portals:
   var tag=int(row[0])
-  if tag in Checker.CLEARED:continue
+  if tag in Checker.CLEARED or StreetPassages.removed(tag):continue
   fronts[tag]=row
   if tag==623740603:
    for dx in [-5.08,.0,5.08]:
@@ -373,10 +375,14 @@ func read_life():
    if not zones[tile].has(part):zones[tile][part]=[]
    zones[tile][part].append_array(terraces[tile][part])
  for block in buildings.values():
+  # Shop render rows are independent of both the footprint and the door.
+  if block.has("s"):
+   for j in range(block.s.size()-1,-1,-1):
+    if block.s[j].size()>5 and StreetPassages.removed(int(block.s[j][5])):block.s.remove_at(j)
   if not block.has("b"):continue
   for i in range(block.b.size()-1,-1,-1):
    var f=block.b[i]
-   if int(f[5])==preload("res://scripts/street_passages.gd").ANNEX:
+   if StreetPassages.removed(int(f[5])):
     block.b.remove_at(i)
     continue
    if int(f[5]) not in Checker.CLEARED:continue

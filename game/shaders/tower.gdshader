@@ -782,4 +782,68 @@ void fragment(){
   EMISSION=mix(EMISSION+vec3(.027,.035,.044)*(.35+.65*pane),granite*vec3(.167,.19,.222),foundation)*(1.-night*.15);
   if(hillside_lot>.5 && v<.012 && dist<310.)suburb_foundation(UV,df,rn,wall,n,dir,reflection,dist,ALBEDO,EMISSION,ROUGHNESS,METALLIC);
  }
+ // On unbroken suburban podium walls, alternate glazed bays, deep jambs
+ // and screened service cores. UV.x runs 0..span on each surveyed wall.
+ // A second moment recovers that span without touching the streamed mesh.
+ if(hillside_lot>.5 && office && !special && dist<640. && v>.18){
+  float span=grade_u2/max(.001,u);
+  float strength=smoothstep(32.,62.,span)*(1.-smoothstep(344.,640.,dist));
+  float rhythm=pitch_x*(8.+floor(rn*5.));
+  float group=floor((u+rhythm*.5)/rhythm);
+  float master=hash12(vec2(group,19.+floor(rn*105.)));
+  float panel_x=u-rhythm*group;
+  float post_w=mix(.47,1.27,master)+step(.79,master)*1.44;
+  float facing=dot(dir,across);
+  float dx=abs(panel_x)-post_w;
+  float pier=1.-smoothstep(-df.x,.013+df.x,dx);
+  float jamb=1.-smoothstep(.0,.25+df.x,abs(dx+.144));
+  float slab=band(plane.y-.331,.32,df.y);
+  float reveal=band(plane.y-.72,.065,df.y);
+  float fins=rolled_width((u+.092*facing)/.196,.47,df.x*10.2);
+  float rebate=1.-smoothstep(.0,.325+df.x,abs(dx-.174*facing));
+  vec3 stone=mix(vec3(.31,.283,.237),vec3(.474,.461,.414),rn);
+  vec3 bronze=mix(vec3(.086,.074,.053),vec3(.278,.191,.098),fins);
+  vec3 facing_mat=mix(stone*(1.-.38*jamb),bronze,step(.46,master));
+  float seam=rolled_width(v/.86,.022,df.y*2.33);
+  facing_mat*=1.-.26*seam;
+  float mask=max(pier,max(slab,reveal))*strength;
+  ALBEDO=mix(ALBEDO,mix(mix(stone*.73,vec3(.077,.091,.093),reveal),facing_mat,pier),mask);
+  ROUGHNESS=mix(ROUGHNESS,.54,mask);
+  METALLIC=mix(METALLIC,.17+.41*step(.46,master)*pier,mask);
+  EMISSION=mix(EMISSION,vec3(.022,.014,.008)*pier,mask);
+  float cavity=strength*(.48*rebate+.29*band(plane.y-.875,.165,df.y));
+  EMISSION*=1.-cavity;
+  ALBEDO*=1.-cavity;
+ }
+ // Recesses, tiled stair cores, split casements and condenser baskets
+ // for the generic housing stock. Keep shop entrances, special buildings,
+ // night occupancy and the position of the real window grid intact.
+ if(hillside_lot>.5 && !lobby && type_id>=1. && type_id<=3. && dist<920.){
+  float family=fract(rn*11.967);
+  float strength=(1.-smoothstep(465.,920.,dist))*(1.-.6*night);
+  vec2 bw=2.*df/measure;
+  float col=mod(cell.x,4.+floor(rn*2.));
+  float core=1.-step(.5,col);
+  float sash=rolled_width(st.x,.282+.074*rn+.193*core,bw.x);
+  float lintel=rolled_width(st.y-.012,.363+.119*core,bw.y);
+  float shell=max(sash,lintel);
+  float sill=rolled_width(st.y-.205,.061,bw.y);
+  float drip=rolled_width(st.y-.748,.109,bw.y);
+  float vent=step(.28,w)*rolled_width(st.x-.625,.291,bw.x)*rolled_width(st.y-.097,.152,bw.y);
+  float banding=family<.32?core:(family<.7?step(1.5,col)*step(col,2.5):lintel);
+  vec3 accent=rn<.28?vec3(.174,.289,.268):(rn<.57?vec3(.416,.211,.148):(rn<.78?vec3(.186,.263,.339):vec3(.478,.391,.278)));
+  vec3 plaster=mix(vec3(.619,.566,.457),vec3(.626,.643,.603),rn);
+  vec3 cladding=mix(plaster,accent,banding*.88);
+  cladding*=1.-.13*rolled_width(st.y-.024,.025,bw.y);
+  cladding*=1.-.18*core-.19*drip-.12*vent;
+  cladding=mix(cladding,vec3(.222,.231,.226),.82*vent);
+  float shade=1.-.47*drip-.19*core;
+  float live=clamp(strength*shell,.0,1.);
+  float transom=rolled_width(st.x-.5,.025,bw.x);
+  ALBEDO=mix(ALBEDO*mix(1.,.71*shade,strength),cladding,live);
+  EMISSION=mix(EMISSION*mix(1.,shade*(1.-.49*transom),strength),cladding*vec3(.063,.072,.081)*(1.-.91*night),live);
+  ALBEDO+=vec3(.22,.197,.164)*sill*strength*(1.-sash);
+  ROUGHNESS=mix(ROUGHNESS,.78,live);
+  METALLIC*=1.-live;
+ }
 }

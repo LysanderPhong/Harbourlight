@@ -12,9 +12,9 @@ var tone:Array
 
 func _init(tag,level):
  style=posmod((tag>>3)+level,THEMES.size())
- if tag==25589595:style=0
- elif tag==148554945:style=1
- elif tag==89024395:style=2
+ if tag==25589595:style=posmod(level/3,4)
+ elif tag==148554945:style=posmod(1+level/2,4)
+ elif tag==89024395:style=posmod(2+level/3,4)
  tone=THEMES[style]
 
 func circle(r,y,radius,width,shade,energy=.0):
@@ -98,7 +98,7 @@ func core_face(r,i,j,mid,width):
  r.strip(lead+Vector3.UP*.403,Vector3(span*.79,.009,.009),tone[4],.86)
  for n in 4:
   var tenant=r.wings[n]
-  var label=r.LETTERS[n]+"   "+str(r.top)+"0"+str(n+1)+"    "+tenant.company[0]
+  var label=r.LETTERS[n]+"   "+tenant.suite_number()+"    "+(tenant.unit if tenant.satellite else tenant.company[0])
   r.text3(label,lead+Vector3.UP*(.209-n*.252),.121,r.WHITE,facing,span*.92)
  r.lamp(plate+Vector3(0,.28,-j*.87),tone[5],.73,3.22)
  # A continuous reveal and a kick plate frame the lift doors.

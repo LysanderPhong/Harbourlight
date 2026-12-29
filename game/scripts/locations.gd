@@ -21,7 +21,8 @@ const STOPS=[
  [12,"观塘海滨  ·  东九龙暮色",0.,0.,0.,0.,0.,44.],
  [13,"启德机场  ·  客运大楼",0.,0.,0.,0.,0.,45.],
  [14,"鲤鱼门  ·  海峡灯火",0.,0.,0.,0.,0.,43.],
- [15,"筲箕湾  ·  东区渔港",0.,0.,0.,0.,0.,44.]
+ [15,"筲箕湾  ·  东区渔港",0.,0.,0.,0.,0.,44.],
+ [23,"元朗  ·  青岭苑",0.,0.,0.,0.,0.,65.]
 ]
 var start={}
 var seafront=preload("res://scripts/sunwalk.gd").new()
@@ -67,6 +68,9 @@ func change(g,step:int=1):
   var mid=Vector3(site[0],g.city.ground(site[0],site[1]),site[1])
   eye=mid+delta.z*take[2]+delta.x*take[3]+Vector3.UP*take[4]
   target=mid+delta.x*take[5]+Vector3.UP*take[6]
+ elif take[0]==23:
+  eye=g.city.grounded(-14845.,-16551.)+Vector3.UP*4.
+  target=g.city.grounded(-14814.,-16528.)+Vector3.UP*10.
  elif take[0] in [7,8,12,13,14,15]:
   var px=float(place[2])
   var pz=float(place[3])
@@ -137,4 +141,3 @@ func tick(g,dt:float):
   g.cars.street_lights(g.cam.position)
   g.scenery.arrange_lamps(g.cam.position)
   g.scenery.light_tick=.26
-

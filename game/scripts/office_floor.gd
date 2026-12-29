@@ -4,7 +4,14 @@ const Wing=preload("res://scripts/office_wing.gd")
 const Lookout=preload("res://scripts/office_view.gd")
 const LETTERS=["A","B","C","D"]
 const LABELS=["建築設計","編輯部","金融研究","顧問服務","品牌設計","出版策劃","資產管理","工程顧問"]
+const FloorPlan=preload("res://scripts/office_plan.gd")
+var plan
 var gallery
+
+static func directory(tag:int,storey:int,tenant:int)->String:
+ var layout=FloorPlan.kind(tag,storey)
+ if layout==0:return ["开放设计事务所","开放编辑部","开放金融研究院"][clampi(tenant,0,2)]
+ return FloorPlan.NAMES[layout]
 var wings=[]
 var windows=[]
 var edge=24.
@@ -33,6 +40,7 @@ func build():
  start=Vector3(.0,.047,.666)
  tilt=-.019
  radius=123.
+ plan=FloorPlan.new(tag,top)
  gallery=preload("res://scripts/office_gallery.gd").new(tag,top)
  var first=maxi(0,["kingway","gazette","highmark"].find(e.suites.name_key))
  var variant=posmod((tag>>4)+top,2)
@@ -48,6 +56,7 @@ func build():
   wing.rotation.y=angle
   add_child(wing)
   wing.place(k,tenants[k],edge,core,ring,clear,top)
+  plan.attach(wing,k,tenants)
   wing.setup(e)
   wings.append(wing)
   if not publish_surfaces and DisplayServer.get_name()!="headless":
@@ -57,7 +66,8 @@ func build():
    windows.append(pane)
  for i in [-1.,1.]:
   for j in [-1.,1.]:
-   service_core(i,j)
+   if plan.pier(i,j):service_core(i,j)
+   else:plan.lounge(self,i,j)
  # A clear central sightline from the lifts to every suite entrance.
  for k in 4:
   var tf=Basis(Vector3.UP,-k*PI*.5)
@@ -65,10 +75,10 @@ func build():
    var off=sign_s*(core+1.53)
    box(tf*Vector3(off,.004,-ring*.5),Vector3(.039,.008,ring),"9c8761",METAL,-k*PI*.5)
    strip(tf*Vector3(sign_s*1.548,clear-.025,-(ring+1.89)*.5),Vector3(.056,.04,ring-1.89),gallery.tone[5],1.548,-k*PI*.5)
-  var descriptor=LETTERS[k]+"   /   "+str(top)+"0"+str(k+1)
+  var descriptor=LETTERS[k]+"   /   "+wings[k].suite_number()
   var ats=tf*Vector3(.0,clear-.337,-core+.39)
   box(ats,Vector3(3.34,.443,.094),"182629",METAL,-k*PI*.5)
-  text3("↑   "+descriptor+"    "+LABELS[tenants[k]],ats+tf.z*.055,.182,PAPER,-k*PI*.5,3.02)
+  text3("↑   "+descriptor+"    "+(wings[k].unit if wings[k].satellite else LABELS[tenants[k]]),ats+tf.z*.055,.182,PAPER,-k*PI*.5,3.02)
   for s in [-1.,1.]:rod(ats+tf.x*s*1.454,ats+tf.x*s*1.454+Vector3.UP*.34,.013,BLACK)
   lamp(tf*Vector3(.0,clear-.371,-core*.6),"ffe1bd",1.253,6.47)
  gallery.cross_hall(self)
@@ -169,7 +179,7 @@ func in_boardroom()->bool:
 func hints()->String:
  if in_boardroom():return "F  切换会议演示    ·    Q  天台"
  if pantry_near():return "F  冲一杯咖啡    ·    Q  天台"
- if zone<0:return "F  楼层索引    ·    穿过玻璃门进公司    ·    Q  天台"
+ if zone<0:return "F  楼层索引    ·    "+FloorPlan.NAMES[plan.layout]+"    ·    Q  天台"
  return "F  "+("收起简报" if page==2 else "查看公司简报")+"    ·    Q  天台"
 func interact():
  if zone<0:e.suites.lift(e)
@@ -209,7 +219,7 @@ func draw_card(u):
   u.txt("F    收起",x+26.,y+311.,17,u.ICE,u.BOLD)
   return
  floor_plan(u,x-342.,y)
- u.txt(str(top)+"F     /     租户索引",x+25.,y+44.,26,u.GOLD,u.BOLD)
+ u.txt(str(top)+"F     /     "+FloorPlan.NAMES[plan.layout],x+25.,y+44.,26,u.GOLD,u.BOLD)
  for k in 4:
   var wing=wings[k]
   u.txt(LETTERS[k]+"   "+wing.section(),x+26.,y+96.+k*53.,19,u.ICE if k==zone else u.PAPER,u.BOLD,0,374.)
@@ -231,14 +241,32 @@ func floor_plan(u,x,y):
   var a=Vector2(-124.,-124.).rotated(angle)
   var b0=Vector2(margin,-margin).rotated(angle)
   var low=o+Vector2(minf(a.x,b0.x),minf(a.y,b0.y))
-  u.fill(low.x+1.,low.y+1.,absf(a.x-b0.x)-2.,absf(a.y-b0.y)-2.,Color("8e633d") if k==zone else Color("21404b"))
+  var team=plan.owners[k]
+  var linked_area=zone>=0 and team==plan.owners[zone]
+  var tone=Color("8e633d") if linked_area else Color(FloorPlan.SHADES[team])
+  u.fill(low.x+1.,low.y+1.,absf(a.x-b0.x)-2.,absf(a.y-b0.y)-2.,tone)
+  # Joined corners have real walk-through aisles either side of a
+  # short screen wall. The opaque marks show the remaining wall.
+  var corner=o+Vector2(margin,(-124.-margin)*.5).rotated(angle)
+  var halfspan=(124.-margin)*.5
+  var axis=Vector2(0.,1.).rotated(angle)
+  if plan.linked(k):
+   u.line(corner-axis*(halfspan-1.),corner+axis*(halfspan-1.),tone,3.)
+   halfspan=1.83*scale0
+  u.line(corner-axis*halfspan,corner+axis*halfspan,Color("10242a"),2.3)
   var mid=o+Vector2(.0,-94.).rotated(angle)
   u.txt(LETTERS[k],mid.x,mid.y,21,u.PAPER,u.BOLD,1)
   var door_at=o+Vector2(.0,-margin).rotated(angle)
-  u.cx(door_at.x,door_at.y,3.4,u.GOLD)
+  if wings[k].open_face:
+   var across=Vector2(margin*.75,0.).rotated(angle)
+   u.line(door_at-across,door_at+across,u.GOLD,2.)
+  else:u.cx(door_at.x,door_at.y,3.4,u.GOLD)
   var q=Vector2(c,c).rotated(angle)
   var t=Vector2(inner,inner).rotated(angle)
-  u.fill(o.x+minf(q.x,t.x),o.y+minf(q.y,t.y),inner-c,inner-c,Color("14242c"))
+  if plan.pier(q.x,q.y):u.fill(o.x+minf(q.x,t.x),o.y+minf(q.y,t.y),inner-c,inner-c,Color("14242c"))
+  else:
+   var centre=o+(q+t)*.5
+   u.cx(centre.x,centre.y,(inner-c)*.26,Color("b18d69"))
  var p=local()
  var here=o+Vector2(p.x,p.z)*scale0
  u.cx(here.x,here.y,6.,u.PAPER)

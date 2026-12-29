@@ -36,6 +36,13 @@ const Display=preload("res://scripts/display_finish.gd")
 const Fittings=preload("res://scripts/floor_interiors.gd")
 var studio=0
 var variant=0
+var join_right=false
+var join_left=false
+var open_face=false
+var satellite=false
+var lease=0
+var unit=""
+func suite_number():return str(floor_no)+"0"+str(lease+1)
 # Presentation sequences use the same artwork as the corresponding desks.
 const DECKS=[[0,2,1],[0,2,4,1],[0,3,1,5],[2,0,1]]
 const SCREENS=[9,10,11,9]
@@ -64,7 +71,7 @@ func identity_type():
  return FONT
 
 func subtitle():return company[1]
-func section():return str(floor_no)+"0"+str(index+1)+"    "+company[0]
+func section():return suite_number()+"    "+company[0]+(" · "+unit if satellite else "")
 func brief():return company.slice(4,7)
 
 func build():
@@ -72,7 +79,8 @@ func build():
  variant=posmod((e.suites.tag>>5)+floor_no+studio*3+index,6)
  # Landmark wings and the compact module have fixed footprints. Match
  # exact dimensions before reusing per-face irradiance data.
- if is_equal_approx(outer,26.73) and is_equal_approx(ht,3.07):trace_layout="harbour"+str(role)
+ if open_face:trace_layout=""
+ elif is_equal_approx(outer,26.73) and is_equal_approx(ht,3.07):trace_layout="harbour"+str(role)
  elif is_equal_approx(outer,16.42):trace_layout="city"+str(role)
  if not trace_layout.is_empty():
   invisible_proxy=true
@@ -83,20 +91,33 @@ func build():
  surface.set_shader_parameter("hall",b.tex("kingway_r.png"))
  arrange()
  shell()
- storefront()
+ if open_face:open_front()
+ else:storefront()
  meeting()
  pantry()
  desks()
  fitout()
  if not publish_surfaces and DisplayServer.get_name()!="headless":
-  Fittings.new().office(self,studio,variant)
+  var fittings=Fittings.new()
+  if satellite:
+   fittings.attach(self)
+   fittings.workbench(self,variant)
+   fittings.conference(self)
+   fittings.bake()
+  else:fittings.office(self,studio,variant)
 func shell():
  var span=outer+inner
  var mid=-deep*.5
  var cz=-inner-deep*.5
  # Each suite occupies one complete perimeter bay and one corner.
  box(Vector3(mid,.008,cz),Vector3(span,.016,deep),["7b7d72","88665a","535f67","857663","7d7869","516966","434854","70675d"][studio],FABRIC)
- block(Vector3(inner,ht*.5,cz),Vector3(.162,ht,deep),"b1a99d",PANEL)
+ var partition=3.66 if join_right else deep
+ block(Vector3(inner,ht*.5,cz),Vector3(.162,ht,partition),"b1a99d",PANEL)
+ if join_right:
+  for s in [-1.,1.]:
+   var end=Vector3(inner,ht*.5,cz+s*partition*.5)
+   box(end,Vector3(.193,ht,.082),wood,WOOD)
+   strip(end+Vector3(.0,.0,s*.047),Vector3(.047,ht-.26,.014),"ffe1ac",1.42)
  for j in range(-1,2,2):
   box(Vector3(mid,.022,cz+j*(deep*.5-.229)),Vector3(span-.42,.008,.032),brand,METAL)
  for j in range(1,ceili(deep/1.25)):
@@ -206,7 +227,134 @@ func storefront():
   var p=Vector3(i*minf(inner-1.,4.83),.0,-inner+1.5)
   strip(p+Vector3.UP*(ht-.044),Vector3(3.88,.021,.073),PAPER,2.023)
   lamp(p+Vector3.UP*(ht-.347),"ffe1ba",1.176,5.474)
- # Entry sightline remains open. Reception sits to the left of the route.
+ front_desk()
+
+func open_front():
+ # A continuous opening facing the lift gallery. No automatic glass
+ # leaves, false thresholds, or invisible collision planes here.
+ var strip_at=Vector3(.0,ht-.071,-inner+.09)
+ box(strip_at,Vector3(2.*inner,.142,.43),wood,WOOD)
+ strip(strip_at-Vector3.UP*.079,Vector3(2.*inner-.04,.017,.099),"ffe3bf",2.)
+ for side in [-1.,1.]:
+  var p=Vector3(side*(inner-.54),ht*.5,-inner)
+  block(p,Vector3(.819,ht,.221),wood,WOOD)
+  for j in range(-2,3):
+   box(p+Vector3(j*.144,.0,.13),Vector3(.039,ht,.073),BRASS,METAL)
+ if not satellite:
+  front_desk()
+  return
+ # Department studio in place of a duplicated reception desk. A low
+ # library island leaves a view to the windows and a clear middle aisle.
+ var island=Vector3(-4.12,.0,-inner-1.58)
+ var length=3.76
+ block(island+Vector3.UP*.444,Vector3(length,.888,.86),wood,WOOD)
+ box(island+Vector3.UP*.918,Vector3(length+.08,.062,.934),"d2b78f",MARBLE)
+ for s in [-1.,1.]:
+  for j in 8:
+   var p=island+Vector3((j-3.5)*.46,.48,s*.436)
+   box(p,Vector3(.438,.709,.03),brand,PANEL)
+   box(p+Vector3(.0,.221,.024*s),Vector3(.154,.019,.022),BRASS,METAL)
+ for j in 3:
+  var c=island+Vector3((j-1)*1.26,.955,.0)
+  magazines(c,.1*j,3)
+  if j==0:continue
+  for n in 7:
+   var d=c+Vector3((n-3)*.08,.0,-.254)
+   var high=.21+.096*absf(cos(j*12+n))
+   box(d+Vector3.UP*high*.5,Vector3(.069,high,.181),[brand,wood,"a87953","959575"][n%4],FABRIC)
+   box(d+Vector3(.0,high*.61,.092),Vector3(.051,.041,.006),PAPER,PANEL)
+ for s in [-1.,1.]:
+  var hanger=island+Vector3(s*1.273,2.29,.0)
+  rod(hanger,hanger+Vector3.UP*(ht-2.29),.011,BRASS)
+ box(island+Vector3.UP*2.298,Vector3(3.277,.413,.091),brand,PANEL)
+ text3(unit+"   /   "+company[1].get_slice("   /   ",1),island+Vector3(.0,2.308,.053),.138,PAPER,.0,3.09,true,identity_type())
+ strip(island+Vector3.UP*2.071,Vector3(3.245,.047,.088),"ffe0b3",1.92)
+ var corner=Vector3(4.38,.0,-inner-1.96)
+ match role:
+  0:review_table(corner)
+  1,2:bulletin(corner)
+  3:
+   salon(corner-Vector3.RIGHT*1.26,PI*.5,2,brand,wood,"ho","news")
+   salon(corner+Vector3.RIGHT*1.26,-PI*.5,2,"35635d",wood)
+   table_low(corner,.98,"cec5aa")
+   lantern_post(corner+Vector3(-1.29,.0,1.22))
+ lamp(island+Vector3.UP*2.02,"ffe1be",1.37,4.5)
+
+# Design studio. A client can walk right round the model, under an oak
+# acoustic cloud. Keep the two ends of the mock-up inside a 1.8 m drum.
+func review_table(c:Vector3):
+ post(c+Vector3.UP*.034,1.86,.029,"514b43",FABRIC)
+ post(c+Vector3.UP*.053,1.773,.014,"926344",FABRIC)
+ post(c+Vector3.UP*.483,.672,.852,wood,WOOD)
+ post(c+Vector3.UP*.116,.693,.052,BRASS)
+ post(c+Vector3.UP*.889,.895,.071,BRASS)
+ post(c+Vector3.UP*.946,.926,.066,"e9d6b8",MARBLE)
+ post(c+Vector3.UP*.997,.803,.038,"23494a",PANEL)
+ hull(c+Vector3.UP*.54,Vector3(1.566,.96,1.566))
+ for j in 32:
+  var a=j*TAU/32.
+  box(c+Vector3(.677*sin(a),.498,.677*cos(a)),Vector3(.096,.716,.041),"b4895b",WOOD,a)
+ for k in 13:
+  var p=c+Vector3((k-6)*.101,1.019,-.026+.168*cos(k*.56))
+  var high=.124+.376*pow(.5+.5*sin(k*1.79),2.)+(.319 if k==8 else .0)
+  box(p+Vector3.UP*.033,Vector3(.102,.068,.381),"ccaf7b",WOOD)
+  box(p+Vector3.UP*(.068+.5*high),Vector3(.089,high,.135),"f1ebe0",PANEL)
+  for j in range(1,int(high/.039)):
+   box(p+Vector3(.0,.068+j*.039,.0),Vector3(.09,.01,.138),"7e887e",METAL)
+  if k%3==1:post(p+Vector3(.0,.099,.306),.024,.166,"e7d499",WOOD)
+ var crown=c+Vector3.UP*(ht-.113)
+ for j in range(-11,12):
+  var span=2.*sqrt(3.15-pow(j*.154,2.))
+  box(crown+Vector3(j*.154,-.04,.0),Vector3(.101,.19,span),"a77a4f",WOOD)
+ for j in 32:
+  var a=j*TAU/32.
+  var p=c+Vector3(1.188*sin(a),2.297,1.188*cos(a))
+  box(p,Vector3(.237,.082,.061),BRASS,METAL,a)
+  strip(p-Vector3.UP*.047,Vector3(.237,.022,.053),"ffdfa5",2.73,a)
+  if j%8==0:rod(p,p+Vector3.UP*(ht-2.297),.008,CHARCOAL)
+ plant(c+Vector3(1.92,.0,.16),1.49,"9d805b")
+ lamp(c+Vector3.UP*2.18,"ffe2b3",1.42,3.54)
+
+# Editorial desk / research feed. Two staggered fascias leave the view
+# through the centre and the passage by the pantry open from both sides.
+func bulletin(c:Vector3):
+ var az=-.393 if role==1 else .287
+ var tf=Transform3D(Basis(Vector3.UP,az),c)
+ var hue="ae482c" if role==1 else "186563"
+ var tier="校樣台    /    PROOFS" if role==1 else "市場資訊    /    RESEARCH"
+ var cover="303a3c"
+ block(tf*Vector3(.0,.458,.0),Vector3(3.636,.916,.791),cover,WOOD,az)
+ box(tf*Vector3(.0,.936,.0),Vector3(3.712,.066,.954),"d1c3ac",MARBLE,az)
+ for s in [-1.,1.]:
+  var face=az if s>0. else az+PI
+  for n in 7:
+   var tile=tf*Vector3((n-3)*.514,.473,s*.406)
+   box(tile,Vector3(.49,.729,.022),wood,WOOD,az)
+   box(tile+tf.basis*Vector3(.0,.186,.017*s),Vector3(.131,.018,.021),BRASS,METAL,az)
+  strip(tf*Vector3(.0,.857,.434*s),Vector3(3.597,.026,.014),"ffd681",1.62,az)
+  for n in 3:
+   var p=tf*Vector3((n-1)*1.156,1.431,.061*s)
+   box(p,Vector3(1.143,.667,.112),CHARCOAL,METAL,az)
+   Display.lcd(self,p+tf.basis.z*.059*s,face,1.091,.614,SCREENS[role],n+3*int(s<0.))
+   if role==1:
+    var sheet=tf*Vector3((n-1)*1.156,.992,s*.274)
+    box(sheet,Vector3(.414,.044,.266),WHITE,PANEL,az)
+    print_proof(sheet+Vector3.UP*.024,.411,face,1,n)
+   else:cups(tf*Vector3((n-1)*1.156,.972,.261*s),face)
+  text3(tier,tf*Vector3(.0,1.941,.102*s),.149,PAPER,face,2.817)
+ box(tf*Vector3(.0,1.941,.0),Vector3(3.551,.286,.189),hue,PANEL,az)
+ hull(tf*Vector3(.0,1.497,.0),Vector3(3.551,1.186,.19),az)
+ for s in [-1.,1.]:
+  box(tf*Vector3(s*1.743,1.39,.0),Vector3(.051,.86,.229),cover,METAL,az)
+  rod(tf*Vector3(s*1.543,1.971,.0),tf*Vector3(s*1.543,ht,.0),.018,CHARCOAL)
+  box(tf*Vector3(s*1.543,2.419,.0),Vector3(.076,.067,1.58),CHARCOAL,METAL,az)
+  strip(tf*Vector3(.0,2.259,.563*s),Vector3(3.944,.042,.075),"fff0d8",2.03,az)
+ for j in range(-5,6):
+  box(tf*Vector3(.0,2.36,j*.149),Vector3(4.049,.169,.067),cover if j%3 else hue,FABRIC,az)
+ plant(tf*Vector3(2.363,.0,.0),1.243,"bdb9a1")
+ lamp(tf*Vector3(.0,2.1,.482),"ffe9be",1.26,3.71)
+
+func front_desk():
  var c=reception
  block(c+Vector3.UP*.506,Vector3(3.69,1.013,.829),wood,WOOD)
  box(c+Vector3.UP*1.026,Vector3(3.791,.087,.926),["dfc49f","423f3c","c5c9c7","cfa87a","dbc8ad","b79b72","b0977f","434d51"][studio],MARBLE)
@@ -240,9 +388,10 @@ func meeting():
  var cz=-inner-deep*.5
  # Conference room has a 2.2 m doorway and floor-to-ceiling glass.
  for s in [-1.,1.]:
+  if join_left:continue
   var n=(deep-2.2)*.5
   divider(Vector3(conf_x,.0,cz+s*(1.1+n*.5)),n,PI*.5)
- text3("會議室   /   BOARDROOM",Vector3(conf_x+.12,1.689,cz+2.31),.119,PAPER,PI*.5,2.18)
+ if not join_left:text3("會議室   /   BOARDROOM",Vector3(conf_x+.12,1.689,cz+2.31),.119,PAPER,PI*.5,2.18)
  var t=meeting_frame
  var p=t.origin
  var yaw=t.basis.get_euler().y
@@ -276,6 +425,7 @@ func meeting():
    var panel=Display.lcd(self,board_pos,PI,2.976,1.671,SCREENS[role],id,0,.0,true)
    panel.visible=board_screens.is_empty()
    board_screens.append(panel)
+ if join_left:return
  for s in [-1.,1.]:plant(screen+Vector3(s*2.57,-1.53,-.907),1.722,wood)
 
 func next_slide():
@@ -287,20 +437,22 @@ func next_slide():
 func pantry():
  var center=Vector3(inner-.51,.0,-inner-deep*.493)
  var tf=Transform3D(Basis(Vector3.UP,-PI*.5),center)
- block(center+Vector3.UP*.461,Vector3(.827,.922,5.196),wood,WOOD)
- box(center+Vector3.UP*.954,Vector3(.901,.074,5.23),"dfceac",MARBLE)
- for k in 8:
-  var x=(k-3.5)*.642
+ var counter=3.31 if join_right else 5.196
+ block(center+Vector3.UP*.461,Vector3(.827,.922,counter),wood,WOOD)
+ box(center+Vector3.UP*.954,Vector3(.901,.074,counter+.03),"dfceac",MARBLE)
+ var count0=5 if join_right else 8
+ for k in count0:
+  var x=(k-.5*(count0-1))*.642
   box(tf*Vector3(x,.486,.431),Vector3(.617,.797,.045),"937658",WOOD,-PI*.5)
   box(tf*Vector3(x,.801,.481),Vector3(.309,.026,.058),BRASS,METAL,-PI*.5)
   box(tf*Vector3(x,2.167,-.151),Vector3(.619,.721,.54),wood,WOOD,-PI*.5)
- strip(tf*Vector3(.0,1.796,.092),Vector3(.047,.025,5.14),"ffdfa8",2.362)
+ strip(tf*Vector3(.0,1.796,.092),Vector3(.047,.025,counter-.04),"ffdfa8",2.362)
  text3("茶水間   /   PANTRY",tf*Vector3(.0,2.121,.166),.131,PAPER,-PI*.5,2.52)
  for j in 3:cups(tf*Vector3(j*.649,.992,.124),-PI*.5)
  box(tf*Vector3(-1.249,1.252,.0),Vector3(.432,.52,.534),BLACK,METAL)
  box(tf*Vector3(-1.249,1.413,.269),Vector3(.058,.143,.394),SILVER,METAL)
  post(tf*Vector3(-1.249,1.067,.283),.069,.149,WHITE,PANEL)
- if large:
+ if large and not join_right:
   var table=center-Vector3.RIGHT*2.333
   block(table+Vector3.UP*.941,Vector3(.911,.089,4.03),"936c49",WOOD)
   for s in [-1.,1.]:
@@ -378,6 +530,28 @@ func arrange():
     if large:
      z=6.21+row*3.899
      x=side*(3.904 if row else 4.653)
+   if satellite and large:
+    # Shared studios use the space freed up by the private huddle rooms.
+    # Retain a straight central route from the lift to the curtain wall.
+    if role==0:
+     if row:
+      angle=.0
+      pitch=1.49
+      z=10.087
+      x=-7.9 if side<0 else 3.47
+     elif project:x=4.634
+     else:x=-7.49
+    elif role==1:
+     if row:
+      angle=.0
+      pitch=1.448
+      x=side*4.13
+      z=10.073
+     elif project:x=5.898
+     else:x=-6.982
+    elif role==2:
+     x=side*3.694 if row else (-7.063 if side<0 else 5.062)
+     z=9.92 if row else 5.854
    var pose=Transform3D(Basis(Vector3.UP,angle),Vector3(x,.0,-inner-z))
    banks.append({"pose":pose,"yaw":angle,"pitch":pitch,"project":project,"side":side,"row":row})
 
@@ -546,7 +720,7 @@ func fitout():
    for n in 6:
     box(pos+Vector3(.094*n-.37,.981,.0),Vector3(.084,.345,.231),brand if n%2 else "918579",PANEL)
     box(pos+Vector3(.094*n-.37,1.044,.118),Vector3(.061,.126,.01),PAPER,PANEL)
- if not large:return
+ if not large or satellite:return
  # A second glazed room for small, quiet conversations. A 1.48 m gap in
  # the side wall opens onto the passage behind the workstations.
  var pod=Vector3(-inner+2.592,.0,-outer+2.174)
@@ -584,7 +758,7 @@ func new_coffee():
  if is_instance_valid(served):served.queue_free()
  served=Node3D.new()
  add_child(served)
- served.position=Vector3(inner-(2.32 if large else .64),.992,-inner-deep*.5+.424)
+ served.position=Vector3(inner-(2.84 if large and not join_right else .64),.992,-inner-deep*.5+.424)
  for k in 3:
   var node=MeshInstance3D.new()
   var cup=CylinderMesh.new()
