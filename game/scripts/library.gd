@@ -426,7 +426,9 @@ func mesh_from(path:String,region=null) -> ArrayMesh:
   var levels=streams.lookup(stem,idx,v,ni)
   if path in ["res://world/territory/b838.hkm","res://world/territory/u838.hkm"]:
    if preload("res://scripts/yul_clearance.gd").strip_mesh(key,arr):levels={}
-  if key=="facade" and passages.split(path.trim_prefix("res://world/"),arr):levels={}
+  if path=="res://world/territory/b839.hkm" and key=="facade":
+   if preload("res://scripts/yul_clearance.gd").station_front(arr):levels={}
+  if key in ["facade","foyer"] and passages.split(path.trim_prefix("res://world/"),arr,key):levels={}
   if path=="res://world/blocks/3_-9.hkm" and key in ["facade","roof"]:
    preload("res://scripts/street_passages.gd").remove_annex(arr)
    levels={}

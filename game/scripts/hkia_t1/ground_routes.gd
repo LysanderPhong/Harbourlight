@@ -21,7 +21,10 @@ var selected_flight=""
 var field
 var fleet=Stands.new()
 
-func install(f):
+var chunks=[]
+var satellite=preload("res://scripts/hkia_t1/t2_satellite.gd").new()
+
+func install(f,incremental=false):
  field=f
  f.add_child(self)
  finishes(f.bank)
@@ -36,10 +39,21 @@ func install(f):
  schedule=preload("res://scripts/hkia_t1/t2_concourse.gd").timetable()
  for row in schedule:
   if row[4] in Ops.GATES and not roster.has(row[4]):roster[row[4]]=row
+ chunks=[t2_front]
+ for x in satellite.WINGS:
+  chunks.append(satellite.ramp.bind(self,x))
+  for s in [-1.,1.]:chunks.append(satellite.stands.bind(self,x,s))
+ chunks.append(satellite.connector.bind(self))
+ chunks.append(signs)
+ for code in Ops.GATES:chunks.append(bay.bind(code))
+ chunks.append(finish_routes)
+ if not incremental:
+  while not chunks.is_empty():chunks.pop_front().call()
+
+func t2_front():
  preload("res://scripts/hkia_t1/t2_airside.gd").new().install(self)
- preload("res://scripts/hkia_t1/t2_satellite.gd").new().field_build(self)
- signs()
- for code in Ops.GATES:bay(code)
+
+func finish_routes():
  update_guides()
  bake()
  for node in get_children():

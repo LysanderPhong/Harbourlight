@@ -873,6 +873,7 @@ func respawn_car():
 func f_key():
  if boarding.busy:return
  if avatar.balance.active:return
+ if scenery.residences.select_floor(explore):return
  if explore.Estate.select_floor(explore):return
  if explore.hotel.available and not explore.hotel.floor_open:
   explore.hotel.front(explore)
@@ -1193,7 +1194,7 @@ func _input(event):
   else:start_photo()
   return
  if key==KEY_T:
-  if event.shift_pressed and explore.current<0:change_time((air.clock_id+1)%4,true,true)
+  if event.shift_pressed and explore.current<0:change_time(1+posmod(air.clock_id,3),true,true)
   else:notice(Air.LABELS[air.clock_id]+"   ·   Shift+T 时段 / Y 天气 / K 光雾",1.8)
   return
  if free_cam:return
@@ -1242,6 +1243,7 @@ func _input(event):
    if explore.current>=0:
     if explore.current==7:explore.metro.show(explore)
     else:notice("请先按 E 回到街上")
+   elif event.shift_pressed and not cars.driving:scenery.residences.visit(self)
    else:open_panel("map")
   KEY_F1:open_panel("help")
   KEY_F5:save_progress(true)
@@ -1277,6 +1279,9 @@ func indoor_cart():
  if explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station"):
   return explore.interior.carts.active!=""
  return false
+var fast_braking=false
+const STREET_RUN=7.60
+const INDOOR_RUN=4.40
 func walking(dt:float,axis:Vector2,run:bool):
  if flying_hkg():return
  if explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station") and explore.interior.public_hall and explore.interior.public_hall.riding:
@@ -1288,8 +1293,8 @@ func walking(dt:float,axis:Vector2,run:bool):
  var p=player.position
  var inside=explore.current>=0
  var target=Basis(Vector3.UP,yaw)*Vector3(axis.x,0,axis.y)
- var cap=1.76 if not run else 6.18
- if inside:cap=1.93 if not run else 3.75
+ var sprint=INDOOR_RUN if inside else STREET_RUN
+ var cap=sprint if run else (1.93 if inside else 1.76)
  if avatar.balance.active:
   cap=.0
   motion=Vector3.ZERO
@@ -1302,6 +1307,15 @@ func walking(dt:float,axis:Vector2,run:bool):
  var reverse=motion.dot(want)<-.02
  var decel=want.length_squared()+.01<motion.length_squared()
  var rate=19.8 if reverse else (17.8 if decel else (12.62 if run else 10.8))
+ # Preserve the launch time and the old braking distance, including
+ # releasing Shift and the direction key together at a doorway.
+ var previous_cap=3.75 if inside else 6.18
+ if reverse or decel:
+  if motion.length_squared()>previous_cap*previous_cap:fast_braking=true
+  if fast_braking:rate*=pow(sprint/previous_cap,2.)
+ else:
+  fast_braking=false
+  if run:rate*=sprint/previous_cap
  if not grounded:rate=8.9
  motion=motion.move_toward(want,rate*dt)
  var before=player.position
@@ -1382,7 +1396,7 @@ func walking(dt:float,axis:Vector2,run:bool):
   avatar.rotation.y=rotate_toward(avatar.rotation.y,yaw+PI,dt*(18.5 if punching else 13.1))
  elif motion.length_squared()>.09:
   var direction=atan2(motion.x,motion.z)
-  var turn_rate=lerpf(10.28,6.48,clampf(moving_now/6.18,.0,1.))
+  var turn_rate=lerpf(10.28,6.48,clampf(moving_now/STREET_RUN,.0,1.))
   var change=angle_difference(avatar.rotation.y,direction)
   avatar.rotation.y+=clampf(change*(1.-exp(-dt*16.1)),-dt*turn_rate,dt*turn_rate)
  avatar.pov(first)
@@ -1683,6 +1697,7 @@ func _process(delta):
  hud.queue_redraw()
  if not loaded:return
  diagnostic.tick(self)
+ if started and panel=="":explore.airport_cache.frame(explore)
  if started and flying_hkg():explore.interior.trip.seats.render_pose()
  if started and panel=="" and avatar and not cars.driving:
   avatar.palette_buffer.display(avatar)

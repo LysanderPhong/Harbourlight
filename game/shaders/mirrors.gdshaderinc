@@ -1,5 +1,6 @@
 // Coated architectural glass. Reflections of the near street are rendered from
 // the reflected eye. Beyond that, trace against the city's actual roof heights.
+#include "res://shaders/afterglow.gdshaderinc"
 uniform sampler2D street0 : filter_linear, repeat_disable;
 uniform sampler2D street1 : filter_linear, repeat_disable;
 uniform sampler2D relief : filter_nearest, repeat_disable;
@@ -36,6 +37,7 @@ vec3 mirror_sky(vec3 d,float blur){
  float haze=exp2(-up*8.);
  float twilight=1.-smoothstep(.03,.29,abs(night-.761));
  vec3 dusk=mix(c*vec3(.36,.71,1.26)+vec3(.008,.013,.028),c*vec3(.84,.83,.94),haze*.83);
+ if(abs(night-.761)<.025)dusk=blue_panorama(c,up,pow(clamp(cos((uv.x-.6)*6.283185)*.5+.5,.0,1.),2.732));
  c=mix(c,dusk,twilight);
  c=mix(c,vec3(.53,.69,.87)*dot(c,vec3(.23,.68,.09)),showers*.71);
  return c*gain*(1.-.28*showers);

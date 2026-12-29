@@ -74,3 +74,40 @@ static func clear_walls(cell:Vector2i,tris:PackedVector3Array)->PackedVector3Arr
   first=3*span[1]
  keep.append_array(tris.slice(first))
  return keep
+
+# At Yuen Long B the lower podium and the taller curved frontage share
+# seven exterior walls. Keep the taller one and only the exposed plinth
+# of the lower. The vertices are private to each quad. No shell, roof,
+# door, material, depth bias or collision changes are needed.
+static func station_front(arr:Array)->bool:
+ var p:PackedVector3Array=arr[Mesh.ARRAY_VERTEX]
+ var ids:PackedInt32Array=arr[Mesh.ARRAY_INDEX]
+ var valid=p.size()==27280 and ids.size()==40920
+ for panel in 7:
+  if not valid:break
+  var a=(5942+panel)*4
+  var b=(6371+panel)*4
+  for k in 2:
+   var foot=p[a+k]
+   var seam=p[b+k]
+   if foot.x!=seam.x or foot.z!=seam.z or absf(foot.y-.574657)>.001 or absf(seam.y-1.072845)>.001:
+    valid=false
+   if absf(p[a+3-k].y-18.027954)>.001 or absf(p[b+3-k].y-19.881783)>.001:valid=false
+ if not valid:
+  push_error("Yuen Long station frontage changed")
+  return false
+ var uv:PackedVector2Array=arr[Mesh.ARRAY_TEX_UV]
+ var uv2:PackedVector2Array=arr[Mesh.ARRAY_TEX_UV2]
+ for panel in 7:
+  var a=(5942+panel)*4
+  var b=(6371+panel)*4
+  for k in 2:
+   var top=a+3-k
+   var t=inverse_lerp(p[a+k].y,p[top].y,p[b+k].y)
+   p[top]=p[b+k]
+   uv[top]=uv[a+k].lerp(uv[top],t)
+   uv2[top]=uv2[a+k].lerp(uv2[top],t)
+ arr[Mesh.ARRAY_VERTEX]=p
+ arr[Mesh.ARRAY_TEX_UV]=uv
+ arr[Mesh.ARRAY_TEX_UV2]=uv2
+ return true

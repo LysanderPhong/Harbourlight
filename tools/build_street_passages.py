@@ -460,6 +460,39 @@ cut = p.intersection(street.buffer(1.36).simplify(.04))
 out[521] = p.difference(cut), cut, 7.6, sorted(ls[521][-1])
 
 
+# The remaining service streets cross shared property boundaries. Treat each
+# connected run as one carriageway and intersect it with each parcel in turn.
+# Otherwise one of the twin walls can close off the far end of the passage.
+def local_run(cases,clip,level,keep=None,pad=.92):
+    tri=np.vstack([roads[j] for j in cases if j in roads])
+    tri=tri[abs(tri[:,:,1].mean(1)-(level-5.5))<1.6]
+    street=sh.union_all(sh.polygons(tri[:,:,[0,2]]), grid_size=.005)
+    if clip is not None:
+        street=street.intersection(sh.box(*clip))
+    corridor=street.buffer(pad,join_style="mitre",mitre_limit=1.22).simplify(.035)
+    for j in cases:
+        p=ls[j][0]
+        raw=p.intersection(corridor)
+        mask=sh.union_all([sh.Polygon(ring.exterior) for ring in sh.get_parts(raw) if ring.area>.075])
+        ports=out[j][3] if j in out else []
+        if keep is not None:
+            for mouth in ls[j][4]:
+                if mouth in keep and mouth not in ports:ports.append(mouth)
+        if j==204:mask=sh.union_all([mask,out[j][1]])
+        assert not mask.is_empty and mask.area < p.area*.81, j
+        out[j]=p.difference(mask),mask,level,ports
+
+# Eastern access lanes behind the office towers and their low south return.
+local_run([53,248,42],(3628,-3458,3646,-3432),5.6,{5606,5617,6740})
+# The two adjoining shop footprints meet on the diagonal edge of a road.
+local_run([88,39,95],None,5.6,{4455,1055,1104,*ls[95][-1]})
+# Continue both Convention Centre crossings through the east annex.
+local_run([235,93],(219,1237,418,1381),5.6,{1815,2035,1290,2106,1814})
+# The western edge of Elements and both Cullinan towers share two long faces.
+local_run([313,314,204],(-972,-1214,-887,-1043),5.6,{2599,3091,3897,4511})
+
+
+
 def extract():
     needed = defaultdict(list)
     for j, (rem, hole, ceil, ports) in out.items():
@@ -674,6 +707,8 @@ def ground_panels(file, left, right, ceiling, low, source):
 # Some indexed core-city tiles share corners. Others split the collider
 # at a door while the visible wall spans two or more such pieces.
 INDEXED = {
+    53:"6_-7",248:"6_-7",42:"6_-7", 80:"-8_3", 88:"-8_2",95:"-8_2",39:"-8_2",
+    235:"0_2",93:"0_2",292:"3_-9", 204:"-2_-3",313:"-2_-3",314:"-2_-3",213:"3_-7",
     43:"11_-3", 73:"8_-6", 83:"13_-1", 125:"4_1", 131:"8_-6",
     141:"6_-8", 160:"-1_-1", 171:"13_6", 173:"-1_0", 202:"6_-9",
     210:"1_-4", 231:"8_-6", 259:"-4_1",
@@ -723,14 +758,10 @@ def build(j, rem, hole, ceiling, ports):
     if tags.get(polykey(ls[j][0]), [None] * 6)[5] == 184284415:
         return "removed"
     poly, low, top, ids, span = ls[j]
-    if any(kai(a) for a in poly.exterior.coords):
+    # 213 is Fuk Lung Garden on the existing road grid, outside the
+    # present runway and apron reservation. Do not cut the active airfield.
+    if j!=213 and any(kai(a) for a in poly.exterior.coords):
         return "airport"
-    # Surveyed stepped terrain at New Town Plaza and Diamond Hill. Heights
-    # are absolute and include deep foundations on the downslope edge.
-    # These entrances run through occupied foyers or separate adjacent
-    # properties. A partial aperture would leave an unpaired solid wall.
-    if j in (53, 80, 88, 235, 292, 313, 314):
-        return "adjacent"
     if j == 519:  # Sub-centimetre sliver left by the union of adjacent lanes.
         assert sum(sh.Polygon(ring).area for q in polygon_parts(hole)
                    for ring in q.interiors) < .0001
@@ -761,7 +792,9 @@ def build(j, rem, hole, ceiling, ports):
             if len(vis) != 1:
                 return "mesh"
             f, kind, i, p, q, u, v, ix = vis[0]
-            if f in ("territory/b1586.hkm", "territory/b1108.hkm"):
+            # 422,428,435 are the original service and arrival roads in
+            # b1586 outside the new T2 pier and apron, never the terminal.
+            if f=="territory/b1108.hkm" or (f=="territory/b1586.hkm" and j not in (422,428,435)):
                 return "airport"
             if tuple(p[[0, 2]]) != a:
                 cut = [[1 - t, 1 - s] for s, t in reversed(cut)]
@@ -849,6 +882,7 @@ def build(j, rem, hole, ceiling, ports):
     for pk, cell in keys:
         faces(plan[pk][cell], innerfaces)
     ident = index.get(polykey(poly))
+    if j in (88,39,204):ident={88:579,39:573,204:7230}[j]
     if ident == None and f.startswith("blocks/"):
         # A facade may split a straight edge at a detail vertex.
         for i, row in enumerate(shells):
@@ -860,6 +894,12 @@ def build(j, rem, hole, ceiling, ports):
             ):
                 ident = i
                 break
+    if ident in (579,573):
+        # The accessible lot boundaries predate the offset shared shop wall.
+        # Use the same lane cut on both sides of its original position.
+        street_mask=sh.union_all([out[i][1] for i in (39,88,95)]).buffer(.32)
+        street_mask=sh.union_all([street_mask,sh.Polygon([(-4182.42,1258.44),(-4174.69,1252.01),(-4175.915,1251.656),(-4178.555,1247.948)])])
+        polygons=polygon_parts(street_mask)
     if ident != None:
         plan["solids"][str(ident)] = [
             ceiling,
@@ -884,6 +924,39 @@ for j, params in out.items():
         done.append(j)
     if j in (384, 458, 431, 517, 512, 796, 797, 204):
         print("key", j, reason)
+# Several shared party walls appear on both boundaries. Emit their union
+# once, while the original index and UV frame are still intact.
+for data in plan["mesh"].values():
+    unique={}
+    for row in data["facade"]:
+        offset=row[0][1] if isinstance(row[0],list) else row[0]*6
+        if offset in unique:
+            prev=unique[offset]
+            assert prev[:8]==row[:8]
+            merged=[]
+            for a,b in sorted(prev[8]+row[8]):
+                if merged and a<=merged[-1][1]+.0001:merged[-1][1]=max(b,merged[-1][1])
+                else:merged.append([a,b])
+            prev[8]=merged
+        else:unique[offset]=row
+    data["facade"]=list(unique.values())
+
+# Foyer infills consist of five paired quads each. These old recesses are
+# replaced by the reveal on the far side of the lane. Keep every unrelated
+# shop, body and roof on the same tile.
+for k,groups in {
+    "-8_3":[10],
+    "-8_2":[670,680,1100,1110,1360,1370],
+    "3_-9":[230,240,250],
+    "-2_-3":[20,70],
+    "6_-7":[90,150],
+    "0_2":[80],
+}.items():
+    f=f"blocks/{k}.hkm"
+    for name,v,ix in hkm(f[:-4]):
+        if name=="foyer":
+            plan["mesh"][f]["foyer"]=[[t,*v[ix[t,0]].tolist()] for t in groups]
+            break
 print(reasons, len(portals), len(plan["solids"]), len(plan["under"]))
 for f, data in plan["mesh"].items():
     data["lining"] = encoded(extra[f])

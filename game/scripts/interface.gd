@@ -13,7 +13,7 @@ const MAP_SIZE=Vector2(16384.,9216.)
 const MAP_OFFSET=Vector2(7200.,5400.)
 const HELP=[
  ["W A S D","行走 / 驾驶"],["鼠标移动","转动镜头"],["Shift / Tab","按住跑步 / 切换常跑"],["空格","跳跃 / 驻车制动"],["F","上车 / 下车"],["W / E","走进正门 / 靠近外墙进入、互动"],["Q","室内活动 / 离开站台"],["V / 滚轮","第一人称、驾驶座、上层或船头 / 调距离"],["C / B","驾车时回望 / 鸣笛"],
- ["鼠标左键","徒手挥拳（材质与受击反馈）"],["M / I / U","城市地图 / 港铁 / 叮叮车线路图"],["Y / K","切换天气 / 夕阳光雾（锁定落日）"],["P / F2 / F12 / O","摄影 / 取景点 / 存照片 / 城市影集"],["H / N / J","隐藏界面 / 电台 / 静音"],["F5 / F9","保存 / 读取进度"],["R / Home","脱困 / 返回中环"],["L / F11 / F8","切换画质 / 全屏 / 帧时间"]]
+ ["鼠标左键","徒手挥拳（材质与受击反馈）"],["M / I / U","地图 / 港铁 / 叮叮车    Shift+M 访住宅"],["Shift+T / Y / K","落日·蓝调·夜色 / 天气 / 夕阳光雾"],["P / F2 / F12 / O","摄影 / 取景点 / 存照片 / 城市影集"],["H / N / J","隐藏界面 / 电台 / 静音"],["F5 / F9","保存 / 读取进度"],["R / Home","脱困 / 返回中环"],["L / F11 / F8","切换画质 / 全屏 / 帧时间"]]
 var g
 var journey=preload("res://scripts/journey_panel.gd").new()
 var choice=0
@@ -363,6 +363,7 @@ func chart_view():
   var part0=Rect2((map_origin-START-dim*.5)/12.,dim/12.)
   draw_texture_rect_region(terrain_texture,mp,part0)
  else:fill(x,mp.position.y,mp.size.x,mp.size.y,Color("17303d"))
+ g.scenery.residences.draw_plan(self,mp,map_origin,map_scale*mp.size.x/MAP_SIZE.x)
  var limit_note=g.atlas.draw_limits(self,g,mp,map_origin,map_scale*mp.size.x/MAP_SIZE.x)
  txt("港铁示意    /    "+limit_note,x+197.,y-14.,18,MUTED,REG,0,mw-425.)
  frame(x,mp.position.y,mw,mp.size.y,Color("78949b"),1.1)
@@ -564,6 +565,7 @@ func map_view():
   var sub=Rect2((map_origin+MAP_OFFSET)/MAP_SIZE*texels-texels*.5/map_scale,texels/map_scale)
   draw_texture_rect_region(g.city.plan,mp,sub)
  else:g.atlas.draw_land(self,mp,map_origin,ratio)
+ g.scenery.residences.draw_plan(self,mp,map_origin,ratio)
  var limit_note=g.atlas.draw_limits(self,g,mp,map_origin,ratio)
  txt(limit_note,mp.end.x,mp.position.y-82.,18,MUTED,REG,2,mw)
  frame(mp.position.x,mp.position.y,mp.size.x,mp.size.y,Color("7a9b9caa"),1.1)
@@ -706,6 +708,7 @@ func minimap():
  var p=Rect2(Vector2(xx,yy),sz)
  fill(xx-5.,yy-5.,sz.x+10.,sz.y+10.,Color("08161fd8"))
  g.atlas.draw_land(self,p,vp,sc)
+ g.scenery.residences.draw_plan(self,p,vp,sc)
  if g.point_way!=Vector2.INF:
   g.atlas.draw_line(self,p,vp,sc,false,mid)
  fill(xx,yy,sz.x,sz.y,Color("071d2512"))

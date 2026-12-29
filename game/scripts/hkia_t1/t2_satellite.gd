@@ -39,7 +39,12 @@ func roof(w,x,y,out):
  Envelope.new().skin(w,Vector3(x,y,.0 if out else w.origin.z),Envelope.PIER,19.,338.,104.,not out)
 
 func build(w):
- var piers=preload("res://scripts/hkia_t1/piers.gd").new()
+ concourse(w)
+ for x in WINGS:
+  pier(w,x)
+  for s in [-1.,1.]:gate_row(w,x,s)
+
+func concourse(w):
  var o=w.origin
  w.floorplate(2569.,3031.,o.z-12.,o.z+12.,o.y,"c2c7be",false)
  Envelope.new().skin(w,w.pt(HUB,.0,.0),Envelope.LINK,12.,231.,86.,true,PI*.5)
@@ -70,64 +75,75 @@ func build(w):
     w.block(d,Vector3(5.33,2.64,.32),INK,w.METAL)
     for dx in [-1.9,1.9]:w.post(d+Vector3(dx,-1.64,0.),.113,.66,w.INOX)
     if w.hall.boards:w.hall.boards.place(d-Vector3.BACK*.176*s,PI if s>0 else .0,5.12,2.48)
- for x in WINGS:
-  w.floorplate(x-19.,x+19.,o.z-338.,o.z+338.,o.y,"b9bcb3",false)
-  roof(w,x,o.y,false)
-  for s in [-1.,1.]:
-   w.glass(w.pt(x,.0,338.*s),38.,10.,.0)
-   w.box(w.pt(x+3.3*s,.013,0.),Vector3(.31,.018,675.),INK,w.PANEL)
-   w.box(w.pt(x+3.61*s,.013,0.),Vector3(.083,.019,675.),"b98f58",w.METAL)
-   var edge=x+s*19.
-   var inner=absf(edge-HUB)<250.
-   var lo=-338.
-   var base=(305 if x<HUB else 329)+(0 if s<0. else 12)
-   for i in 12:
-    var n=base+i
-    var z=bay(n)
-    var port=z+s*4.75
-    if i==6 and inner:
-     w.glass(w.pt(edge,.0,(lo-12.)*.5),-12.-lo,10.,PI*.5)
-     w.box(w.pt(edge,9.24,.0),Vector3(.25,1.57,24.),INK,w.METAL)
-     lo=12.
-    w.glass(w.pt(edge,.0,(lo+port-1.65)*.5),port-1.65-lo,10.,PI*.5)
-    piers.mouth(w,w.pt(edge,.0,port),Vector3.RIGHT*s,str(n),10.)
-    lo=port+1.65
-    w.gate(n,x+s*10.,z,-s*PI*.5,false)
-    for dz in [-16.,16.]:
-     for row in [-1.,1.]:
-      w.seats(w.pt(x+s*10.,.0,z+dz+row*.86),7,.0 if row>0. else PI,"23605e" if x<HUB else "945531")
-     w.lamp(w.pt(x+s*7.,6.8,z+dz),"fff2d6",2.33,14.)
-    w.lamp(w.pt(x+s*7.,7.8,z),"fff2d6",2.1,16.)
-   w.glass(w.pt(edge,.0,(lo+338.)*.5),338.-lo,10.,PI*.5)
-   var n0=(305 if x<HUB else 329)+(6 if s>0 else 0)
-   for j in [32.,84.,136.,188.,240.,292.]:
-    for k in [-1.,1.]:
-     var p=w.pt(x+k*13.5,.0,j*s)
-     w.block(p+Vector3.UP*.317,Vector3(4.9,.634,1.39),INK,w.PANEL)
-     w.box(p+Vector3.UP*.66,Vector3(5.,.088,1.5),TIMBER,w.WOOD)
-     for dx in [-1.31,.0,1.31]:w.plant(p+Vector3(dx,.704,0.),2.17 if dx==.0 else 1.24,"555650")
-   for j in [20.,101.,205.,284.]:
-    w.way(w.pt(x,4.6,j*s),PI if s>0 else .0,"%d – %d    ↑    %d – %d"%[n0,n0+5,n0+12,n0+17],"T2    /    Boarding gates")
-    w.way(w.pt(x,4.6,(j+.26)*s),.0 if s>0 else PI,"旅客捷運系統    ↑","APM    /    Connections")
 
+func pier(w,x):
+ var o=w.origin
+ w.floorplate(x-19.,x+19.,o.z-338.,o.z+338.,o.y,"b9bcb3",false)
+ roof(w,x,o.y,false)
+
+func gate_row(w,x,s):
+ var piers=preload("res://scripts/hkia_t1/piers.gd").new()
+ w.glass(w.pt(x,.0,338.*s),38.,10.,.0)
+ w.box(w.pt(x+3.3*s,.013,0.),Vector3(.31,.018,675.),INK,w.PANEL)
+ w.box(w.pt(x+3.61*s,.013,0.),Vector3(.083,.019,675.),"b98f58",w.METAL)
+ var edge=x+s*19.
+ var inner=absf(edge-HUB)<250.
+ var lo=-338.
+ var base=(305 if x<HUB else 329)+(0 if s<0. else 12)
+ for i in 12:
+  var n=base+i
+  var z=bay(n)
+  var port=z+s*4.75
+  if i==6 and inner:
+   w.glass(w.pt(edge,.0,(lo-12.)*.5),-12.-lo,10.,PI*.5)
+   w.box(w.pt(edge,9.24,.0),Vector3(.25,1.57,24.),INK,w.METAL)
+   lo=12.
+  w.glass(w.pt(edge,.0,(lo+port-1.65)*.5),port-1.65-lo,10.,PI*.5)
+  piers.mouth(w,w.pt(edge,.0,port),Vector3.RIGHT*s,str(n),10.)
+  lo=port+1.65
+  w.gate(n,x+s*10.,z,-s*PI*.5,false)
+  for dz in [-16.,16.]:
+   for row in [-1.,1.]:
+    w.seats(w.pt(x+s*10.,.0,z+dz+row*.86),7,.0 if row>0. else PI,"23605e" if x<HUB else "945531")
+   w.lamp(w.pt(x+s*7.,6.8,z+dz),"fff2d6",2.33,14.)
+  w.lamp(w.pt(x+s*7.,7.8,z),"fff2d6",2.1,16.)
+ w.glass(w.pt(edge,.0,(lo+338.)*.5),338.-lo,10.,PI*.5)
+ var n0=(305 if x<HUB else 329)+(6 if s>0 else 0)
+ for j in [32.,84.,136.,188.,240.,292.]:
+  for k in [-1.,1.]:
+   var p=w.pt(x+k*13.5,.0,j*s)
+   w.block(p+Vector3.UP*.317,Vector3(4.9,.634,1.39),INK,w.PANEL)
+   w.box(p+Vector3.UP*.66,Vector3(5.,.088,1.5),TIMBER,w.WOOD)
+   for dx in [-1.31,.0,1.31]:w.plant(p+Vector3(dx,.704,0.),2.17 if dx==.0 else 1.24,"555650")
+ for j in [20.,101.,205.,284.]:
+  w.way(w.pt(x,4.6,j*s),PI if s>0 else .0,"%d – %d    ↑    %d – %d"%[n0,n0+5,n0+12,n0+17],"T2    /    Boarding gates")
+  w.way(w.pt(x,4.6,(j+.26)*s),.0 if s>0 else PI,"旅客捷運系統    ↑","APM    /    Connections")
 func field_build(w):
+ for x in WINGS:
+  ramp(w,x)
+  for s in [-1.,1.]:stands(w,x,s)
+ connector(w)
+
+func ramp(w,x):
+ if x==WINGS.front():w.lane(Vector3(2205.,0.,-500.),Vector3(3180.,0.,-500.))
+ roof(w,x,LEVEL,true)
+ var base=Vector3(x,0.,0.)
+ w.box(base-Vector3.UP*.091,Vector3(335.,.26,832.),"828483",w.PANEL)
+ w.field.equipment(w.field.apron_objects,Transform3D(Basis.IDENTITY,base),Vector3(38.,19.,676.))
+
+func stands(w,x,s):
  var rows={}
  for r in w.schedule:
   if has_gate(int(r[4])):rows[r[4]]=r
- w.lane(Vector3(2205.,0.,-500.),Vector3(3180.,0.,-500.))
- for x in WINGS:
-  roof(w,x,LEVEL,true)
-  var base=Vector3(x,0.,0.)
-  w.box(base-Vector3.UP*.091,Vector3(335.,.26,832.),"828483",w.PANEL)
-  w.field.equipment(w.field.apron_objects,Transform3D(Basis.IDENTITY,base),Vector3(38.,19.,676.))
-  for s in [-1.,1.]:
-   var road=x+104.*s
-   w.lane(Vector3(road,.061,-500.),Vector3(road,.061,462.))
-   w.box(Vector3(x+s*140.,.053,.0),Vector3(.185,.011,827.),GOLD,w.PANEL)
-   var n=(305 if x<HUB else 329)+(0 if s<0 else 12)
-   w.panel(Vector3(road,5.,-377.),9.,"T2   %d – %d"%[n,n+11],"Satellite    /    Stands",PI,GOLD,1.89,INK)
-   for k in [-1.,1.]:w.post(Vector3(road+5.*k,2.55,-377.),.134,5.1,PEARL)
-   for j in 12:stand(w,rows[str(n+j)],n+j)
+ var road=x+104.*s
+ w.lane(Vector3(road,.061,-500.),Vector3(road,.061,462.))
+ w.box(Vector3(x+s*140.,.053,.0),Vector3(.185,.011,827.),GOLD,w.PANEL)
+ var n=(305 if x<HUB else 329)+(0 if s<0 else 12)
+ w.panel(Vector3(road,5.,-377.),9.,"T2   %d – %d"%[n,n+11],"Satellite    /    Stands",PI,GOLD,1.89,INK)
+ for k in [-1.,1.]:w.post(Vector3(road+5.*k,2.55,-377.),.134,5.1,PEARL)
+ for j in 12:stand(w,rows[str(n+j)],n+j)
+
+func connector(w):
  Envelope.new().skin(w,Vector3(HUB,LEVEL,.0),Envelope.LINK,12.,231.,86.,false,PI*.5)
  for j in range(-14,15):
   for s in [-1.,1.]:

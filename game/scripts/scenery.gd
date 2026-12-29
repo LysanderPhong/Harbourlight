@@ -100,6 +100,7 @@ func index_shell_pack(buf:PackedByteArray,store:Dictionary,pack:String=""):
   else:store[cell0]=tris
   cursor+=count
 
+var residences=preload("res://scripts/residential.gd").new()
 func build(d,b,q:int):
  city=d
  bank=b
@@ -122,6 +123,7 @@ func build(d,b,q:int):
  add_child(architecture)
  architecture.build(city,bank,q)
  props.setup(self,bank,city)
+ residences.install(city)
  var quay=bank.instance("stars",self,Vector3(261.51,.0,195.96),.081)
  quay.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
  quay.visibility_range_end=416.
@@ -412,7 +414,7 @@ func load_cell(k:Vector2i,streamed:bool=false):
  var key=city.key(k)
  var kai=preload("res://scripts/hkia_t1/kai_tak.gd").coords(k.x*180.+90.,k.y*180.+90.)
  var on_field=(kai.x> -730. and kai.x<1040. and kai.y<485. and kai.y> -930.) or (kai.x>=-165. and kai.x<3680. and absf(kai.y)<360.)
- if not city.zones.has(key) and not city.buildings.has(key) and not city.paths.blocks.has(k) and not city.paths.suburban.cells.has(k) and not shell_data.has(k) and not city.region.ridge_tiles.has(k):return
+ if not city.zones.has(key) and not city.buildings.has(key) and not city.paths.blocks.has(k) and not city.paths.suburban.cells.has(k) and not shell_data.has(k) and not city.region.ridge_tiles.has(k) and not residences.cells.has(k):return
  var begin=Time.get_ticks_usec()
  var area=Node3D.new()
  area.name="Street_"+key.replace(",","_")
@@ -441,6 +443,7 @@ func load_cell(k:Vector2i,streamed:bool=false):
  area.add_child(sb)
  var destructible=[]
  if k==Vector2i(26,6):rail_arcade(area,sb)
+ if residences.cells.has(k):residences.streets(self,k,area,sb)
  if k==Vector2i(-83,-92):preload("res://scripts/yuen_estate.gd").court(self,area,sb)
  if k==Vector2i(-83,-93):preload("res://scripts/yuen_park.gd").install(city,area)
  if k==Passage.CELL and has_passage:

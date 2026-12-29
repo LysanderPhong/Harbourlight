@@ -1,4 +1,5 @@
 shader_type sky;
+#include "res://shaders/afterglow.gdshaderinc"
 #include "res://shaders/gold.gdshaderinc"
 uniform sampler2D panorama:source_color,filter_linear_mipmap,repeat_enable;
 uniform sampler2D cloud_field:source_color,filter_linear_mipmap,repeat_enable;
@@ -11,7 +12,7 @@ void sky(){
  float v=clamp(d.y,.0,1.);
  vec2 q=SKY_COORDS;
  vec3 incident=textureLod(panorama,q,.0).rgb;
- float lum=luma(incident);
+
  vec3 c=incident;
  if(twilight+midnight+storm>.001){
   // Read real high and low marine clouds at separate angular heights.
@@ -26,16 +27,20 @@ void sky(){
   float variation=dot(field,vec3(.36,.52,.12));
   float western=pow(clamp(cos((q.x-.6)*6.283185)*.5+.5,.0,1.),2.732);
   float horizon=exp2(-v*6.12);
-  float glow=western*exp2(-v*3.72);
-  vec3 clear=incident*vec3(.261,.665,1.126)+vec3(.004,.012,.024);
-  clear=mix(clear,incident*vec3(.755,.831,.953),.88*horizon);
+  float glint=western*exp2(-v*18.);
+  vec3 clear=blue_panorama(incident,v,western);
   vec3 ash=mix(vec3(.055,.084,.141),vec3(.221,.286,.364),.262+.603*variation);
-  ash*=mix(vec3(.723,.831,1.),vec3(1.518,.936,.731),glow);
-  ash+=trim*mix(vec3(.083,.094,.119),vec3(.684,.378,.215),smoothstep(.0,.784,glow));
-  vec3 evening=mix(clear,ash,cover*(.783-.344*glow));
-  evening+=glow*vec3(.321,.138,.038)*(1.-cover*.514);
-  evening+=vec3(.078,.091,.106)*horizon;
-  evening=mix(evening,incident*vec3(1.232,.954,.766),smoothstep(.501,.913,lum)*.481);
+  ash*=mix(vec3(.723,.831,1.),vec3(1.518,.936,.731),western*exp2(-v*3.72));
+  ash+=trim*mix(vec3(.083,.094,.119),vec3(.684,.378,.215),smoothstep(.0,.784,western*exp2(-v*3.72)));
+  vec3 cloud_blue=vec3(.122,.236,.42)*(.135+variation*1.52)+trim*vec3(.171,.184,.213);
+  cloud_blue+=glint*vec3(.525,.242,.052)*(.5+trim);
+  vec3 evening=mix(clear,cloud_blue,cover*(.69-.34*glint));
+  evening+=vec3(.094,.136,.152)*horizon;
+  // Lower clouds catch the last light over the water, high cloud stays
+  // in the blue of the earth's shadow. Keep storm and night independent.
+  float low=exp2(-v*8.9);
+  evening*=mix(vec3(.23,.391,.733),vec3(.858,.934,1.),low);
+  evening+=vec3(.109,.072,.031)*low*low;
   c=mix(c,evening,twilight);
   vec3 moon=incident*vec3(.755,.841,1.)*(.896-.183*cover)+.136*ash*cover;
   c=mix(c,moon,midnight);

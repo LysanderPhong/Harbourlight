@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://shaders/afterglow.gdshaderinc"
 render_mode unshaded, cull_disabled, fog_disabled;
 #include "res://shaders/gold.gdshaderinc"
 #include "res://shaders/sunline.gdshaderinc"
@@ -274,7 +275,10 @@ void fragment(){
  refl=mix(refl,.5*light,.31+far_view*.37);
  // The reflection camera returns a display-referred, ACES tone-mapped view.
  refl=pow(max(refl,vec3(0.)),vec3(2.2));
- vec3 upper=texture(sky_tex,sphere_uv(normalize(vec3(ray.x,abs(ray.y)*.71,ray.z)))).rgb*gain;
+ vec2 env_uv=sphere_uv(normalize(vec3(ray.x,abs(ray.y)*.71,ray.z)));
+ vec3 upper=texture(sky_tex,env_uv).rgb;
+ if(abs(night-.761)<.025)upper=blue_panorama(upper,abs(ray.y)*.71,pow(clamp(cos((env_uv.x-.6)*6.283185)*.5+.5,.0,1.),2.732));
+ upper*=gain;
  upper*=mix(vec3(.8,.91,1.),vec3(.43,.721,1.14),night);
  float valid=smoothstep(.0,.064,coord.y)*smoothstep(.0,.048,1.-coord.y)*smoothstep(.0,.034,min(coord.x,1.-coord.x));
  vec3 bounce=mix(upper*.61,refl,valid*reflect_scene);

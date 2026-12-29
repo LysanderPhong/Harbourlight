@@ -127,6 +127,8 @@ void fragment(){
   }
  }
  vec3 weather=texture(variation,wp*.036).rgb;
+ float blue_dry=(1.-smoothstep(.01,.16,abs(night-.761)))*(1.-smoothstep(.02,.59,showers));
+ weather=mix(weather,vec3(.5),.39*blue_dry);
  vec3 detail=texture(grain,uv).rgb;
  vec3 color=detail;
  float fine=texture(variation,wp*.31).g;
@@ -548,7 +550,9 @@ void fragment(){
   color*=mix(1.,.766,hard*wet);
   float paving=local_finish*hard*(1.-smoothstep(.09,.19,COLOR.b));
   r=.887-.299*hard-.224*wet*hard+.175*paving;
-  puddles*=hard*(1.-.253*paving);
+  float garden_dry=max(town,blue_dry)*(1.-smoothstep(.04,.61,showers));
+  puddles*=hard*(1.-.253*paving)*(1.-.855*garden_dry);
+  r=mix(r,max(r,.78),garden_dry);
   if(d<82.){
    vec2 bump_t=(texture(bump,wp*.34).xy-vec2(.5))*(.032+.064*fx);
    vec3 nw=normalize((INV_VIEW_MATRIX*vec4(NORMAL,.0)).xyz);
@@ -636,7 +640,7 @@ void fragment(){
  }
  // In fair weather, retain damp aggregate without a uniform clear film.
  // Restore broad reflections under actual showers and in drain channels.
- float absorb=town*(1.-smoothstep(.06,.69,showers));
+ float absorb=max(town*(1.-smoothstep(.06,.69,showers)),blue_dry);
  if(kind==0||kind==2){
   float pore=absorb*(1.-casting_mask);
   float soak=clamp(.23+.32*verge+.42*pool,.0,1.);
@@ -698,6 +702,7 @@ void fragment(){
   }
   float dents=(.56-.46*puddles)*(1.-casting_mask*.891);
   vec2 slope=wave.xy*dents+off*.497+relief*.96+vec2(geology.b-.5,geology.r-.5)*.039;
+  slope*=1.-.18*blue_dry;
   if(has_road&&from_main>.5){
    vec2 noise=slope*2.71+vec2(weather.b-.5,geology.g-.5)*.31;
    float intensity=min(1.,puddles*.99+.073*wet+.14*pool);

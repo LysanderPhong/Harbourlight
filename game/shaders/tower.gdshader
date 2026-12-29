@@ -102,6 +102,7 @@ float rolled_width(float a,float span,float footprint){
 }
 #include "res://shaders/suburb_foundation.gdshaderinc"
 #include "res://shaders/night_room.gdshaderinc"
+#include "res://shaders/home_fronts.gdshaderinc"
 void fragment(){
  vec3 delta=CAMERA_POSITION_WORLD-wpos;
  float dist=max(.001,length(delta));
@@ -815,35 +816,18 @@ void fragment(){
   EMISSION*=1.-cavity;
   ALBEDO*=1.-cavity;
  }
- // Recesses, tiled stair cores, split casements and condenser baskets
- // for the generic housing stock. Keep shop entrances, special buildings,
- // night occupancy and the position of the real window grid intact.
- if(hillside_lot>.5 && !lobby && type_id>=1. && type_id<=3. && dist<920.){
-  float family=fract(rn*11.967);
-  float strength=(1.-smoothstep(465.,920.,dist))*(1.-.6*night);
-  vec2 bw=2.*df/measure;
-  float col=mod(cell.x,4.+floor(rn*2.));
-  float core=1.-step(.5,col);
-  float sash=rolled_width(st.x,.282+.074*rn+.193*core,bw.x);
-  float lintel=rolled_width(st.y-.012,.363+.119*core,bw.y);
-  float shell=max(sash,lintel);
-  float sill=rolled_width(st.y-.205,.061,bw.y);
-  float drip=rolled_width(st.y-.748,.109,bw.y);
-  float vent=step(.28,w)*rolled_width(st.x-.625,.291,bw.x)*rolled_width(st.y-.097,.152,bw.y);
-  float banding=family<.32?core:(family<.7?step(1.5,col)*step(col,2.5):lintel);
-  vec3 accent=rn<.28?vec3(.174,.289,.268):(rn<.57?vec3(.416,.211,.148):(rn<.78?vec3(.186,.263,.339):vec3(.478,.391,.278)));
-  vec3 plaster=mix(vec3(.619,.566,.457),vec3(.626,.643,.603),rn);
-  vec3 cladding=mix(plaster,accent,banding*.88);
-  cladding*=1.-.13*rolled_width(st.y-.024,.025,bw.y);
-  cladding*=1.-.18*core-.19*drip-.12*vent;
-  cladding=mix(cladding,vec3(.222,.231,.226),.82*vent);
-  float shade=1.-.47*drip-.19*core;
-  float live=clamp(strength*shell,.0,1.);
-  float transom=rolled_width(st.x-.5,.025,bw.x);
-  ALBEDO=mix(ALBEDO*mix(1.,.71*shade,strength),cladding,live);
-  EMISSION=mix(EMISSION*mix(1.,shade*(1.-.49*transom),strength),cladding*vec3(.063,.072,.081)*(1.-.91*night),live);
-  ALBEDO+=vec3(.22,.197,.164)*sill*strength*(1.-sash);
-  ROUGHNESS=mix(ROUGHNESS,.78,live);
-  METALLIC*=1.-live;
+ // House stock includes type 8 and 9 village terraces. Preserve lobby
+ // controls and occupancy while breaking up their generic curtain walls.
+ if(hillside_lot>.5 && !office && type_id>=1. && type_id<10. && dist<1450.){
+  float span=grade_u2/max(.001,u);
+  vec2 centre=wpos.xz+across.xz*(u-.5*span);
+  int code=int(floor(data.x*1000.+.5));
+  int style=neighbourhood(centre,code);
+  float strength=(1.-smoothstep(690.,1450.,dist))*(1.-.49*night);
+  if(lobby){
+   if(v>.18 && dist<432.)home_podium(u,v,span,df,style,code,1.-smoothstep(213.,432.,dist),weathering.y,night,ALBEDO,EMISSION,ROUGHNESS,METALLIC);
+  }else{
+   estate_wall(st,2.*df/measure,style,code,rn,w,weathering.y,strength,dist,dot(dir,across),night,ALBEDO,EMISSION,ROUGHNESS,METALLIC);
+  }
  }
 }

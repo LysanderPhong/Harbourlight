@@ -17,6 +17,7 @@ var market_level=0
 const Estate=preload("res://scripts/yuen_estate.gd")
 var estate_id=-1
 var estate_level=2
+var estate_plan=0
 var estate_window=Vector3.ZERO
 var estate_yaw=PI
 var souvenirs={}
@@ -179,6 +180,7 @@ func probe(p:Vector3,force=false):
    poi=i
  door=null
  if in_car:return
+ if g.scenery.residences.probe(self,p):return
  if Estate.probe(self,p):return
  var auto_door=city.on_threshold(pp)
  if auto_door>=0 and (poi<0 or best>1.238):
@@ -450,6 +452,7 @@ func stop_select(mode:int):
  g.hud.choice=1 if stop==0 else (17 if stop==16 else 16 if mode==1 else 0)
 
 var kai_boarding=[]
+var airport_cache=preload("res://scripts/hkia_t1/terminal_cache.gd").new()
 func enter(idx:int,place:String):
  if current>=0 or g.cars.driving:return
  back_position=g.player.position
@@ -609,6 +612,7 @@ func switch_musea(show:bool):
  g.notice("工艺展厅    ·    Q  欣赏展品    E  返回中庭" if show else "K11 MUSEA    /    中庭")
 
 func make_room(idx:int):
+ airport_cache.hold(self)
  if kai_boarding.is_empty():release_staged()
  if is_instance_valid(threshold):
   threshold.close()
@@ -630,6 +634,9 @@ func make_room(idx:int):
  room=Node3D.new()
  add_child(room)
  room.position=ORIGIN
+ if idx==1 and preload("res://scripts/residential.gd").owns(suites.tag):
+  mount_room(preload("res://scripts/court_home.gd").new())
+  return
  if idx==1 and suites.tag>=Estate.FIRST and suites.tag<Estate.FIRST+Estate.BLOCKS.size():
   mount_room(preload("res://scripts/estate_home.gd").new())
   return
@@ -679,6 +686,7 @@ func make_room(idx:int):
   if not kai_boarding.is_empty():
    mount_room(preload("res://scripts/terminal.gd").new())
    return
+  if metro.stops[id].code=="AIR" and airport_cache.activate(self):return
   rail=preload("res://scripts/railway.gd").new()
   room.add_child(rail)
   rail.station_start(self,id)
@@ -830,6 +838,7 @@ func leave(remember=true):
   g.boarding.busy=false
   g.boarding.rail=null
   g.first=g.boarding.held_view
+ airport_cache.hold(self)
  interior=null
  until_clear=true
  return_lock=.972

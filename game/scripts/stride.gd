@@ -207,9 +207,12 @@ func update(h,dt:float,pace:float,flying:bool,turn:float,read_tracks:bool=true):
  drive=lerpf(drive,clampf(delta_v*.006,-.091,.118),1.-exp(-dt*11.86))
  var before=phase+start
  set_speed(lerpf(speed,normalized,.416 if normalized>speed else .211),dt)
- hz=clampf(normalized/stride,.0,1.986)
+ # The last capture spans 3.69 m per cycle. Let the local runner
+ # complete a full cycle at sprint speed without changing NPC cadence.
+ var cadence=2.18 if h.is_local else 1.986
+ hz=clampf(normalized/stride,.0,cadence)
  if h.is_local and normalized>.692 and reaching>.0 and not flying:
-  hz=lerpf(hz,minf(1.986,maxf(1.408,hz+.264)),reaching*smoothstep(.8,2.6,normalized))
+  hz=lerpf(hz,minf(cadence,maxf(1.408,hz+.264)),reaching*smoothstep(.8,2.6,normalized))
  if flying:
   if not airborne:
    dominant=-1. if cos(phase*TAU-.617)>.0 else 1.

@@ -16,7 +16,13 @@ var visual={}
 var address={}
 var last_cell=Vector2i.MAX
 var pending=[]
+var elevations=preload("res://scripts/home_fronts.gd").new()
+
+func decorate(holder,k,quality,city):
+ if visual.has(k):elevations.decorate(holder,visual[k],quality,city)
+
 func setup(city):
+ elevations.load_data()
  last_cell=Vector2i.MAX
  stream=FileAccess.open("res://world/nearby_units.hkd",FileAccess.READ)
  if stream:
