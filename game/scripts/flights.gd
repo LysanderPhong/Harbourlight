@@ -193,12 +193,30 @@ func terminal_enter(e,j:int):
  e.back_pitch=-.068
  e.g.notice("T1  ·  "+"ABC"[j]+" 入口     离港大堂   /   Departures")
 func assemble(lib,indoor=false,incremental_roads=false):
+ for task in assembly(lib,indoor,incremental_roads):task.call()
+
+# Ordered so mesh registration, slot IDs and the road barriers stay
+# identical to direct loading. Destination prefetch can pace these steps.
+func assembly(lib,indoor,incremental_roads=false):
+ var plan=[init_field.bind(lib,indoor),field_lights.bind(lib,indoor),field_ground.bind(lib,indoor),field_paints.bind(lib)]
+ for i in range(0,OPERATORS.size(),6):plan.append(reserve_batch.bind(i))
+ plan.append(field_vehicles.bind(lib,indoor,incremental_roads))
+ var stands=JSON.parse_string(FileAccess.get_file_as_string("res://world/hkia.hkd"))
+ for i in range(0,stands.size(),12):plan.append(aircraft_batch.bind(stands.slice(i,i+12),indoor))
+ plan.append(field_traffic)
+ return plan
+
+func init_field(lib,indoor):
  bank=lib
  local_flight=indoor
  transform=Transform3D(Basis(Vector3.UP,ROT),WORLD) if not indoor else Transform3D(Basis.IDENTITY,Vector3(.0,-14.262,.0))
  lib.airside()
  paint_atlas(lib)
+
+func field_lights(lib,indoor):
  preload("res://scripts/hkia_t1/airfield_lights.gd").new().build(self,lib,indoor)
+
+func field_ground(lib,indoor):
  if not indoor:
   lib.instance("cheklapkok",self,Vector3.ZERO,.0,Vector3.ONE,2)
   lib.instance("terminal_shell",self,Vector3.ZERO,.0,Vector3.ONE,2)
@@ -215,6 +233,9 @@ func assemble(lib,indoor=false,incremental_roads=false):
   add_child(apron_objects)
   for col in JSON.parse_string(FileAccess.get_file_as_string("res://world/pier_shapes.hkd")):
    equipment(apron_objects,Transform3D(Basis(Vector3.UP,col[2]),Vector3(col[0],-.051,col[1])),Vector3(col[3],col[4],col[5]))
+
+var special_marks=[]
+func field_paints(lib):
  # The carrier pool keeps all liveries available in memory, but only sixteen
  # aircraft are actually parked: two 86 m-pitch rows on the paved Midfield
  # West remote apron west of T1M. The rest stay out of the scene instead of
@@ -227,10 +248,12 @@ func assemble(lib,indoor=false,incremental_roads=false):
  # The stand, the indoor apron and the flying jet share the current sky.
  west_paint=lib.mats.west_airframe
  west_glass=glazing
- var heritage_ok=prepare_jumbos(lib)
- var has_alliance=heritage_ok[0]
- var has_mahan=heritage_ok[1]
- for i in OPERATORS.size():
+ special_marks=prepare_jumbos(lib)
+
+func reserve_batch(first):
+ var has_alliance=special_marks[0]
+ var has_mahan=special_marks[1]
+ for i in range(first,mini(first+6,OPERATORS.size())):
   var code=OPERATORS[i]
   var parked=RESERVE_STANDS.has(code)
   var spec=RESERVE_STANDS.get(code,[])
@@ -244,7 +267,7 @@ func assemble(lib,indoor=false,incremental_roads=false):
    plane0.material_override=west_paint
    if extra[1]!=11:
     var visor=bank.instance(extra[0]+"_glass",plane0,Vector3.ZERO,.0,Vector3.ONE,2)
-    visor.material_override=glazing
+    visor.material_override=west_glass
     visor.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     visor.visible=false
     plane0.set_meta("visor",visor)
@@ -258,6 +281,8 @@ func assemble(lib,indoor=false,incremental_roads=false):
    plane0.position=Vector3(-3000.,0.,2500.)
    plane0.visible=false
   ops.reserve(self,plane0,i)
+
+func field_vehicles(lib,indoor,incremental_roads):
  var parked=JSON.parse_string(FileAccess.get_file_as_string("res://world/ramp.hkd"))
  for k in ["tractor","bus","highlift","carriage"]:
   var list=[]
@@ -294,7 +319,9 @@ func assemble(lib,indoor=false,incremental_roads=false):
   ground_routes=preload("res://scripts/hkia_t1/ground_routes.gd").new()
   ground_routes.install(self,incremental_roads)
  if not indoor:bridge=lib.instance("airbridges",self,Vector3.ZERO,.0,Vector3.ONE,2)
- for p in JSON.parse_string(FileAccess.get_file_as_string("res://world/hkia.hkd")):
+
+func aircraft_batch(stands,indoor):
+ for p in stands:
   if indoor and (p[3]< -142. or p[3]>1080.):continue
   var air=plane(p[1],int(p[2]))
   air.name=p[0]
@@ -313,6 +340,8 @@ func assemble(lib,indoor=false,incremental_roads=false):
     node.shape=shape
     node.position=Vector3(s[0],s[1],s[2])
     obstacle.add_child(node)
+
+func field_traffic():
  for info in [["a359",0],["b77w",0],["a333",0]]:
   var m=plane(info[0],info[1])
   jets.append(m)

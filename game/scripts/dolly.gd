@@ -220,7 +220,8 @@ func update(space:PhysicsDirectSpaceState3D,tgt:Vector3,goal:Vector3,dt:float,ma
  var a=velocity.slide(axis)
  var b=a+swing
  var side_sq=maxf(maxf(a.length_squared(),b.length_squared()),velocity.length()*.023)
- if not driving:gather(cars,tgt,total+minf(6.,velocity.length()*.31)+10.)
+ # Indoor cameras have a different physics space from street traffic.
+ if not driving and not indoor:gather(cars,tgt,total+minf(6.,velocity.length()*.31)+10.)
  if side_sq>.082 or not passing.is_empty():
   var samples=clampi(roundi(.29/maxf(.001,dt)),6,19)
   var forecast=dt*float(samples+1)

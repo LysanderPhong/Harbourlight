@@ -259,6 +259,7 @@ func record(id:int):
  if recent.size()>7:recent.pop_back()
 func show(e):
  if e.current!=7 or e.ride_id>=0 or not is_instance_valid(e.interior) or e.g.boarding.busy:return
+ if e.interior.has_method("goal_station") and not e.interior.kai_service.is_empty():return
  waiting=false
  var id=e.stop
  var marker=marked_gate(e.g)
@@ -278,6 +279,7 @@ func show(e):
  e.g.hud.choice=selected
 func pick(e,to:int,gate:int=-1):
  if not valid(to) or e.ride_id>=0 or e.current!=7 or e.g.boarding.busy or not is_instance_valid(e.interior):return
+ if e.interior.has_method("goal_station") and not e.interior.kai_service.is_empty():return
  if to==e.stop:
   e.g.close_panel()
   clear_path()

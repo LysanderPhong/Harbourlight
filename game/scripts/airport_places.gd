@@ -56,7 +56,9 @@ func open(g):
  var k=g.city.kai_tak.departures
  kai_mode=at_kat(g.explore) or k.local_airport(g)
  if kai_mode:k.open(g,false)
- else:g.open_panel("hkg")
+ else:
+  g.open_panel("hkg")
+  g.quick_journey.prime(g)
 func key(g,k):
  if kai_mode:
   g.city.kai_tak.departures.key(g,k)
@@ -103,6 +105,7 @@ func click(g,n):
   return
  if id<0 or id>=ITEMS.size() or not available(g):return
  cursor=id
+ if g.quick_journey.terminal(g,id):return
  var item=ITEMS[id]
  var e=g.explore
  g.close_panel()

@@ -15,8 +15,16 @@ var rows=PackedFloat32Array()
 var tf=Transform3D.IDENTITY
 var capacity=0
 var amount=0
+# A unit can straddle address pages. Include the exact visible tag sequence
+# as well as quality, so a partly loaded block cannot hide later additions.
+# At most 192 x 524 x 64 bytes of instance data (~6.2 MB).
+const KEPT=192
+var recent={}
+var order=[]
 
 func load_data():
+ recent.clear()
+ order.clear()
  var data=FileAccess.get_file_as_bytes("res://scripts/home_fronts.hkd")
  if data.size()<9 or data.slice(0,4).get_string_from_ascii()!="HF23":return
  survey=data.slice(8).decompress(data.decode_u32(4),FileAccess.COMPRESSION_DEFLATE)
@@ -182,20 +190,14 @@ func relief(site,city,quality):
 
 func decorate(holder,sites,quality,city):
  if sites.is_empty() or survey.is_empty():return
- amount=0
- capacity=mini([146,312,524][quality],sites.size()*[46,78,128][quality])
- rows.resize(capacity*16)
- for site in sites:
-  if amount>=capacity-14:break
-  relief(site,city,quality)
- if amount==0:return
- rows.resize(amount*16)
- var batch=MultiMesh.new()
- batch.mesh=prototype
- batch.transform_format=MultiMesh.TRANSFORM_3D
- batch.use_colors=true
- batch.instance_count=amount
- batch.buffer=rows
+ var key=[quality]
+ for site in sites:key.append(site[0])
+ if not recent.has(key):
+  if order.size()>=KEPT:recent.erase(order.pop_front())
+  order.append(key)
+  recent[key]=relief_batch(sites,quality,city)
+ var batch=recent[key]
+ if batch==null:return
  var facade=MultiMeshInstance3D.new()
  facade.name="WindowBays"
  facade.layers=2
@@ -204,3 +206,20 @@ func decorate(holder,sites,quality,city):
  facade.visibility_range_end_margin=9.
  facade.set_instance_shader_parameter("bay_range",[48.,89.,134.][quality])
  holder.add_child(facade)
+
+func relief_batch(sites,quality,city):
+ amount=0
+ capacity=mini([146,312,524][quality],sites.size()*[46,78,128][quality])
+ rows.resize(capacity*16)
+ for site in sites:
+  if amount>=capacity-14:break
+  relief(site,city,quality)
+ if amount==0:return null
+ rows.resize(amount*16)
+ var batch=MultiMesh.new()
+ batch.mesh=prototype
+ batch.transform_format=MultiMesh.TRANSFORM_3D
+ batch.use_colors=true
+ batch.instance_count=amount
+ batch.buffer=rows
+ return batch

@@ -42,9 +42,44 @@ func run():
  cache=e.airport_cache
  await train()
  await interruptions()
+ await shortcuts()
  print("AIRPORT_CACHE ",total," checks ",failed," failures")
  if failed>0:quit(1)
  else:g.shutdown()
+
+func shortcuts():
+ var original=g.player.position
+ var old_render=root.disable_3d
+ g.hud.visible=true
+ g.hide_hud=false
+ g.set_process(true)
+ g.quick_journey.residence(g)
+ if g.panel=="journey":
+  await process_frame
+  g.quick_journey.cancel(g)
+ check(root.disable_3d==old_render and g.panel=="" and g.player.position.distance_to(original)<.01,"estate cancellation preserves source")
+ for i in 2:
+  g.airport_menu.open(g)
+  g.airport_menu.click(g,4104)
+  if not check(g.panel=="journey" and e.current<0,"F3 starts without switching room"):return
+  for j in 2400:
+   await process_frame
+   if g.panel!="journey" or (i==0 and cache.next>=12):break
+  if i==0:
+   var abandoned=cache.room
+   g.quick_journey.cancel(g)
+   await settle()
+   check(not is_instance_valid(abandoned) and g.panel=="" and root.disable_3d==old_render and e.current<0 and g.player.position.distance_to(original)<.01,"F3 cancellation restores source and renderer")
+ if not check(e.current==7 and e.stop==m.codes.AIR and g.panel=="" and root.disable_3d==old_render,"retry reaches terminal and restores renderer"):return
+ var t=e.interior
+ complete(t)
+ var count=e.occupants.size()
+ t.hall_passengers(e.ORIGIN+Vector3(-380.,-4.,36.))
+ check(t.concourse==2 and t.masked_passengers.size()>0,"separate indoor crowds")
+ var masked=t.masked_passengers.duplicate()
+ t.hall_passengers(e.ORIGIN+Vector3(143.,-4.,36.))
+ check(masked.all(func(actor):return actor.visible) and e.occupants.size()==count,"visibility restored in open concourse")
+ g.set_process(false)
 
 func settle():
  await physics_frame

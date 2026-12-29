@@ -32,15 +32,10 @@ void sky(){
   vec3 ash=mix(vec3(.055,.084,.141),vec3(.221,.286,.364),.262+.603*variation);
   ash*=mix(vec3(.723,.831,1.),vec3(1.518,.936,.731),western*exp2(-v*3.72));
   ash+=trim*mix(vec3(.083,.094,.119),vec3(.684,.378,.215),smoothstep(.0,.784,western*exp2(-v*3.72)));
-  vec3 cloud_blue=vec3(.122,.236,.42)*(.135+variation*1.52)+trim*vec3(.171,.184,.213);
-  cloud_blue+=glint*vec3(.525,.242,.052)*(.5+trim);
-  vec3 evening=mix(clear,cloud_blue,cover*(.69-.34*glint));
-  evening+=vec3(.094,.136,.152)*horizon;
-  // Lower clouds catch the last light over the water, high cloud stays
-  // in the blue of the earth's shadow. Keep storm and night independent.
-  float low=exp2(-v*8.9);
-  evening*=mix(vec3(.23,.391,.733),vec3(.858,.934,1.),low);
-  evening+=vec3(.109,.072,.031)*low*low;
+  vec3 cloud_blue=mix(vec3(.024,.065,.155),vec3(.186,.304,.435),horizon);
+  cloud_blue*=.61+variation*1.23;
+  cloud_blue+=trim*vec3(.137,.154,.169)+glint*vec3(.341,.191,.072)*(.35+trim);
+  vec3 evening=mix(clear,cloud_blue,cover*(.64-.19*glint));
   c=mix(c,evening,twilight);
   vec3 moon=incident*vec3(.755,.841,1.)*(.896-.183*cover)+.136*ash*cover;
   c=mix(c,moon,midnight);

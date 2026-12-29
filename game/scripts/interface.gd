@@ -138,6 +138,7 @@ func _draw():
   "promenade":promenade_view()
   "rail","stations":journey.draw(self)
   "apm_map":route_apm.planner(self,g.explore.interior)
+  "journey":g.quick_journey.draw(self)
   "hkg":g.airport_menu.draw(self)
   "departures":g.explore.interior.selector.draw(self)
   "walkbook":g.walkbook.draw(self)

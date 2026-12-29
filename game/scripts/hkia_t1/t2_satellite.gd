@@ -44,10 +44,18 @@ func build(w):
   pier(w,x)
   for s in [-1.,1.]:gate_row(w,x,s)
 
+func link_steps(w):
+ return [link_roof.bind(w),link_seating.bind(w),link_gardens.bind(w,-1.),link_gardens.bind(w,1.)]
+
 func concourse(w):
+ for part in link_steps(w):part.call()
+
+func link_roof(w):
  var o=w.origin
  w.floorplate(2569.,3031.,o.z-12.,o.z+12.,o.y,"c2c7be",false)
  Envelope.new().skin(w,w.pt(HUB,.0,.0),Envelope.LINK,12.,231.,86.,true,PI*.5)
+
+func link_seating(w):
  w.lift(HUB,-6.,"L1   旅客捷運系統","APM   /   T2  •  T1")
  for s in [-1.,1.]:
   w.glass(w.pt(HUB,.0,12.*s),462.,8.4,.0)
@@ -61,36 +69,39 @@ func concourse(w):
   for j in [15.,91.,167.,216.]:
    w.way(w.pt(HUB+s*j,4.45,.0),-s*PI*.5,"↑   "+("305 – 328" if s<0 else "329 – 352"),"T2    /    Satellite gates")
    w.way(w.pt(HUB+s*(j+.25),4.45,.0),s*PI*.5,"旅客捷運系統   ↑","APM    /    Terminal 1 & 2")
+
+func link_gardens(w,s):
  # Window bays alternate planted seating and flight displays.
- for s in [-1.,1.]:
-  for j in range(-13,14,2):
-   var p=w.pt(HUB+j*16.,.0,s*9.24)
-   w.block(p+Vector3.UP*.29,Vector3(6.22,.58,1.91),INK,w.PANEL)
-   w.box(p+Vector3.UP*.61,Vector3(6.36,.095,2.06),TIMBER,w.WOOD)
-   w.box(p+Vector3.UP*.67,Vector3(5.52,.074,1.12),"494537",w.PANEL)
-   w.strip(p+Vector3(0.,.56,-s*.966),Vector3(6.05,.044,.037),"ffe5b1",1.4)
-   for k in range(-2,3):w.plant(p+Vector3(k*1.05,.704,.0),2.74 if k==0 else 1.25,"524938")
-   if j in [-11,-3,3,11]:
-    var d=p+Vector3(0.,1.97,-s*2.02)
-    w.block(d,Vector3(5.33,2.64,.32),INK,w.METAL)
-    for dx in [-1.9,1.9]:w.post(d+Vector3(dx,-1.64,0.),.113,.66,w.INOX)
-    if w.hall.boards:w.hall.boards.place(d-Vector3.BACK*.176*s,PI if s>0 else .0,5.12,2.48)
+ for j in range(-13,14,2):
+  var p=w.pt(HUB+j*16.,.0,s*9.24)
+  w.block(p+Vector3.UP*.29,Vector3(6.22,.58,1.91),INK,w.PANEL)
+  w.box(p+Vector3.UP*.61,Vector3(6.36,.095,2.06),TIMBER,w.WOOD)
+  w.box(p+Vector3.UP*.67,Vector3(5.52,.074,1.12),"494537",w.PANEL)
+  w.strip(p+Vector3(0.,.56,-s*.966),Vector3(6.05,.044,.037),"ffe5b1",1.4)
+  for k in range(-2,3):w.plant(p+Vector3(k*1.05,.704,.0),2.74 if k==0 else 1.25,"524938")
+  if j in [-11,-3,3,11]:
+   var d=p+Vector3(0.,1.97,-s*2.02)
+   w.block(d,Vector3(5.33,2.64,.32),INK,w.METAL)
+   for dx in [-1.9,1.9]:w.post(d+Vector3(dx,-1.64,0.),.113,.66,w.INOX)
+   if w.hall.boards:w.hall.boards.place(d-Vector3.BACK*.176*s,PI if s>0 else .0,5.12,2.48)
 
 func pier(w,x):
  var o=w.origin
  w.floorplate(x-19.,x+19.,o.z-338.,o.z+338.,o.y,"b9bcb3",false)
  roof(w,x,o.y,false)
 
-func gate_row(w,x,s):
+func gate_row(w,x,s,first_gate=0,count=12):
  var piers=preload("res://scripts/hkia_t1/piers.gd").new()
- w.glass(w.pt(x,.0,338.*s),38.,10.,.0)
- w.box(w.pt(x+3.3*s,.013,0.),Vector3(.31,.018,675.),INK,w.PANEL)
- w.box(w.pt(x+3.61*s,.013,0.),Vector3(.083,.019,675.),"b98f58",w.METAL)
+ if first_gate==0:
+  w.glass(w.pt(x,.0,338.*s),38.,10.,.0)
+  w.box(w.pt(x+3.3*s,.013,0.),Vector3(.31,.018,675.),INK,w.PANEL)
+  w.box(w.pt(x+3.61*s,.013,0.),Vector3(.083,.019,675.),"b98f58",w.METAL)
  var edge=x+s*19.
  var inner=absf(edge-HUB)<250.
  var lo=-338.
  var base=(305 if x<HUB else 329)+(0 if s<0. else 12)
- for i in 12:
+ if first_gate>0:lo=bay(base+first_gate-1)+s*4.75+1.65
+ for i in range(first_gate,first_gate+count):
   var n=base+i
   var z=bay(n)
   var port=z+s*4.75
@@ -107,6 +118,7 @@ func gate_row(w,x,s):
     w.seats(w.pt(x+s*10.,.0,z+dz+row*.86),7,.0 if row>0. else PI,"23605e" if x<HUB else "945531")
    w.lamp(w.pt(x+s*7.,6.8,z+dz),"fff2d6",2.33,14.)
   w.lamp(w.pt(x+s*7.,7.8,z),"fff2d6",2.1,16.)
+ if first_gate+count<12:return
  w.glass(w.pt(edge,.0,(lo+338.)*.5),338.-lo,10.,PI*.5)
  var n0=(305 if x<HUB else 329)+(6 if s>0 else 0)
  for j in [32.,84.,136.,188.,240.,292.]:

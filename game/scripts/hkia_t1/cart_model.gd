@@ -27,7 +27,12 @@ const STEER_TILT := .52
 var _tools := {}
 var _mats := {}
 
-func _init() -> void:
+# PrimitiveMesh helpers allocate render resources. Keep every step on the
+# main thread and cache only the completed arrays, never a partial build.
+static var template := {}
+
+func _init(geometry_only := false) -> void:
+	if geometry_only: return
 	# Paint / livery ----------------------------------------------------
 	_material("pearl", "e2e5dd", .02, .36, "", 0., 1., false, 0.)
 	_material("teal", "0b6964", .06, .36, "", 0., 1., false, 0.)
@@ -88,14 +93,13 @@ func _tool(key: String) -> SurfaceTool:
 		_tools[key] = st
 	return _tools[key]
 
-func _finish() -> ArrayMesh:
-	var out := ArrayMesh.new()
+func _finish() -> Dictionary:
+	var packet := {}
 	for key in _tools:
 		var st: SurfaceTool = _tools[key]
-		st.set_material(_mats[key])
-		st.commit(out)
+		packet[key] = st.commit_to_arrays()
 	_tools.clear()
-	return out
+	return packet
 
 func _tri(st: SurfaceTool, p0: Vector3, n0: Vector3, p1: Vector3, n1: Vector3, p2: Vector3, n2: Vector3) -> void:
 	var fn := (p1 - p0).cross(p2 - p0)
@@ -564,28 +568,36 @@ func _mirror_geo() -> void:
 ## Returns {"body", "wheels", "steer", "glass"} ArrayMeshes, all sharing the
 ## material palette above.
 func build_all() -> Dictionary:
-	var out := {}
-	_start()
-	_wheel_geo()
-	out["wheels"] = _finish()
-	_start()
-	_steer_geo()
-	out["steer"] = _finish()
-	_start()
-	_glass_geo()
-	out["glass"] = _finish()
-	_start()
-	_chassis_geo()
-	_bumpers_geo()
-	_cowl_geo()
-	_fenders_geo()
-	_cabin_geo()
-	_dash_geo()
-	_tail_geo()
-	_canopy_geo()
-	_mirror_geo()
-	out["body"] = _finish()
-	return out
+	if template.is_empty(): template = geometry()
+	var meshes := {}
+	for part in template:
+		var mesh := ArrayMesh.new()
+		for key in template[part]:
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, template[part][key])
+			mesh.surface_set_material(mesh.get_surface_count() - 1, _mats[key])
+		meshes[part] = mesh
+	return meshes
+
+var _packet := {}
+func _seal(part: String):
+	_packet[part] = _finish()
+
+func _publish():
+	template = _packet
+
+func sections():
+	return [
+		_start, _wheel_geo, _seal.bind("wheels"),
+		_start, _steer_geo, _seal.bind("steer"),
+		_start, _glass_geo, _seal.bind("glass"),
+		_start, _chassis_geo, _bumpers_geo, _cowl_geo, _fenders_geo,
+		_cabin_geo, _dash_geo, _tail_geo, _canopy_geo, _mirror_geo,
+		_seal.bind("body"), _publish
+	]
+
+func geometry() -> Dictionary:
+	for work in sections(): work.call()
+	return _packet
 
 ## Convenience for tests / audits: approximate triangle count of a mesh.
 func triangle_count(mesh: ArrayMesh) -> int:

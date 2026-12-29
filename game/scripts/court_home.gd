@@ -33,9 +33,27 @@ var tea_at=Vector3.ZERO
 var teacup=null
 var drying=null
 var lowered=false
+var moving_props=true
 var canvas=[]
 var painting=0
 var watered=false
+
+# Linen tessellation is deterministic, shared by all addresses and much
+# more expensive than setting up the apartment. Populate the existing
+# static mesh cache once, off the door interaction path.
+const BED_WIDTH=[1.944,1.199,1.544]
+static func prepare(bank):
+ Linen.cushion()
+ Linen.drape()
+ for width in BED_WIDTH:Linen.cloth(width)
+ if DisplayServer.get_name()=="headless":return
+ # Warm only resources used on initial entry. The bank owns these
+ # textures, so revisiting, changing floors and switching time share them.
+ var sample=preload("res://scripts/interior.gd").new()
+ sample.finishes(bank)
+ sample.free()
+ for file in ["apart_r.png","flow.png","numerals054.png","viewplate0.png"]:
+  bank.tex(file)
 
 func build():
  plan=clampi(e.estate_plan,0,2)
@@ -399,7 +417,7 @@ func villa():
  box(Vector3(2.743,2.91,-3.76),Vector3(10.85,.127,.164),CHARCOAL,METAL)
  drapes(-5.377,-3.559,.017,5.258,2.744)
  # Sleeping room and ensuite.
- bed_at(Vector3(-6.894,.0,-1.036),.0,1.944,low)
+ bed_at(Vector3(-6.894,.0,-1.036),.0,BED_WIDTH[0],low)
  runner(Vector3(-6.213,0,-1.041),3.381,3.714,"c7aa81")
  wardrobe(Vector3(-4.348,.0,1.335),2.643,PI,2.642)
  print_at(Vector3(-8.061,1.95,-1.04),PI*.5,2.161,1.091)
@@ -486,7 +504,7 @@ func compact():
  glazing(.432,3.028,-3.091,.668,2.43,3)
  for y in [.932,1.185]:box(Vector3(0,y,-3.026),Vector3(6.04,.026,.032),SILVER,METAL)
  drapes(1.729,-2.895,.667,2.541,1.799)
- bed_at(Vector3(1.807,.0,-1.938),PI,1.199,high)
+ bed_at(Vector3(1.807,.0,-1.938),PI,BED_WIDTH[1],high)
  wardrobe(Vector3(1.977,.0,-.036),1.925,PI,2.445)
  print_at(Vector3(2.966,1.864,-1.899),-PI*.5,1.023,.708)
  # Front-load washer, tiled return and compact, single-wall hob.
@@ -541,7 +559,7 @@ func studio():
  block(Vector3(2.964,.632,.462),Vector3(3.365,1.264,.16),walnut,WOOD)
  glazing(1.289,4.582,.462,1.279,high,5)
  drapes(2.954,.656,1.212,3.259,1.903)
- bed_at(Vector3(2.983,.0,3.064),PI*.5,1.544,high)
+ bed_at(Vector3(2.983,.0,3.064),PI*.5,BED_WIDTH[2],high)
  print_at(Vector3(2.965,1.885,4.262),PI,1.418,.998)
  wardrobe(Vector3(4.271,.0,1.38),1.232,-PI*.5,2.64)
  galley(-1.324,4.001,2.069)
@@ -630,6 +648,34 @@ func prop(root,pt,sz,col,finish):
  root.add_child(piece)
  return piece
 
+# Keep the original window camera, street layers, material and resolution.
+# The generic threshold only tests the camera's back plane. Test the four
+# side planes against the entire window quad, including its frame. A missed
+# draw while looking away must force an immediate refresh when looking back.
+class CourtWindow:
+ extends "res://scripts/threshold.gd"
+
+ static func in_view(camera:Transform3D,centre0:Vector3,size0:Vector2,tangent:float,aspect0:float)->bool:
+  var eye_to_pane=centre0-camera.origin
+  var xf=camera.basis
+  var ahead=-xf.z
+  for n in [ahead*tangent*aspect0+xf.x,ahead*tangent*aspect0-xf.x,ahead*tangent+xf.y,ahead*tangent-xf.y]:
+   var reach=absf(n.x)*size0.x+absf(n.y)*size0.y
+   if n.dot(eye_to_pane)+reach<-.15:return false
+  return true
+
+ func update(force=false):
+  if not force and running and g.air.indoors:
+   var lens=g.cam
+   if lens.projection==Camera3D.PROJECTION_PERSPECTIVE and lens.keep_aspect==Camera3D.KEEP_HEIGHT:
+    var viewport=lens.get_viewport().get_visible_rect().size
+    var pose=lens.get_global_transform_interpolated() if lens.is_physics_interpolated_and_enabled() else lens.global_transform
+    var mid=explore.ORIGIN+Vector3(.0,half.y,-boundary)
+    if not in_view(pose,mid,half,tan(deg_to_rad(lens.fov)*.5),viewport.x/maxf(1.,viewport.y)):
+     last_update=-10
+     return
+  super.update(force)
+
 func street_view():
  if publish_surfaces or DisplayServer.get_name()=="headless":return
  var quad=MeshInstance3D.new()
@@ -646,7 +692,7 @@ func street_view():
  panorama.set_shader_parameter("panorama",b.tex("apart_r.png"))
  quad.material_override=panorama
  add_child(quad)
- var pane=preload("res://scripts/threshold.gd").new()
+ var pane=CourtWindow.new()
  e.room.add_child(pane)
  pane.build(e,12,panorama,[high,-1])
  if pane.running:
@@ -681,15 +727,32 @@ func tick(dt:float):
  if tv and zone()==4:
   var drift=.026+.023*sin(total*.213)
   tv.set_shader_parameter("tile",Vector4(drift,drift,1.-2.*drift,1.-2.*drift))
+ # Settled fittings must not dirty transforms and light lists every frame.
+ if not moving_props:return
+ moving_props=false
  for sh in shutters:
-  sh[0].position.x=move_toward(sh[0].position.x,sh[3 if closed else 1],dt*1.24)
-  sh[0].scale.x=move_toward(sh[0].scale.x,sh[4 if closed else 2],dt*2.463)
- if drying:drying.position.y=move_toward(drying.position.y,1.687 if lowered else 2.412,dt*.936)
+  var x=sh[3 if closed else 1]
+  var width=sh[4 if closed else 2]
+  if not is_equal_approx(sh[0].position.x,x):
+   sh[0].position.x=move_toward(sh[0].position.x,x,dt*1.24)
+   moving_props=true
+  if not is_equal_approx(sh[0].scale.x,width):
+   sh[0].scale.x=move_toward(sh[0].scale.x,width,dt*2.463)
+   moving_props=true
+ if drying:
+  var y=1.687 if lowered else 2.412
+  if not is_equal_approx(drying.position.y,y):
+   drying.position.y=move_toward(drying.position.y,y,dt*.936)
+   moving_props=true
  for i in lights.size():
-  lights[i].light_energy=move_toward(lights[i].light_energy,glow[i]*(.166 if dim else 1.),dt*3.26)
+  var power=glow[i]*(.166 if dim else 1.)
+  if is_equal_approx(lights[i].light_energy,power):continue
+  lights[i].light_energy=move_toward(lights[i].light_energy,power,dt*3.26)
+  moving_props=true
 
 func action():
  dim=not dim
+ moving_props=true
  g.sound.cue("click",-9.)
  g.notice("柔光模式" if dim else "明亮模式")
 
@@ -721,6 +784,7 @@ func use():
  match zone():
   1:
    closed=not closed
+   moving_props=true
    g.sound.cue("door",-12.)
   2:
    if teacup:
@@ -751,6 +815,7 @@ func use():
    g.sound.cue("click",-9.)
   5:
    lowered=not lowered
+   moving_props=true
    g.sound.cue("click",-11.)
   6:
    painting=(painting+1)%3

@@ -229,27 +229,27 @@ func set_time(_t:int=1):
  sky_mat.set_shader_parameter("midnight",1. if t==3 else 0.)
  sky_mat.set_shader_parameter("storm",showers)
  var warm=[.08,1.,.215,.04][t]
- var gain=[.892,.83,.486,.213][t]
+ var gain=[.892,.83,.522,.213][t]
  night=[.013,.22,.761,1.][t]
  # Rotate the panoramic sky toward the western end of the harbour.
  env.sky_rotation.y=[.24,.26,.38,.58][t]
  env.background_energy_multiplier=gain*(1.-.38*showers)
  expose()
- env.ambient_light_color=[Color("deeeff"),Color("bdd5ed"),Color("c3d9ee"),Color("8caad5")][t]
- env.ambient_light_energy=[.523,.566,.431,.359][t]
- env.fog_light_color=[Color("b9cede"),Color("d5b7ac"),Color("709cbe"),Color("335875")][t]
- env.fog_light_energy=[.79,.71,.575,.417][t]
- env.fog_density=[.000203,.000264,.000164,.000223][t]+.000645*showers
+ env.ambient_light_color=[Color("deeeff"),Color("bdd5ed"),Color("c1d6e7"),Color("8caad5")][t]
+ env.ambient_light_energy=[.523,.566,.525,.359][t]
+ env.fog_light_color=[Color("b9cede"),Color("d5b7ac"),Color("93adbf"),Color("335875")][t]
+ env.fog_light_energy=[.79,.71,.472,.417][t]
+ env.fog_density=[.000203,.000264,.000175,.000223][t]+.000645*showers
  env.fog_light_color=env.fog_light_color.lerp(Color("8c9bab") if t<3 else Color("506680"),showers*.78)
  env.fog_sky_affect=.032+showers*.31
  env.fog_aerial_perspective=.39
  env.fog_sun_scatter=.035
  env.ambient_light_energy*=1.-.127*showers
  env.glow_intensity=[.365,.47,.394,.379][t]+.127*showers
- env.adjustment_contrast=[1.102,1.066,1.093,1.064][t]-.02*showers
- env.adjustment_saturation=1.023-.052*showers
- sun.light_energy=[2.388,2.05,.763,.657][t]*(1.-(.73 if t!=3 else .48)*showers)
- sun.light_color=[Color("ffeed3"),Color("ffc28a"),Color("ffe1bf"),Color("a2c9ff")][t]
+ env.adjustment_contrast=[1.102,1.066,1.066,1.064][t]-.02*showers
+ env.adjustment_saturation=(.983 if t==2 else 1.023)-.052*showers
+ sun.light_energy=[2.388,2.05,.527,.657][t]*(1.-(.73 if t!=3 else .48)*showers)
+ sun.light_color=[Color("ffeed3"),Color("ffc28a"),Color("fff0d9"),Color("a2c9ff")][t]
  sun.rotation_degrees=Vector3([-34.,-21.,-14.,-29.][t],[-62.,-78.,-73.,-104.][t],0.)
  var ld=sun.global_transform.basis.z.normalized()
  bank.mats.sea.set_shader_parameter("sun_dir",ld)

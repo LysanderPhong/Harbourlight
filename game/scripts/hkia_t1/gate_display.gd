@@ -62,6 +62,9 @@ func update():
   var idx=picked if hall.schedule[picked][4]==code else hall.day_picks.get(code,-1)
   var kai=idx>=0 and hall.schedule[idx][9]=="KAI"
   next.append([code,idx,kai or picked==idx and idx>=0 and (previous in [code,code+"A",code+"B"] or int(code)>=511)])
+ # Distances choose the panels, not their atlas placement. Walking between
+ # the same two gates must not invalidate all 12 full-resolution displays.
+ next.sort_custom(func(a,b):return a[0]<b[0])
  if next==stamp:return
  for item in stamp:panels[item[0]].set_instance_shader_parameter("tile",-1.)
  stamp=next

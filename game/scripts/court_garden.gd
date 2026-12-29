@@ -67,11 +67,45 @@ func edging(outer):
    stems.append(Vector4(v.x,v.y,.82+rand_shape(i+j),2))
    stems.append(Vector4(v.x+dir.x*.8,v.y+dir.y*.8,.72+rand_shape(i-j),2))
 
-func populate(sc,area,site):
- area.add_child(self)
+# Keep the deterministic grade cuts, tree transforms and paving meshes
+# with the site's skyline. Parked recipes have no nodes in the tree, no
+# live physics bodies and no draw calls. Re-entry shares immutable meshes.
+static func prepare(city0,site):
+ var garden=new()
+ garden.populate(city0,site)
+ var scene=PackedScene.new()
+ for child in garden.get_children():
+  child.owner=garden
+  for shape in child.get_children():shape.owner=garden
+ var result=scene.pack(garden)
+ if result==OK:
+  site.garden=scene
+  site.route=garden.route
+  site.finishers=garden.finishers
+ garden.free()
+
+static func attach(sc,area,site):
+ var garden
+ if site.has("garden"):
+  garden=site.garden.instantiate()
+  garden.city=sc.city
+  garden.bank=sc.bank
+  garden.origin=site.centre
+  garden.houses=site.homes
+  garden.form=site.form
+  garden.yaw=site.yaw
+  garden.route=site.route
+  garden.finishers=site.finishers
+  garden.body=garden.get_child(0)
+ else:
+  garden=new()
+  garden.populate(sc.city,site)
+ area.add_child(garden)
+
+func populate(city0,site):
  name="Garden_"+str(site.id)
- city=sc.city
- bank=sc.bank
+ city=city0
+ bank=city0.library
  origin=site.centre
  position=Vector3(origin.x,0.,origin.y)
  font=preload("res://ui/strong.otf")

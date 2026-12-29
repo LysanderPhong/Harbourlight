@@ -125,6 +125,7 @@ var sun_before=2
 var player_save_label=""
 var vignette:ColorRect
 
+var quick_journey=preload("res://scripts/quick_journey.gd").new()
 var airport_menu=preload("res://scripts/airport_places.gd").new()
 var limits=preload("res://scripts/urban_limits.gd").new()
 var diagnostic=preload("res://scripts/frame_history.gd").new()
@@ -1026,6 +1027,10 @@ func toggle_fullscreen():
 
 func _input(event):
  if busy or not loaded:return
+ if panel=="journey":
+  if event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE:quick_journey.cancel(self)
+  elif event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_B:quick_journey.cancel(self)
+  return
  if event is InputEventJoypadButton or event is InputEventJoypadMotion:
   pad.handle(self,event)
   return
@@ -1118,6 +1123,14 @@ func _input(event):
   return
  if key==KEY_M and explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station") and explore.interior.apm.active and not explore.interior.apm.on_board:
   explore.interior.apm.planner(explore.interior)
+  return
+ if key==KEY_M and explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station") and not explore.interior.kai_service.is_empty():
+  # The standalone Kai Tak bridge uses an airport room with no MTR
+  # platform, train or timetable. Never pass that room to the rail planner.
+  if event.shift_pressed:
+   explore.interior.return_kai()
+   quick_journey.residence(self)
+  else:notice("Q 返回启德大堂    ·    F3 本场导航")
   return
  if key in [KEY_F,KEY_Q,KEY_F3] and explore.current==7 and is_instance_valid(explore.interior) and explore.interior.has_method("goal_station") and not explore.interior.kai_service.is_empty():
   explore.interior.return_kai()
@@ -1243,7 +1256,7 @@ func _input(event):
    if explore.current>=0:
     if explore.current==7:explore.metro.show(explore)
     else:notice("请先按 E 回到街上")
-   elif event.shift_pressed and not cars.driving:scenery.residences.visit(self)
+   elif event.shift_pressed and not cars.driving:quick_journey.residence(self)
    else:open_panel("map")
   KEY_F1:open_panel("help")
   KEY_F5:save_progress(true)
@@ -1697,7 +1710,9 @@ func _process(delta):
  hud.queue_redraw()
  if not loaded:return
  diagnostic.tick(self)
- if started and panel=="":explore.airport_cache.frame(explore)
+ if started:quick_journey.poll(self)
+ if started and panel=="journey":quick_journey.frame(self)
+ elif started and panel=="":explore.airport_cache.frame(explore)
  if started and flying_hkg():explore.interior.trip.seats.render_pose()
  if started and panel=="" and avatar and not cars.driving:
   avatar.palette_buffer.display(avatar)
@@ -1712,7 +1727,7 @@ func _process(delta):
  # Schedule once per displayed frame, including the title. Physics may catch up
  # several ticks at a time when a new part of the city comes into view.
  city.region.publish_shade(city)
- if panel=="title" or not bank.district_lines_loaded or delta<.038:
+ if panel!="journey" and (panel=="title" or not bank.district_lines_loaded or delta<.038):
   city.background_warm(1200 if panel=="title" else 480)
  if air.clock_id==1 and not air.indoors and (panel=="title" or (panel=="" and (not locations.active() or locations.live))):
   air.vapour.wind(dt)

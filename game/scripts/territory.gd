@@ -266,7 +266,101 @@ func tree_patch(city,k:int):
  city.surface_root.add_child(node)
  node.set_instance_shader_parameter("grove_horizon",grove_horizon)
  return node
-func put(city,key:String,k:int):
+# Four independent pages bound both in-flight decodes and decoded data.
+# A job holds no reference to the region, city, shared library or nodes.
+class Page:
+ extends RefCounted
+ var path:String
+ var done=Semaphore.new()
+ var received=false
+ var surfaces:Array
+ var mesh:ArrayMesh
+ func decode():
+  surfaces=preload("res://scripts/library.gd").decode_surfaces(path)
+  done.post()
+ func collect(block:bool)->bool:
+  if received:return true
+  if block:done.wait()
+  elif not done.try_wait():return false
+  received=true
+  return true
+
+# Forward+ competes for the project's single low-priority pool slot.
+# Dedicated readers sleep when idle. They share only the bounded mailbox,
+# never file handles, survey state, scene objects or renderer resources.
+class Readers:
+ extends RefCounted
+ var lock=Mutex.new()
+ var wake=Semaphore.new()
+ var jobs=[]
+ var threads=[]
+ var stopping=false
+
+ func start():
+  for i in 2:
+   var thread=Thread.new()
+   if thread.start(read)==OK:threads.append(thread)
+ func dispatch(page):
+  if threads.is_empty():
+   page.decode()
+   return
+  lock.lock()
+  jobs.append(page)
+  lock.unlock()
+  wake.post()
+ func read():
+  while true:
+   wake.wait()
+   lock.lock()
+   if stopping:
+    lock.unlock()
+    return
+   var page=jobs.pop_front()
+   lock.unlock()
+   page.decode()
+ func stop():
+  lock.lock()
+  stopping=true
+  jobs.clear()
+  lock.unlock()
+  for worker in threads:wake.post()
+  for worker in threads:worker.wait_to_finish()
+  threads.clear()
+
+const PAGE_LIMIT=4
+var pages={}
+var readers
+func _notification(what):
+ if what==NOTIFICATION_PREDELETE and readers:readers.stop()
+
+func close_stream():
+ if readers:
+  readers.stop()
+  readers=null
+ pages.clear()
+
+func prefetch(city):
+ if not readers:
+  readers=Readers.new()
+  readers.start()
+  if not city.tree_exiting.is_connected(close_stream):city.tree_exiting.connect(close_stream,CONNECT_ONE_SHOT)
+ var wanted={}
+ for j in range(queue.size()-1,-1,-1):
+  var key:String=queue[j][1]
+  if key.begins_with("f") or cache.has(key) or active.has(key):continue
+  wanted[key]=true
+  if wanted.size()>=PAGE_LIMIT:break
+ for key in pages.keys():
+  if not wanted.has(key) and pages[key].collect(false):pages.erase(key)
+ for key in wanted:
+  if pages.size()>=PAGE_LIMIT:break
+  if pages.has(key):continue
+  var page=Page.new()
+  page.path=PATH+key+".hkm"
+  readers.dispatch(page)
+  pages[key]=page
+
+func put(city,key:String,k:int,ready:ArrayMesh=null):
  var kind=key.left(1)
  if active.has(key):return
  var node
@@ -281,7 +375,13 @@ func put(city,key:String,k:int):
    order.erase(key)
    node.visible=true
   else:
-   node=city.static_mesh(PATH+key+".hkm",city.surface_root,layer,shade)
+   if ready:
+    node=MeshInstance3D.new()
+    node.mesh=ready
+    node.layers=layer
+    if not shade:node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    city.surface_root.add_child(node)
+   else:node=city.static_mesh(PATH+key+".hkm",city.surface_root,layer,shade)
    if kind=="b":
     if k==838:preload("res://scripts/yuen_estate.gd").new().install(city,node)
     roof_plant.install(node,key)
@@ -320,7 +420,7 @@ func set_flight_view(enabled_now:bool):
  centre=Vector2i(9999,9999)
 
 var last_slice=-1
-func refresh(city,p0:Vector3,force:bool):
+func refresh(city,p0:Vector3,force:bool,budget_us:int=0):
  if not enabled:return
  if not started:roof_plant.setup(city)
  var p=Vector2(p0.x,p0.z)
@@ -390,11 +490,26 @@ func refresh(city,p0:Vector3,force:bool):
  var started_us=Time.get_ticks_usec()
  var room_time=2010 if grain>=1 else 1530
  if flight_view and not queue.is_empty() and queue.back()[0]<2450.:room_time=3700
+ if budget_us>0:room_time=budget_us
+ if not queue.is_empty() or not pages.is_empty():prefetch(city)
  while not queue.is_empty():
   var next=queue.back()
   if (not force or next[0]>(4220. if flight_view else 1540.)) and Time.get_ticks_usec()-started_us>room_time:break
+  var ready:ArrayMesh
+  var key:String=next[1]
+  if not key.begins_with("f") and not cache.has(key):
+   var immediate=force and next[0]<=(4220. if flight_view else 1540.)
+   var page=pages.get(key)
+   if not page:
+    if not immediate:break
+   else:
+    if not page.collect(immediate):break
+    ready=city.library.mesh_from(PATH+key+".hkm",self,page,0 if immediate else started_us+room_time)
+    if not ready:break
+    pages.erase(key)
   queue.pop_back()
-  put(city,next[1],next[2])
+  put(city,key,next[2],ready)
+  if ready:prefetch(city)
  woods.update(city,p0,grain)
  stream_time=Time.get_ticks_usec()-started_us
  started=true
