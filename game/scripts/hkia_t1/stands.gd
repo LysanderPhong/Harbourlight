@@ -46,6 +46,25 @@ var boarding_plane
 var locks=[]
 var gate=""
 func init(t):
+ for step in sections(t):step.call()
+
+# Preserve stand order across frames. In particular the two passes share
+# 'taken' so no slot is filled twice and adjacent clearances stay valid.
+func sections(t):
+ var tasks=[seal_exits.bind(t)]
+ if not t.apron:return tasks
+ tasks.append(register_bays.bind(t))
+ var taken={}
+ for start in range(0,t.apron.planes.size(),10):
+  tasks.append(park_existing.bind(t,taken,t.apron.planes.slice(start,start+10)))
+ var parked=[]
+ var codes=t.extra_ports.keys()
+ for start in range(0,codes.size(),8):
+  tasks.append(park_extension.bind(t,taken,parked,codes.slice(start,start+8)))
+ tasks.append(sky_stands.bind(t,parked))
+ return tasks
+
+func seal_exits(t):
  seal_mesh=BoxMesh.new()
  seal_mesh.size=Vector3(3.16,2.87,.12)
  var mat=StandardMaterial3D.new()
@@ -72,12 +91,14 @@ func init(t):
   lab.shaded=false
   lab.visibility_range_end=28.
   caps[code]=[cap,lab]
- if not t.apron:return
+
+func register_bays(t):
  t.apron.ops.setup(t)
  for code in RELIEF:
   if int(code)<511:t.day_picks[code]=t.day_picks[RELIEF[code]]
- var taken={}
- for item in t.apron.planes:
+
+func park_existing(t,taken,aircraft):
+ for item in aircraft:
   var jet=item[0]
   if jet in t.apron.jets:continue
   if str(jet.name).begins_with("Reserve_"):continue
@@ -110,8 +131,8 @@ func init(t):
   static_fleet.append(jet)
  # A widebody occupies two adjacent 47 m stands. Reserve the intervening
  # positions rather than clipping wings on both sides of the concourse.
- var parked=[]
- for code in t.extra_ports:
+func park_extension(t,taken,parked,codes):
+ for code in codes:
   if code in extensions:continue
   if taken.has(code):continue
   var tf=exits[code]
@@ -133,6 +154,8 @@ func init(t):
   static_fleet.append(jet)
   parked.append(code)
   parked_service[code]=t.day_picks[code]
+
+func sky_stands(t,parked):
  # One shared widebody at the satellite. Side stands leave the Sky Bridge axis clear.
  for i in 3:
   var tf=exits["16"]

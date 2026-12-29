@@ -279,7 +279,7 @@ void fragment(){
  vec3 upper=texture(sky_tex,env_uv).rgb;
  if(abs(night-.761)<.025)upper=blue_panorama(upper,abs(ray.y)*.71,pow(clamp(cos((env_uv.x-.6)*6.283185)*.5+.5,.0,1.),2.732));
  upper*=gain;
- upper*=mix(vec3(.8,.91,1.),vec3(.43,.721,1.14),night);
+ if(abs(night-.761)>=.025)upper*=mix(vec3(.8,.91,1.),vec3(.43,.721,1.14),night);
  float valid=smoothstep(.0,.064,coord.y)*smoothstep(.0,.048,1.-coord.y)*smoothstep(.0,.034,min(coord.x,1.-coord.x));
  vec3 bounce=mix(upper*.61,refl,valid*reflect_scene);
  float scatter=clamp(.66+rise*.97+large.b*.32+a.z*.34,.3,1.4);

@@ -34,6 +34,8 @@ const SITES=[
 const FIRST=940050000
 const SIZE=[Vector2(8.2,7.),Vector2(8.2,7.),Vector2(8.2,7.),Vector2(9.,6.9),Vector2(8.3,6.4),Vector2(9.42,5.6),Vector2(7.25,6.),Vector2(7.24,6.56)]
 const EXTERIOR=preload("res://scripts/courts.gd")
+const GARDEN=preload("res://scripts/court_garden.gd")
+const HOME=preload("res://scripts/court_home.gd")
 var sites=[]
 var cells={}
 var next_stop=0
@@ -58,19 +60,29 @@ func install(city):
    var pitch=[6.21,3.15,3.72][plan]
    var height=(row[4]-1)*pitch+(6.21 if plan==0 else 3.93)
    var poly=[]
+   var corners=PackedVector2Array()
    for uv in [Vector2(-1,-1),Vector2(1,-1),Vector2.ONE,Vector2(-1,1)]:
     var pt=at+(uv*dim).rotated(-yaw)
+    corners.append(pt)
     poly.append(pt.x)
     poly.append(pt.y)
    var tag=FIRST+i*10+j
    var title=a[0]+"  "+"ABCDE"[j]+(" 號" if plan==0 else " 座")
    var entry=[at.x,at.y,datum+height,1,title,tag,poly]
-   site.homes.append({"at":at,"angle":yaw,"door":door,"dim":dim,"base":datum,"plan":plan,"pitch":pitch,"h":height,"style":style,"floors":row[4],"entry":entry})
+   site.homes.append({"at":at,"angle":yaw,"door":door,"dim":dim,"base":datum,"plan":plan,"pitch":pitch,"h":height,"style":style,"floors":row[4],"entry":entry,"outline":corners})
   sites.append(site)
   var cell=Vector2i((origin/180.).floor())
   if not cells.has(cell):cells[cell]=[]
   cells[cell].append(site)
   EXTERIOR.new().build_site(city,site)
+  GARDEN.prepare(city,site)
+  var bounds=Rect2(origin,Vector2.ZERO)
+  for path in site.paths:
+   for point in path:bounds=bounds.expand(point)
+  for home in site.homes:
+   for point in home.outline:bounds=bounds.expand(point)
+  site.map_bounds=bounds.grow(.04)
+ HOME.prepare(city.library)
 
 func visit(g):
  var site=sites[next_stop]
@@ -123,16 +135,20 @@ func draw_plan(ui,area,centre,scale0):
  for site in sites:
   var focus=offset+(site.centre-centre)*scale0
   if not area.grow(72.*scale0).has_point(focus):continue
-  if clip.is_empty():clip=PackedVector2Array([edge.position,Vector2(edge.end.x,edge.position.y),edge.end,Vector2(edge.position.x,edge.end.y)])
   var plane=Transform2D(Vector2.RIGHT*scale0,Vector2.DOWN*scale0,offset-centre*scale0)
+  # Skip polygon clipping on every HUD frame when the whole courtyard
+  # fits inside the local map. Partial outlines still clip at the edge.
+  var fits=edge.encloses(plane*site.map_bounds)
+  if not fits and clip.is_empty():clip=PackedVector2Array([edge.position,Vector2(edge.end.x,edge.position.y),edge.end,Vector2(edge.position.x,edge.end.y)])
   for track in site.paths:
-   for strip in Geometry2D.intersect_polyline_with_polygon(plane*track,clip):
+   var path=plane*track
+   var strips=[path] if fits else Geometry2D.intersect_polyline_with_polygon(path,clip)
+   for strip in strips:
     if strip.size()>1:ui.draw_polyline(strip,Color("729392"),maxf(1.,scale0*1.76),true)
   for home in site.homes:
-   var outline=PackedVector2Array()
-   for j in range(0,8,2):
-    outline.append(offset+(Vector2(home.entry[6][j],home.entry[6][j+1])-centre)*scale0)
-   for part in Geometry2D.intersect_polygons(outline,clip):
+   var outline=plane*home.outline
+   var parts=[outline] if fits else Geometry2D.intersect_polygons(outline,clip)
+   for part in parts:
     if part.size()<3:continue
     ui.draw_colored_polygon(part,Color(["977558","547a81","846858"][home.plan]))
     part.append(part[0])
@@ -145,4 +161,4 @@ func streets(sc,k,area,sb):
   for home in site.homes:
    var pos=Vector3(home.at.x,home.base+(home.h-3.)*.5,home.at.y)
    sc.add_box(sb,pos,Vector3(2.*home.dim.x,home.h+3.,2.*home.dim.y),home.angle)
-  preload("res://scripts/court_garden.gd").new().populate(sc,area,site)
+  GARDEN.attach(sc,area,site)

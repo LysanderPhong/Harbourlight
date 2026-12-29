@@ -18,20 +18,23 @@ var controls={}
 func install(t,key):
  hall=t
  t.add_child(self)
- setup(t.e)
- t.g.cam.far=3430.
+ if t.preparing:
+  begin_interior(t.e)
+  t.subtasks.append_array(sections())
+  t.subtasks.append(finish_interior)
+ else:
+  setup(t.e)
+  t.g.cam.far=3430.
 func p(x,y,z):return hall.p(x,y,z)
 func build():
- if not hall.kai_service.is_empty():
-  coach()
-  return
+ for section in sections():section.call()
+
+func sections():
+ if not hall.kai_service.is_empty():return [coach]
  deck(hall.h,Vector4(7.45,6.3,11.,.72),"d0dbee")
- frontage()
- northern()
- mezzanine()
- departure_deck()
- amenities()
- coach()
+ return [frontage,northern,mezzanine,departure_deck,amenities,coach,gangway_portals]
+
+func gangway_portals():
  for lane in hall.gangways:
   var end=Vector3(lane[0],hall.h+.177-.632*lane[3]/hall.RUNS[lane[4]],lane[2]+lane[1]*lane[3])
   thresholds[lane[4]]=Transform3D(Basis(Vector3.UP,PI if lane[1]<0 else 0.),end)

@@ -29,41 +29,42 @@ func begin_annex(t,area:String):
   set_process(false)
  deck(y,Vector4(7.45,6.3,11.,.72),"d0dbee")
 
+# Return work in the same order whether the traveller skips or watches.
+# Hold helpers for the lifetime of the callables that reference them.
+var builder
+func sections():
+ var plan=[]
+ match kind:
+  "aisles","T2":
+   var two=kind=="T2"
+   plan.append(island_shell.bind(two))
+   for i in range(0,72 if two else 88,11):plan.append(gallery_roof.bind(two,i,11))
+   if not two:plan.append(aisle_art)
+   for i in (8 if two else 5):
+    if two:plan.append(counter.bind(-359.,(i-3.5)*16.,"PQRSTUVW"[i],true))
+    else:plan.append(counter.bind(73.,56.+16.*i,"GHJKL"[i],false))
+   if two:
+    plan.append_array([departures_two,arrivals_two,arrival_deck,arrival_immigration,entrances_two,entrance_side.bind(-1.),entrance_side.bind(1.),forecourt,amenities_two,dining_side.bind(-1.),dining_side.bind(1.),transfer_signs])
+    builder=preload("res://scripts/hkia_t1/t2_concourse.gd").new()
+    plan.append_array(builder.sections(self))
+   else:plan.append(aisle_wayfinding)
+  "mid":
+   plan.append(mid_shell)
+   for k in range(0,30,5):plan.append(mid_gates.bind(k))
+   plan.append(mid_shops)
+  "west":
+   builder=preload("res://scripts/hkia_t1/piers.gd").new()
+   plan.append_array([builder.throat.bind(self),builder.arm.bind(self,-1.),builder.arm.bind(self,1.)])
+  _:plan.append(small_hall)
+ return plan
+
 func build():
+ for section in sections():section.call()
+
+func small_hall():
  var y=hall.h
  match kind:
-  "aisles":
-   enclosure(32,124,48,128,15.15,2)
-   gallery_roof(false)
-   preload("res://scripts/hkia_t1/t2_concourse.gd").new().constellation(self,false)
-   for i in 5:counter(73.,56.+16.*i,"GHJKL"[i],false)
-   way(pt(39.,4.4,69.),PI,"G  H  J  K  L     旅客登記","Check-in     •     Terminal 1")
-   way(pt(100.,4.4,60.),0.,"A – F     ↓    離港檢查","Departures    /    Security")
-  "T2":
-   for section in T2_WORK:call(section)
   "sat":preload("res://scripts/hkia_t1/t2_satellite.gd").new().build(self)
-  "mid":
-   enclosure(1724,1776,-357,357,11.,0)
-   lift(1750.,-6.,"L1   旅客捷運系統","APM    /    T1")
-   for k in 30:
-    var sign0=-1. if k<15 else 1.
-    var z=-329.+(k if k<15 else 29-k)*47.
-    gate(201+k,1750.+sign0*17.,z,-sign0*PI*.5)
-   for j in [-1.,1.]:
-    for k in 7:
-     var z=j*(23.5+k*47.)
-     for edge in [-1.,1.]:
-      var spot=pt(1750.+edge*11.,.0,z)
-      plant(spot,2.23)
-      plant(spot+Vector3(1.22*edge,0,1.),1.16)
-      if edge<0.:
-       block(spot+Vector3(0,.58,3.4),Vector3(.74,1.16,2.91),INOX,METAL)
-       box(spot+Vector3(0,1.19,3.4),Vector3(.79,.084,2.99),"bd9368",WOOD)
-       for n in 4:strip(spot+Vector3(.381,.95,2.38+n*.67),Vector3(.012,.047,.109),JADE,1.6)
-    for k in 4:shop(pt(1758.,0.,j*(36.+k*82.)),-PI*.5,k)
-    way(pt(1750.,5.,j*22.),PI if j>0. else .0,"登機閘口   201 – 230","T1 Midfield Concourse")
-  "west":
-   preload("res://scripts/hkia_t1/piers.gd").new().fork(self)
   "east":
    enclosure(131,171,-405,-21,9.2,1)
    for k in 12:gate(k+1,151.+(-12. if k<6 else 12.),-55.-(k if k<6 else 11-k)*61.,PI*.5 if k<6 else -PI*.5)
@@ -133,12 +134,43 @@ func build():
     gate(entry[0],entry[1],entry[2],0. if entry[2]<0 else PI,false)
    for i in 4:way(pt(236.+98.*i,4.8,.0),-PI*.5,"西大堂    ↑    40 – 80","West Hall     /    APM")
 
-const T2_WORK=[&"departures_two",&"arrivals_two",&"entrances_two",&"forecourt",&"amenities_two",&"concourse_two"]
+func island_shell(two):
+ if two:enclosure(-417,-277,-72,72,14.2,0)
+ else:enclosure(32,124,48,128,15.15,2)
+
+func aisle_art():
+ preload("res://scripts/hkia_t1/t2_concourse.gd").new().constellation(self,false)
+
+func aisle_wayfinding():
+ way(pt(39.,4.4,69.),PI,"G  H  J  K  L     旅客登記","Check-in     •     Terminal 1")
+ way(pt(100.,4.4,60.),0.,"A – F     ↓    離港檢查","Departures    /    Security")
+
+func mid_shell():
+ enclosure(1724,1776,-357,357,11.,0)
+ lift(1750.,-6.,"L1   旅客捷運系統","APM    /    T1")
+
+func mid_gates(first):
+ for k in range(first,first+5):
+  var sign0=-1. if k<15 else 1.
+  var z=-329.+(k if k<15 else 29-k)*47.
+  gate(201+k,1750.+sign0*17.,z,-sign0*PI*.5)
+
+func mid_shops():
+ for j in [-1.,1.]:
+  for k in 7:
+   var z=j*(23.5+k*47.)
+   for edge in [-1.,1.]:
+    var spot=pt(1750.+edge*11.,.0,z)
+    plant(spot,2.23)
+    plant(spot+Vector3(1.22*edge,0,1.),1.16)
+    if edge<0.:
+     block(spot+Vector3(0,.58,3.4),Vector3(.74,1.16,2.91),INOX,METAL)
+     box(spot+Vector3(0,1.19,3.4),Vector3(.79,.084,2.99),"bd9368",WOOD)
+     for n in 4:strip(spot+Vector3(.381,.95,2.38+n*.67),Vector3(.012,.047,.109),JADE,1.6)
+  for k in 4:shop(pt(1758.,0.,j*(36.+k*82.)),-PI*.5,k)
+  way(pt(1750.,5.,j*22.),PI if j>0. else .0,"登機閘口   201 – 230","T1 Midfield Concourse")
 
 func departures_two():
- enclosure(-417,-277,-72,72,14.2,0)
- gallery_roof(true)
- for i in 8:counter(-359.,(i-3.5)*16.,"PQRSTUVW"[i],true)
  for line in hall.BAG_Z:
   var bag=pt(-386.,0.,line)
   equipment("bag",bag,-PI*.5)
@@ -159,20 +191,21 @@ func entrances_two():
  for i in 4:
   var x=-424.-i*3.85
   for j in range(-10,11):box(pt(x,-.052,j*8.),Vector3(.138,.021,4.8),"efe8dc",PANEL)
- for side in [-1.,1.]:
-  for j in range(2,7):
-   var z=side*12.*j
-   post(pt(-421.,4.,z),.184,8.,MILK,PANEL)
-   rod(pt(-421.,3.53,z),pt(-426.,7.97,z),.153,MILK)
-   box(pt(-423.,8.,z),Vector3(12.22,.318,12.),MILK,PANEL)
-   strip(pt(-427.,7.82,z),Vector3(.203,.064,11.92),"fff6dc",1.92)
-  var bus=preload("res://scripts/hkia_t1/shuttle.gd").new()
-  add_child(bus)
-  bus.curb_service="T1    /    T2"
-  bus.position=pt(-429.6,.06,side*16.)
-  bus.rotation.y=side*PI*.5
-  bus.setup(hall.e)
-  bus.name="TerminalLink"+str(int(side))
+
+func entrance_side(side):
+ for j in range(2,7):
+  var z=side*12.*j
+  post(pt(-421.,4.,z),.184,8.,MILK,PANEL)
+  rod(pt(-421.,3.53,z),pt(-426.,7.97,z),.153,MILK)
+  box(pt(-423.,8.,z),Vector3(12.22,.318,12.),MILK,PANEL)
+  strip(pt(-427.,7.82,z),Vector3(.203,.064,11.92),"fff6dc",1.92)
+ var bus=preload("res://scripts/hkia_t1/shuttle.gd").new()
+ add_child(bus)
+ bus.curb_service="T1    /    T2"
+ bus.position=pt(-429.6,.06,side*16.)
+ bus.rotation.y=side*PI*.5
+ bus.setup(hall.e)
+ bus.name="TerminalLink"+str(int(side))
 
 func amenities_two():
  for line in hall.SECURITY_Z:
@@ -180,31 +213,31 @@ func amenities_two():
   equipment("security",base,-PI*.5)
   hull(base+Vector3(.0,.673,1.28),Vector3(7.84,1.346,1.194))
   hull(base+Vector3(-.23,1.119,-1.227),Vector3(1.15,2.238,1.142))
- for side in [-1.,1.]:
-  for i in 5:
-   seats(pt(-401.,0.,side*(14.+i*12.)),7,-PI*.5,"507f84")
-   plant(pt(-401.,0.,side*(19.+i*12.)),2.1)
-  way(pt(-320.,4.18,side*6.),-PI*.5,"離港    ↑    保安檢查","Security    /   Immigration")
-  for i in 4:arcade(side*(18.+12.*i),i,side)
-  # Landside food court, outside the X-ray queue and the check-in islands.
-  for j in 3:
-   var z=side*(32.+12.*j)
-   diner(z,j)
-  var middle=side*42.5
-  block(pt(-318.,2.21,middle),Vector3(.173,4.42,59.),"96b5bf",GLASS)
-  for n in 20:
-   box(pt(-318.,2.22,side*(13.1+n*3.08)),Vector3(.252,4.44,.091),INOX,METAL)
-  for hh in [.22,1.26,4.4]:box(pt(-318.,hh,middle),Vector3(.253,.129,59.),BLUE,METAL)
-  way(pt(-331.,4.1,side*24.),-PI*.5,"美食廣場     •     離港檢查","Food Court      /      Departures")
-  var f=pt(-396.,3.22,side*10.)
-  block(f,Vector3(.32,4.22,9.95),BLACK,METAL)
-  for j in [-4.5,4.5]:post(f+Vector3(0,-2.,j),.117,2.44,INOX)
-  if hall.boards:hall.boards.place(f-Vector3.RIGHT*.18,-PI*.5,9.81,4.11)
+
+func dining_side(side):
+ for i in 5:
+  seats(pt(-401.,0.,side*(14.+i*12.)),7,-PI*.5,"507f84")
+  plant(pt(-401.,0.,side*(19.+i*12.)),2.1)
+ way(pt(-320.,4.18,side*6.),-PI*.5,"離港    ↑    保安檢查","Security    /   Immigration")
+ for i in 4:arcade(side*(18.+12.*i),i,side)
+ # Landside food court, outside the X-ray queue and the check-in islands.
+ for j in 3:
+  var z=side*(32.+12.*j)
+  diner(z,j)
+ var middle=side*42.5
+ block(pt(-318.,2.21,middle),Vector3(.173,4.42,59.),"96b5bf",GLASS)
+ for n in 20:
+  box(pt(-318.,2.22,side*(13.1+n*3.08)),Vector3(.252,4.44,.091),INOX,METAL)
+ for hh in [.22,1.26,4.4]:box(pt(-318.,hh,middle),Vector3(.253,.129,59.),BLUE,METAL)
+ way(pt(-331.,4.1,side*24.),-PI*.5,"美食廣場     •     離港檢查","Food Court      /      Departures")
+ var f=pt(-396.,3.22,side*10.)
+ block(f,Vector3(.32,4.22,9.95),BLACK,METAL)
+ for j in [-4.5,4.5]:post(f+Vector3(0,-2.,j),.117,2.44,INOX)
+ if hall.boards:hall.boards.place(f-Vector3.RIGHT*.18,-PI*.5,9.81,4.11)
+
+func transfer_signs():
  way(pt(-391.,5.28,0.),PI*.5,"一號客運大樓    機場快綫","Terminal 1      Airport Express")
  lift(-291.,-6.,"L1    旅客捷運系統","APM   /   305 – 352   •   T1")
-
-func concourse_two():
- preload("res://scripts/hkia_t1/t2_concourse.gd").new().build(self)
 
 func pt(x,y,z):return origin+Vector3(x,y,z)
 func way(at,yaw,title,sub):
@@ -535,7 +568,7 @@ func ceiling(z:float,two:bool)->float:
  var u=(fposmod(z+18.,36.)-18.)/18.
  return 15.15+5.35*(1.-u*u)
 
-func gallery_roof(two:bool):
+func gallery_roof(two:bool,first:int,span_count:int):
  var x0=-417. if two else 32.
  var x1=-277. if two else 124.
  var z0=-72. if two else -48.
@@ -546,7 +579,7 @@ func gallery_roof(two:bool):
  var nz=roundi((z1-z0)/2.)
  var nx=16 if two else 12
  var step=width/nx
- for i in nz:
+ for i in range(first,mini(nz,first+span_count)):
   var z=z0+2.*i
   var a=ceiling(z,two)
   var c=ceiling(z+2.,two)
@@ -606,6 +639,7 @@ func gallery_roof(two:bool):
     box(pt(x,base+hh*.5,z+1.),Vector3(.092,hh+.36,2.01),"b8d6e5",GLASS,0.)
     post(pt(x,base+(a-base)*.5,z),.072,maxf(.15,a-base),INOX)
    part(0,pt(x,(a+c)*.5-.17,z+1.),Vector3(.324,.63,span+.05),axis,MILK,PANEL,.0)
+ if first+span_count<nz:return
  for s in [-1.,1.]:
   var edge=z0 if s<0. else z1
   var closure=ceiling(edge,two)-base
@@ -799,6 +833,9 @@ func arrivals_two():
  for s in [-1.,1.]:
   block(pt(-426.27,.351,s*36.3),Vector3(.23,.82,67.4),"8fa1a8",GLASS)
   for hh in [.09,.86]:box(pt(-426.27,hh,s*36.3),Vector3(.264,.065,67.4),INOX,METAL)
+
+func arrival_deck():
+ var d=hall.LOWER
  floorplate(-417.,-277.,origin.z-31.,origin.z+31.,origin.y+d,"b3b8b8")
  for s in [-1.,1.]:
   block(pt(-347.,d+2.91,31.*s),Vector3(140.,5.91,.25),"b9c7cc",PANEL)
@@ -826,6 +863,9 @@ func arrivals_two():
    plant(pt(x+1.33,d,z),1.64)
  for x in [-405.,-391.,-375.,-359.,-342.,-326.,-309.,-292.]:
   lamp(pt(x,d+4.78,.0),"fff9ed",4.5,13.)
+
+func arrival_immigration():
+ var d=hall.LOWER
  var saved=origin
  origin.y+=d
  lift(-408.,14.,"離港大堂   ↑","Departures")

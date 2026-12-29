@@ -627,14 +627,15 @@ func make_room(idx:int):
  occupants.clear()
  # Kai Tak borrows the airport station controller solely for boarding.
  # No platform, train, route atlases or tunnel shaders are used at the gate.
- var redesigned=false if suites.active() or not kai_boarding.is_empty() else b.room_materials(idx)
+ var court=idx==1 and preload("res://scripts/residential.gd").owns(suites.tag)
+ var redesigned=false if court or suites.active() or not kai_boarding.is_empty() else b.room_materials(idx)
  g.air.indoor_id=idx
  g.air.mode_inside(true)
  interior_lights.clear()
  room=Node3D.new()
  add_child(room)
  room.position=ORIGIN
- if idx==1 and preload("res://scripts/residential.gd").owns(suites.tag):
+ if court:
   mount_room(preload("res://scripts/court_home.gd").new())
   return
  if idx==1 and suites.tag>=Estate.FIRST and suites.tag<Estate.FIRST+Estate.BLOCKS.size():

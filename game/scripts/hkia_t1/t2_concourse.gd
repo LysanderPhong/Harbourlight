@@ -26,14 +26,25 @@ static func timetable():
   next+=1
  return rows
 
+func sections(w):
+ var plan=[spine.bind(w),vault.bind(w),threshold.bind(w),information.bind(w)]
+ for i in BAY.size():
+  plan.append(gate_bay.bind(w,i))
+  plan.append(lounge.bind(w,i,BAY[i]))
+  plan.append(apron_details.bind(w,BAY[i]))
+ plan.append(concourse_signs.bind(w))
+ return plan
+
 func build(w):
- var piers=preload("res://scripts/hkia_t1/piers.gd").new()
+ for section in sections(w):section.call()
+
+func spine(w):
  w.floorplate(-316.,-277.,w.origin.z+72.,w.origin.z+400.,w.origin.y,"b2b4ad",false)
  w.glass(w.pt(-316.,0.,236.),328.,10.4,PI*.5)
  w.glass(w.pt(CENTER,0.,400.),39.,10.4,0.)
  w.glass(w.pt(-304.,0.,72.),24.,10.4,.0)
- vault(w)
- threshold(w)
+
+func information(w):
  constellation(w,true)
  # A flight information island marks the bend, clear of through traffic.
  var f=w.pt(-305.,2.55,83.)
@@ -44,16 +55,18 @@ func build(w):
  for x in [-301.,-292.]:
   w.box(w.pt(x,.014,242.),Vector3(.32,.018,316.),INK,w.PANEL)
   w.box(w.pt(x+.25,.014,242.),Vector3(.062,.018,316.),"c49752",w.METAL)
- var lo=72.
- for i in 4:
-  var z=BAY[i]
-  var port=z+4.75
-  w.gate(301+i,-286.,z,-PI*.5)
-  w.glass(w.pt(-277.,0.,(lo+port-1.65)*.5),port-1.65-lo,10.4,PI*.5)
-  piers.mouth(w,w.pt(-277.,0.,port),Vector3.RIGHT,str(301+i),10.4)
-  lo=port+1.65
-  lounge(w,i,z)
-  apron_details(w,z)
+
+func gate_bay(w,i):
+ var piers=preload("res://scripts/hkia_t1/piers.gd").new()
+ var lo=72. if i==0 else BAY[i-1]+4.75+1.65
+ var z=BAY[i]
+ var port=z+4.75
+ w.gate(301+i,-286.,z,-PI*.5)
+ w.glass(w.pt(-277.,0.,(lo+port-1.65)*.5),port-1.65-lo,10.4,PI*.5)
+ piers.mouth(w,w.pt(-277.,0.,port),Vector3.RIGHT,str(301+i),10.4)
+
+func concourse_signs(w):
+ var lo=BAY.back()+4.75+1.65
  w.glass(w.pt(-277.,0.,(lo+400.)*.5),400.-lo,10.4,PI*.5)
  w.way(w.pt(-306.,4.8,1.),-PI*.5,"301 – 304  ↗    305 – 352  ↖","T2 Gates    /    Satellite via APM")
  w.way(w.pt(-284.,4.15,21.),PI,"登機閘    301 – 304    ↑","Gates     /    Terminal 2")

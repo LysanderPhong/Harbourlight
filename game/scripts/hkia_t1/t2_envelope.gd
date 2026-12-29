@@ -45,8 +45,11 @@ func ribbon(a,b,c,d,kind,u,v,u1,v1):
  uv.append(Vector2(u,v1))
  ix.append_array(PackedInt32Array([i,i+1,i+2,i,i+2,i+3]))
 
-func publish(w,label):
- if not verts.size():return
+# Segment vertices are local to the roof. Reuse them for the paired piers,
+# including fresh visits, without ever sharing a live node or a transform.
+static var templates={}
+
+func arrays_for_roof():
  var arrays=[]
  arrays.resize(Mesh.ARRAY_MAX)
  arrays[Mesh.ARRAY_VERTEX]=verts
@@ -54,6 +57,9 @@ func publish(w,label):
  arrays[Mesh.ARRAY_TEX_UV]=uv
  arrays[Mesh.ARRAY_TEX_UV2]=codes
  arrays[Mesh.ARRAY_INDEX]=ix
+ return arrays
+
+func publish(w,label,arrays):
  var mesh=ArrayMesh.new()
  mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
  var material=ShaderMaterial.new()
@@ -177,8 +183,7 @@ func cap(t):
   ribbon(Vector3(u0,low,t),Vector3(u1,low,t),hi,to,GLAZE,u0,low,u1,hi.y)
   u0=u1
 
-func skin(w,at,kind,span,run,repeat0,inside=false,yaw=.0):
- site=Transform3D(Basis(Vector3.UP,yaw),at)
+func dimensions(kind,span,run,repeat0,inside):
  half=span
  length0=run
  style=kind
@@ -186,6 +191,10 @@ func skin(w,at,kind,span,run,repeat0,inside=false,yaw=.0):
  indoor=inside
  base=8.38 if style==LINK else 9.98 if half<19.3 else 10.38
  depth=[.91,.68,.24,1.14][kind]
+
+func surface_packet():
+ var kind=style
+ var run=length0
  var count=ceili(run*2./(2.6 if kind==PORCH else 3.25))
  var prev=-run
  for i in range(1,count+1):
@@ -195,10 +204,17 @@ func skin(w,at,kind,span,run,repeat0,inside=false,yaw=.0):
  if style!=PORCH and style!=LINK:
   cap(run)
   cap(-run)
+ return arrays_for_roof()
+
+func skin(w,at,kind,span,run,repeat0,inside=false,yaw=.0):
+ site=Transform3D(Basis(Vector3.UP,yaw),at)
+ dimensions(kind,span,run,repeat0,inside)
+ var key=[kind,span,run,repeat0,inside]
+ if not templates.has(key):templates[key]=surface_packet()
  if style==PIER or style==LINK:
   if indoor:soffit(w)
   else:facade(w)
- publish(w,["Pier","Galleria","Canopy","HeadHouse"][kind]+"Shell")
+ publish(w,["Pier","Galleria","Canopy","HeadHouse"][kind]+"Shell",templates[key])
 
 func facade(w):
  var pier=style==PIER

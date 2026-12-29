@@ -542,10 +542,15 @@ func build():
 # The synchronous and train-prefetch paths must emit the same primitive
 # order. Surface indices in metro_air.hkd depend on that order.
 var preparing=false
+var field_images=[]
 func build_sections()->Array:
  if preparing and not publish_surfaces and DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-gather"):
   start_charts()
- var work=[station_shell,load_flights,terminal_roofs,sky_gallery,surround,ground_terminal]
+ var work=[station_shell,load_flights,terminal_roofs]
+ work.append(roof.bind(32.,124.,48.,6,15.15,3.27))
+ work.append(roof.bind(124.,154.,21.,3,8.32,2.37))
+ work.append(roof.bind(154.,590.,21.,3,8.32,2.37))
+ work.append_array([sky_gallery,surround,ground_terminal])
  for j in counter_z.size():work.append(island_row.bind(j,counter_z[j]))
  work.append_array([info_desk,passport,arrivals,finish_arrivals,piazza,terminal_dressing])
  for i in spot.size():work.append(pier_gate.bind(i))
@@ -553,25 +558,26 @@ func build_sections()->Array:
  if not publish_surfaces:
   var first=[0]
   work.append(func():first[0]=attendants.size())
-  for route0 in terminal_routes():work.append(populate_route.bind(route0,first))
+  for route0 in terminal_routes():
+   for start0 in range(0,int(route0[3]),6):work.append(populate_route.bind(route0,first,start0))
   work.append(index_routes)
  work.append(airfield)
  if not publish_surfaces:
+  work.append_array([field_materials,field_fleet])
   for j in range(23,31):work.append(skyline_row.bind(j))
+  if preparing:work.append(warm_apron_models)
   work.append(airfield_sea)
  work.append(posters)
  if not publish_surfaces:
-  for area in ["links","aisles"]:work.append(add_hall.bind(area))
-  work.append(begin_annex.bind("T2"))
-  for part0 in preload("res://scripts/airport_expansion.gd").T2_WORK:work.append(t2_part.bind(part0))
-  work.append(finish_annex.bind("T2"))
-  for area in ["west","east","mid","bus"]:work.append(add_hall.bind(area))
+  for area in ["links","aisles","T2","west","east","mid","bus"]:
+   work.append(build_annex.bind(area))
+   work.append(finish_annex.bind(area))
   work.append(start_satellite)
   for x in Satellite.WINGS:
    work.append(satellite_pier.bind(x))
    for side in [-1.,1.]:work.append(satellite_gates.bind(x,side))
   work.append(finish_annex.bind("sat"))
-  work.append_array([install_public_hall,stands.init.bind(self),carts.install.bind(self),activate_flight])
+  work.append_array([install_public_hall,install_stands,carts.install.bind(self),activate_flight])
  work.append(finish_terminal)
  if preparing:work.append(load_bounce)
  return work
@@ -584,9 +590,6 @@ func terminal_roofs():
  polished_storeys=[h+LOWER,h,top,.0,SKY_LEVEL]
  deck(h,Vector4(8.11,5.817,11.39,.738),"ebf4fd")
  corridor_to_terminal()
- roof(32.,124.,48.,6,15.15,3.27)
- roof(124.,154.,21.,3,8.32,2.37)
- roof(154.,590.,21.,3,8.32,2.37)
 
 func posters():
  for i in 8:
@@ -603,25 +606,68 @@ func begin_annex(area):
  wings[area]=annex0
  annex0.begin_annex(self,area)
 
-func t2_part(section):
- wings.T2.call(section)
+func build_annex(area):
+ begin_annex(area)
+ if preparing:subtasks.append_array(wings[area].sections())
+ else:wings[area].build()
 
+var satellite_plan=Satellite.new()
 func start_satellite():
  begin_annex("sat")
- Satellite.new().concourse(wings.sat)
+ if preparing:subtasks.append_array(satellite_plan.link_steps(wings.sat))
+ else:satellite_plan.concourse(wings.sat)
 
 func satellite_pier(x):
- Satellite.new().pier(wings.sat,x)
+ satellite_plan.pier(wings.sat,x)
 
 func satellite_gates(x,s):
- Satellite.new().gate_row(wings.sat,x,s)
+ if preparing:
+  for first_gate in [0,4,8]:subtasks.append(satellite_plan.gate_row.bind(wings.sat,x,s,first_gate,4))
+ else:satellite_plan.gate_row(wings.sat,x,s)
 
 func finish_annex(area):
- wings[area].finish_interior()
+ if preparing:enqueue_bake(wings[area])
+ else:wings[area].finish_interior()
+
+var subtasks=[]
+const Visibility=preload("res://scripts/hkia_t1/hall_visibility.gd")
+
+func enqueue_bake(wing):
+ var bins={}
+ subtasks.append(Visibility.build.bind(wing))
+ subtasks.append(Visibility.signs.bind(wing))
+ for key in wing.groups:
+  var count=wing.groups[key].size()
+  for i in range(0,count,4500):
+   subtasks.append(wing.airport_bins.bind(bins,key,i,mini(i+4500,count)))
+ subtasks.append(upload_bins.bind(wing,bins))
+
+func upload_bins(wing,bins):
+ var chunk=[]
+ var count=0
+ for key in bins:
+  chunk.append([key,bins[key]])
+  count+=bins[key].size()
+  if count>=3400 or chunk.size()>=36:
+   subtasks.append(upload_chunk.bind(wing,chunk))
+   chunk=[]
+   count=0
+ if not chunk.is_empty():subtasks.append(upload_chunk.bind(wing,chunk))
+ bins.clear()
+ wing.groups.clear()
+ if wing.mirror_pass:wing.mirror_pass.use_occlusion_culling=true
+
+func upload_chunk(wing,chunk):
+ for item in chunk:wing.upload_section(item[0],item[1])
+ chunk.clear()
 
 func install_public_hall():
  public_hall=preload("res://scripts/hkia_t1/public_hall.gd").new()
  public_hall.install(self,"public")
+
+func install_stands():
+ if preparing:subtasks.append_array(stands.sections(self))
+ else:stands.init(self)
 
 func activate_flight():
  choose(flight_pick)
@@ -1722,13 +1768,13 @@ func terminal_routes():
  Satellite.flows(journeys)
  return journeys
 
-func populate_route(plan0,first):
+func populate_route(plan0,first,start0):
  var seq=attendants.size()-first[0]
  var lower=plan0[1]
  var sequence=[]
  for a in plan0[2]:sequence.append(p(a[0],(LOWER if lower else 6.56 if plan0[0]=="pierUpper" else .0)+.018,a[1]))
  var size0=int(plan0[3])
- for j in size0:
+ for j in range(start0,mini(size0,start0+6)):
   var k=seq*31+j*47+11
   var skin=["wai","yan","lei","lin","wan","chi","wing","ho","yat","cho"][posmod(seq*3+j*4,10)]
   var slot=fposmod((j+.271+.13*sin(float(k)))/size0+.0357*(seq-j),1.)
@@ -1775,12 +1821,11 @@ func index_routes():
    if bounds[i].grow(gate.w*.67).has_point(gate.at):candidates.append(attendants[i])
   gate.candidates=candidates
 
-func roll_case(a):
+func roll_case(a,placed=false):
  var actor=a.actor
  var side=a.bag_side
- var dir=actor.basis.orthonormalized()
  var bag=a.bag
- bag.transform=Transform3D(dir,actor.position+dir*Vector3(.376*side,-.013,-.167))
+ if not placed:position_case(actor,bag,side)
  var grasp=bag.to_global(Vector3(.0,.932,.073))
  var pose=actor.rig
  var d0=actor.workplace[1 if side>0. else 0]
@@ -1793,15 +1838,20 @@ func roll_case(a):
  if actor.finger_control:actor.suit.set_blend_shape_value(1 if side>0. else 2,.809)
  hold_error=maxf(hold_error,gap.length())
 
+func position_case(actor:Node3D,bag:Node3D,side:float):
+ var dir=actor.basis.orthonormalized()
+ bag.transform=Transform3D(dir,actor.position+dir*Vector3(.376*side,-.013,-.167))
+
 func footfall(dt:float):
  # A short forward scan apportions yielding between merging queues. Never
  # change a customer's level or push through the obstacles at the edge.
  spacing_frame-=dt
- var here=local()
  if spacing_frame>.0:return
+ var here=local()
  spacing_frame=.086
  var nearby=[]
  var positions=PackedVector3Array()
+ var headings=PackedVector3Array()
  var cells={}
  # The contact radius is sqrt(6.713) < 2.6 m. Insert each actor into the
  # cells touched by that square, in original order for deterministic yields.
@@ -1809,8 +1859,10 @@ func footfall(dt:float):
  const CELL=2.*R
  for a in near_routes:
   if not a.has("label"):continue
-  var gap=here-a.actor.position
-  if gap.length_squared()>22500. or absf(gap.y)>6.:
+  var pos:Vector3=a.actor.position
+  var gap:Vector3=here-pos
+  var dist2=gap.length_squared()
+  if dist2>22500. or absf(gap.y)>6.:
    a.needs=1.
    a.drift=Vector3.ZERO
    a.idle=.0
@@ -1819,13 +1871,13 @@ func footfall(dt:float):
   a.drift=Vector3.ZERO
   var ahead=fposmod(attendants[a.actor_id].way-a.way,a.loop)
   a.flow=clampf(1.+.024*(ahead-a.line),.68,1.141)
-  if absf(gap.y)>3.45 or gap.length_squared()>17940.:
+  if absf(gap.y)>3.45 or dist2>17940.:
    a.idle=.0
    continue
-  var pos=a.actor.position
   var j=nearby.size()
   nearby.append(a)
   positions.append(pos)
+  headings.append(a.actor.basis.z.normalized())
   var low_cell=Vector2i(floori((pos.x-R)/CELL),floori((pos.z-R)/CELL))
   for dz in 2:
    for dx in 2:
@@ -1834,9 +1886,9 @@ func footfall(dt:float):
     cells[key].append(j)
  for i in nearby.size():
   var a=nearby[i]
-  var forward=a.actor.basis.z.normalized()
-  var left=a.actor.basis.x.normalized()
-  var separation=here-a.actor.position
+  var forward=headings[i]
+  var left:Vector3=a.actor.basis.x.normalized()
+  var separation:Vector3=here-positions[i]
   var side=left.dot(separation)
   var space=a.room[int(a.room.size()*a.way/a.loop)%a.room.size()]
   var low=.10*float(space[0])
@@ -1863,7 +1915,7 @@ func footfall(dt:float):
    var offset=rel.dot(left)
    var gap=.788 if a.bag or other.bag else .636
    if absf(offset)>gap+.329:continue
-   var same=forward.dot(other.actor.basis.z.normalized())
+   var same=forward.dot(headings[j])
    if same<-.49:
     var sign0=1. if absf(offset)<.053 or offset<.0 else -1.
     var amount=.87 if a.bag or other.bag else .684
@@ -1888,29 +1940,88 @@ var away_routes=[]
 var crowd_center=Vector3.INF
 var refresh_crowd=.0
 var crowd_time=.0
+var close_routes=[]
+var routes_frame=-1
 func route_set(here:Vector3,dt:float):
  crowd_time+=dt
  refresh_crowd-=dt
+ # At low FPS several fixed steps can precede one draw. Keep the player
+ # collision neighbourhood, platform and walkers on the 60 Hz clock;
+ # other routes already have 37–270 ms intervals and use last_route.
+ var drawing=Engine.get_process_frames()
+ var fixed=Engine.is_in_physics_frame()
+ if fixed and drawing==routes_frame and refresh_crowd>.0 and dt<=.034 and here.distance_squared_to(crowd_center)<=36.:
+  return close_routes
+ routes_frame=drawing if fixed else -1
  if refresh_crowd<=.0 or here.distance_squared_to(crowd_center)>36. or dt>.11:
   crowd_center=here
   refresh_crowd=.42
   near_routes.clear()
-  away_routes.clear()
-  for j in 17:away_routes.append([])
+  close_routes.clear()
+  if away_routes.is_empty():
+   for j in 17:away_routes.append([])
+  else:
+   for group in away_routes:group.clear()
   for a in attendants:
    if not a.has("label"):
     near_routes.append(a)
+    close_routes.append(a)
     continue
    var gap=here-a.actor.position
+   if gap.length_squared()<1296.:close_routes.append(a)
    if a.actor.visible or (gap.length_squared()<21400. and absf(gap.y)<13.) or dt>.11:
     near_routes.append(a)
+    a.away=false
    else:
     away_routes[a.index%17].append(a)
+    # Only footfall can change these four properties, and it visits
+    # near_routes exclusively. Reset once when leaving that set.
+    if a.get("away",false):continue
+    a.away=true
     a.needs=1.
     a.flow=1.
     a.drift=Vector3.ZERO
     a.idle=.0
- return near_routes+away_routes[crowd_epoch%17]
+ return near_routes+away_routes[drawing%17 if fixed else crowd_epoch%17]
+
+# The route and collider advance at the fixed physics rate. When several
+# ticks precede one draw, only the final bone palette and suitcase reach
+# can be seen. Keep the elapsed time and travelled distance of every tick.
+var pending_skins=[]
+
+func solve_traveller(a,elapsed:float,speed:float,gap:float,placed:bool):
+ var actor=a.actor
+ if gap<400. or not actor.distant.sample(actor,elapsed,speed,gap>2601.):
+  actor.animate(elapsed,speed,false,false,.0)
+ if a.bag:roll_case(a,placed)
+
+func show_traveller(a):
+ var elapsed:float=a.skin_time
+ if elapsed<=.0:return
+ a.skin_time=.0
+ if not is_instance_valid(a.actor):return
+ # A hit queued after the last physics step belongs to the next tick.
+ # Never integrate that displacement from the rendering callback.
+ var stagger:float=a.actor.stagger_time
+ if stagger>.0:a.actor.stagger_time=.0
+ solve_traveller(a,elapsed,a.skin_distance/elapsed,a.skin_gap,true)
+ if stagger>.0:a.actor.stagger_time=stagger
+
+func show_travellers():
+ for a in pending_skins:show_traveller(a)
+ pending_skins.clear()
+
+func queue_traveller(a,elapsed:float,speed:float,gap:float):
+ var prior:float=a.get("skin_time",.0)
+ if prior<=.0:
+  if pending_skins.is_empty():
+   get_tree().process_frame.connect(show_travellers,CONNECT_ONE_SHOT)
+  pending_skins.append(a)
+  a.skin_distance=.0
+ a.skin_distance+=speed*elapsed
+ a.skin_time=prior+elapsed
+ a.skin_gap=gap
+ if a.bag:position_case(a.actor,a.bag,a.bag_side)
 
 func traffic(dt:float):
  if not flight_crowd:
@@ -1920,13 +2031,19 @@ func traffic(dt:float):
  var here=local()
  var due=route_set(here,dt)
  footfall(dt)
- var eye=g.cam.global_position-e.ORIGIN
- var rear=g.cam.global_basis.z
+ var cam:Camera3D=g.cam
+ var eye=cam.global_position-e.ORIGIN
+ var rear=cam.global_basis.z
+ var planes=cam.get_frustum()
+ var on_platform=absf(here.x)<32. and absf(here.z)<96.
+ # Synchronous scripts and manual simulations don't have a matching
+ # drawing step. Keep their immediate pose and contact semantics.
+ var batch=Engine.is_in_physics_frame() and dt>.0 and is_inside_tree()
  for a in due:
   if not a.has("label"):
    # Platform commuters still walk, yield and trigger doors. Their poses
    # are only needed inside the enclosed rail hall and its approaches.
-   var pose=absf(here.x)<32. and absf(here.z)<96.
+   var pose=on_platform
    if not pose and here.distance_squared_to(a.actor.position)<22500.:
     # A player can turn back towards the glazed entrance.
     pose=g.cam.is_position_in_frustum(a.actor.global_position+Vector3.UP)
@@ -1935,7 +2052,7 @@ func traffic(dt:float):
   var actor=a.actor
   var elapsed_route=crowd_time-a.get("last_route",.0)
   a.last_route=crowd_time
-  var delta0=actor.position-here
+  var delta0:Vector3=actor.position-here
   var gap=delta0.length_squared()
   var seen=absf(delta0.y)<5.64 and gap<17830.
   if seen!=actor.visible:
@@ -1951,31 +2068,57 @@ func traffic(dt:float):
   a.pace=speed
   a.way=fposmod(a.way+step0*speed,a.loop)
   a.offset=a.offset.lerp(a.drift,1.-exp(-6.811*step0))
-  var next=interpolate_guest(a,a.way)
+  # Most travellers spend many frames on one straight segment. Reuse
+  # its endpoints for both tangent samples only when neither crosses
+  # a corner (including the wrap point at the end of a loop).
+  var route:PackedVector3Array=a.route
+  var lengths:Array=a.lengths
+  var way:float=a.way
+  var n=mini(lengths.bsearch(way),lengths.size()-1)
+  var start:float=.0 if n==0 else lengths[n-1]
+  var end:float=lengths[n]
+  var span=maxf(.001,end-start)
+  var src=route[n]
+  var dst=route[(n+1)%route.size()]
+  var next=src.lerp(dst,(way-start)/span)
   if not seen and gap>21316. and a.collider.collision_layer==0:
    # Out of interaction range. Keep actual route position and gait,
    # defer the two tangent samples until the next visible approach.
    actor.position=next+a.offset
    a.last_free=a.way
    continue
-  var facing=interpolate_guest(a,a.way+.49)-interpolate_guest(a,a.way-.123)
+  var facing:Vector3
+  if way-.123>start and way+.49<end:
+   facing=src.lerp(dst,(way+.49-start)/span)-src.lerp(dst,(way-.123-start)/span)
+  else:
+   facing=interpolate_guest(a,way+.49)-interpolate_guest(a,way-.123)
   actor.rotation.y=rotate_toward(actor.rotation.y,atan2(facing.x,facing.z),3.761*step0)
   next+=a.offset
-  var posing=seen and (gap<324. or rear.dot(next-eye)<9. or (crowd_epoch+a.index)%9==0)
+  # Match the airport's existing off-camera pose wheel. Retain a 20 m
+  # apron on both sides of the frustum for shadows, glass and floor
+  # reflections. Recheck every motion sample even when the camera pivots.
+  var posing=seen and (gap<324. or (crowd_epoch+a.index)%9==0)
+  if seen and not posing and rear.dot(next-eye)<9.:
+   var at=next+e.ORIGIN
+   posing=planes.size()!=6 or (planes[2].distance_to(at)<=20. and planes[4].distance_to(at)<=20.)
   if posing:actor.move_torso(actor.basis.inverse()*(next-actor.position),step0,.0)
   position_guest(a,next)
   if not seen:continue
   if not posing:
    a.pose_wait=minf(.19,a.get('pose_wait',.0)+step0)
-   if a.bag:a.bag.transform=Transform3D(actor.basis.orthonormalized(),actor.position+actor.basis.orthonormalized()*Vector3(.376*a.bag_side,-.013,-.167))
+   if a.bag:position_case(actor,a.bag,a.bag_side)
    continue
   actor.set_deck(next.y,.0)
   var elapsed=step0+a.get("pose_wait",.0)
   a.pose_wait=.0
   if gap<42. or actor.social>0.:actor.observe(g.player.global_position,elapsed,gap<42.)
-  if gap<400. or not actor.distant.sample(actor,elapsed,speed,gap>2601.):
-   actor.animate(elapsed,speed,false,false,.0)
-  if a.bag:roll_case(a)
+  if batch and gap>9. and elapsed>.0 and actor.stagger_time<=.0 and actor.flinch<=.0 and actor.stumble<=.0 and actor.social<=.0:
+   queue_traveller(a,elapsed,speed,gap)
+  else:
+   # A reaction can begin between two catch-up ticks. Consume any queued
+   # gait first and never defer the reaction's physical displacement.
+   if a.get("skin_time",.0)>.0:show_traveller(a)
+   solve_traveller(a,elapsed,speed,gap,false)
  handle_gates(here,dt)
 
 func outlook():
@@ -1999,9 +2142,24 @@ func airfield():
  reclaim_two.build(self)
  reclaim_two.custom_aabb=AABB(Vector3(113.,h+LOWER,MID-20.),Vector3(24.,2.,40.))
  reclaim_two.visible=false
+
+func field_materials():
+ b.airside(field_images)
+ field_images=[]
+ if preparing:e.airport_cache.queue_models(self)
+ preload("res://scripts/flights.gd").paint_atlas(b)
+
+func field_fleet():
  apron=preload("res://scripts/flights.gd").new()
  add_child(apron)
- apron.assemble(b,true)
+ if preparing:
+  subtasks.append_array(apron.assembly(b,true))
+  subtasks.append(field_background)
+ else:
+  apron.assemble(b,true)
+  field_background()
+
+func field_background():
  # The airport scenery includes low-detail closed shells at T2 and midfield.
  for node in apron.get_children():
   if node is MeshInstance3D and node.mesh==b.model("apron_env"):terminal_props=node
@@ -2019,6 +2177,21 @@ func skyline_row(j):
    if kind=="d" and (j<24 or j>26 or i<9 or i>11):continue
    if not region.index[key].has(kind):continue
    g.city.static_mesh(region.PATH+kind+str(key)+".hkm",skyline,2,false)
+
+func warm_apron_models():
+ # Same bands as flights.update(). Only preload what the first apron
+ # camera will request, one unique mesh at a time.
+ var eye=apron.to_local(e.ORIGIN+p(176.,1.7,-19.))
+ var seen={}
+ for item in apron.planes:
+  if item[0] in apron.jets:continue
+  var node=item[0]
+  var r=eye.distance_to(node.position+node.basis.z*31.)
+  if r>=532.:continue
+  var key=item[1]+("_0" if r<183. else "_1")
+  if not seen.has(key):
+   seen[key]=true
+   subtasks.append(b.model.bind(key))
 
 func airfield_sea():
  var sea=PlaneMesh.new()

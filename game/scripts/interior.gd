@@ -99,6 +99,7 @@ func polish(level=.0,amount=.28):
  mirror_pass.positional_shadow_atlas_size=0
  mirror_pass.render_target_update_mode=SubViewport.UPDATE_DISABLED
  mirror_pass.use_taa=false
+ if trace_layout=="metro_air":mirror_pass.use_occlusion_culling=true
  mirror_pass.mesh_lod_threshold=2.16
  add_child(mirror_pass)
  observer=Camera3D.new()
@@ -132,6 +133,7 @@ func _process(_dt:float):
   previous_size=Vector2i(vp)
  var t=c.get_global_transform_interpolated() if c.is_physics_interpolated_and_enabled() else c.global_transform
  var o=t.origin
+ if trace_layout=="metro_air":hall_passengers(o)
  if polished_storeys.size()>1:
   var altitude=local().y
   # A jump over a staircase must not select another storey's mirror.
@@ -299,16 +301,7 @@ func bake():
   # Split the concourse, terminal, piers and Sky Bridge into independently
   # culled batches. Custom data keeps the original baked face index.
   if (trace_layout=="metro_air" or annex) and not publish_surfaces:
-   for op in groups[key]:
-    var point=op[0].origin
-    var col=clampi(floori((point.x+24.)/48.),0,16)
-    var row=clampi(floori((point.z+32.)/36.),0,12)
-    if annex:
-     col=clampi(floori((point.x+750.)/86.),0,47)
-     row=clampi(floori((point.z+800.)/80.),0,27)
-    var bin_id=key+64*(1+col+48*row)
-    if not sections.has(bin_id):sections[bin_id]=[]
-    sections[bin_id].append(op)
+   airport_bins(sections,key,0,groups[key].size())
    continue
   if trace_layout!="west" or publish_surfaces:
    sections[key]=groups[key]
@@ -327,51 +320,68 @@ func bake():
     q+=64*(1+x+3*z)
    if not sections.has(q):sections[q]=[]
    sections[q].append(op)
- for index in sections:
-  var set_data=sections[index]
-  var key=int(index)%16
-  var mesh
-  if key%4==0 or key==3:mesh=BoxMesh.new()
-  if key%4==1:
-   mesh=CylinderMesh.new()
-   mesh.height=1.
-   mesh.radial_segments=72 if name=="ClockHall" else 22
-   mesh.rings=1
-  if key==8:mesh=comfort_mesh().duplicate()
-  if key==2:
-   mesh=SphereMesh.new()
-   mesh.radial_segments=10
-   mesh.rings=5
-  if key==3:
-   var glaze=ShaderMaterial.new()
-   glaze.shader=preload("res://shaders/glassrail.gdshader")
-   glaze.set_shader_parameter("wipe",b.tex("flow.png"))
-   glaze.set_shader_parameter("environment_map",surface.get_shader_parameter("hall"))
-   mesh.material=glaze
-
-  elif key==8:mesh.surface_set_material(0,surface)
-  elif key in [4,5]:mesh.material=reflected
-  else:mesh.material=surface
-  var mm=MultiMesh.new()
-  mm.transform_format=MultiMesh.TRANSFORM_3D
-  mm.use_colors=true
-  mm.use_custom_data=true
-  mm.mesh=mesh
-  mm.instance_count=set_data.size()
-  for i in set_data.size():
-   var op=set_data[i]
-   mm.set_instance_transform(i,op[0])
-   mm.set_instance_color(i,op[1])
-   mm.set_instance_custom_data(i,op[2])
-  var inst=MultiMeshInstance3D.new()
-  inst.multimesh=mm
-  if g:inst.layers=2
-  if key in [4,5]:inst.layers=1<<18
-  if key==3:inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-  add_child(inst)
-  var level_id=int(index/16)%4
-  if level_id>0:level_groups[level_id].append(inst)
+ for index in sections:upload_section(index,sections[index])
  groups.clear()
+
+# Share the same partition and upload path with the incremental AIR build.
+# Each job consumes a consecutive range; insertion order, lightmap offsets,
+# cull bounds and draw batches stay identical to synchronous baking.
+func airport_bins(sections,key,first,last):
+ for i in range(first,last):
+  var op=groups[key][i]
+  var point=op[0].origin
+  var col=clampi(floori((point.x+24.)/48.),0,16)
+  var row=clampi(floori((point.z+32.)/36.),0,12)
+  if annex:
+   col=clampi(floori((point.x+750.)/86.),0,47)
+   row=clampi(floori((point.z+800.)/80.),0,27)
+  var bin_id=key+64*(1+col+48*row)
+  if not sections.has(bin_id):sections[bin_id]=[]
+  sections[bin_id].append(op)
+
+func upload_section(index,set_data):
+ var key=int(index)%16
+ var mesh
+ if key%4==0 or key==3:mesh=BoxMesh.new()
+ if key%4==1:
+  mesh=CylinderMesh.new()
+  mesh.height=1.
+  mesh.radial_segments=72 if name=="ClockHall" else 22
+  mesh.rings=1
+ if key==8:mesh=comfort_mesh().duplicate()
+ if key==2:
+  mesh=SphereMesh.new()
+  mesh.radial_segments=10
+  mesh.rings=5
+ if key==3:
+  var glaze=ShaderMaterial.new()
+  glaze.shader=preload("res://shaders/glassrail.gdshader")
+  glaze.set_shader_parameter("wipe",b.tex("flow.png"))
+  glaze.set_shader_parameter("environment_map",surface.get_shader_parameter("hall"))
+  mesh.material=glaze
+
+ elif key==8:mesh.surface_set_material(0,surface)
+ elif key in [4,5]:mesh.material=reflected
+ else:mesh.material=surface
+ var mm=MultiMesh.new()
+ mm.transform_format=MultiMesh.TRANSFORM_3D
+ mm.use_colors=true
+ mm.use_custom_data=true
+ mm.mesh=mesh
+ mm.instance_count=set_data.size()
+ for i in set_data.size():
+  var op=set_data[i]
+  mm.set_instance_transform(i,op[0])
+  mm.set_instance_color(i,op[1])
+  mm.set_instance_custom_data(i,op[2])
+ var inst=MultiMeshInstance3D.new()
+ inst.multimesh=mm
+ if g:inst.layers=2
+ if key in [4,5]:inst.layers=1<<18
+ if key==3:inst.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+ add_child(inst)
+ var level_id=int(index/16)%4
+ if level_id>0:level_groups[level_id].append(inst)
 
 func lamp(p:Vector3,color,energy:float,reach:float,shadow=false,gloss=.084):
  var node=OmniLight3D.new()
@@ -380,7 +390,10 @@ func lamp(p:Vector3,color,energy:float,reach:float,shadow=false,gloss=.084):
  node.light_energy=energy
  node.omni_range=reach
  node.omni_attenuation=1.27
- node.light_specular=gloss*(.329 if g and g.air.indoors else 1.)
+ # A staged airport may be built while the player is still on the street.
+ # Set each lamp for its destination, not the active outdoor camera.
+ var staged=e and e.room and e.room.has_meta("airport_preload")
+ node.light_specular=gloss*(.329 if g and (g.air.indoors or staged) else 1.)
  node.light_size=.027
  node.shadow_enabled=shadow and g.quality>=1
  node.shadow_bias=.055
@@ -443,20 +456,85 @@ func person(style:String,at:Vector3,yaw:float,sit=false,hobby=""):
  if hobby!="":human.journey_read(b,hobby,at.y,human.phase_offset)
  return human
 
+# Only partition stationary passengers in the enclosed check-in halls.
+# Do not cull the buildings, the ramp or window views across the apron.
+# The rail core separates T1 from T2. The pier beyond each end of
+# these rooms turns through a connector or a separate APM building.
+var concourse=0
+var hall_count=-1
+var hall_eye=Vector3.INF
+var hall_deck=false
+var masked_passengers=[]
+func hall_passengers(eye:Vector3):
+ var p=eye-e.ORIGIN
+ var zone=0
+ if not g.free_cam and p.y> -19. and p.y<5.:
+  if p.x>28. and p.x<109. and p.z> -12. and p.z<163.:zone=1
+  elif p.x< -284. and p.x> -410. and p.z> -32. and p.z<101.:zone=2
+ # Use the same escape openings as terminal.level_connection. Keep the
+ # entire lower deck visible on both approaches to an escalator.
+ var upper=p.y> -5.56 and p.y< -1.6 and ((zone==1 and p.x<87.) or (zone==2 and p.x> -402.))
+ if zone==concourse and hall_count==e.occupants.size() and upper==hall_deck and (zone==0 or hall_eye.distance_squared_to(p)<4.):return
+ hall_eye=p
+ hall_deck=upper
+ concourse=zone
+ hall_count=e.occupants.size()
+ var hidden={}
+ if zone:
+  # Do not hide architectural groups. Their shadows can reach the hall.
+  if zone==2 and e.rail:
+   for train in [e.rail,e.rail.partner]:
+    if is_instance_valid(train):
+     for rider in train.crowd:hidden[rider.actor]=true
+ if not zone:
+  for node in masked_passengers:
+   if is_instance_valid(node):node.visible=true
+  masked_passengers.clear()
+  return
+ for human in e.occupants:
+  var q=human.global_position-e.ORIGIN
+  var separated=q.x< -219. or q.x>768. or q.z< -439. or q.z>311.
+  if zone==2:separated=q.x> -72. or q.z>518. or q.z< -223.
+  if upper and q.y< -10. and absf(q.x-p.x)>10.:
+   if zone==2:separated=q.x> -400. or absf(q.z-23.)>12.
+   elif q.x>86. and q.z<49.:separated=true
+  if zone==2 and p.x< -322. and q.z>118.:
+   # The pier is entered through the opening at z = MID + 72.
+   var entry=lerpf(p.x,q.x,(108.15-p.z)/(q.z-p.z))
+   if entry< -321. or entry> -271.:separated=true
+  if separated:hidden[human.actor]=true
+ for node in masked_passengers:
+  if is_instance_valid(node) and not hidden.has(node):node.visible=true
+ for node in hidden:
+  if node.visible:node.visible=false
+ masked_passengers=hidden.keys()
+
 var static_near=PackedInt32Array()
 var static_eye=Vector3.INF
 var anim_tick=0
 var anim_saved=PackedFloat32Array()
+var last_pose_frame=-1
+var pose_time=.0
 func stationary_passengers(dt:float):
  # Interleave distant poses while keeping people beside the camera at
  # full update rate. Accumulate the interval so every watch keeps time.
  var q=local()
  var airport=trace_layout=="metro_air"
  if airport and not is_visible_in_tree():return
+ if airport and Engine.is_in_physics_frame():
+  # During catch-up only the last skeleton reaches a viewport. Advance
+  # the same clock at the next sample instead of reskinning twice.
+  pose_time+=dt
+  var drawing=Engine.get_process_frames()
+  if last_pose_frame==drawing:return
+  dt=pose_time
+  pose_time=.0
+  last_pose_frame=drawing
  var planes=g.cam.get_frustum() if airport else []
  anim_tick+=1
  if anim_saved.size()!=e.occupants.size():anim_saved.resize(e.occupants.size())
  var eye=g.cam.global_position if airport else Vector3.ZERO
+ if airport:hall_passengers(eye)
  if airport and (primed_people!=e.occupants.size() or eye.distance_squared_to(static_eye)>16. or anim_tick%32==0):
   static_eye=eye
   static_near.clear()
@@ -465,6 +543,7 @@ func stationary_passengers(dt:float):
  for i in (static_near if airport else range(e.occupants.size())):
   var n=e.occupants[i]
   if not n.visible:continue
+  if airport and i<primed_people and not n.actor.visible:continue
   var r=n.global_position.distance_squared_to(eye) if airport else n.position.distance_squared_to(q)
   if airport and r>22500.:
    # Distant travellers beyond the reach of the floor mirror retain their

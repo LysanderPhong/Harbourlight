@@ -327,8 +327,7 @@ func roll_material():
  return aircraft_print
 
 const RAMP=["ramp","rampPaint","apskin","portglass","aplight"]
-func airside():
- if mats.has("ramp"):return
+static func decode_airside()->Array:
  var data=FileAccess.get_file_as_bytes("res://world/groundfield.hkd")
  var width=data.decode_u32(0)
  var height=data.decode_u32(4)
@@ -337,7 +336,7 @@ func airside():
   var buf=data.slice(8).decompress(width*height*4,FileAccess.COMPRESSION_DEFLATE)
   var pixels=Image.create_from_data(width,height,false,Image.FORMAT_RGBA8,buf)
   pixels.generate_mipmaps()
-  lighting_field=ImageTexture.create_from_image(pixels)
+  lighting_field=pixels
  var indirect
  var vistas=[null,null]
  if DisplayServer.get_name()!="headless":
@@ -346,13 +345,23 @@ func airside():
   var h=hall.decode_u32(4)
   var pixels=Image.create_from_data(w,h,false,Image.FORMAT_RGBA8,hall.slice(8).decompress(w*h*4,FileAccess.COMPRESSION_DEFLATE))
   pixels.generate_mipmaps()
-  indirect=ImageTexture.create_from_image(pixels)
+  indirect=pixels
   for i in 2:
    var view=Image.new()
    var code=view.load_jpg_from_buffer(FileAccess.get_file_as_bytes("res://world/landview"+str(i)+".hkd"))
    if code==OK:
     view.generate_mipmaps()
-    vistas[i]=ImageTexture.create_from_image(view)
+    vistas[i]=view
+ return [lighting_field,indirect,vistas[0],vistas[1]]
+
+func airside(decoded=[]):
+ if mats.has("ramp"):return
+ var images=decoded if not decoded.is_empty() else decode_airside()
+ var textures=[]
+ for img in images:textures.append(ImageTexture.create_from_image(img) if img else null)
+ var lighting_field=textures[0]
+ var indirect=textures[1]
+ var vistas=[textures[2],textures[3]]
  create("curbside",preload("res://shaders/curbside.gdshader"),{"patina":tex("pierwear.png"),"terrazzo":tex("granite_tile_03_diff.jpg"),"indirect":indirect,"terminal":vistas[0],"express":vistas[1]})
  for i in RAMP.size():
   if RAMP[i]=="portglass":
@@ -385,44 +394,87 @@ static func json_file(path:String):
  var body=raw.slice(4).decompress(raw.decode_u32(0),FileAccess.COMPRESSION_DEFLATE)
  return JSON.parse_string(body.get_string_from_utf8())
 
-func mesh_from(path:String,region=null) -> ArrayMesh:
+static func unpack_hkm(path:String)->PackedByteArray:
  var raw=FileAccess.get_file_as_bytes(path)
- var mesh=ArrayMesh.new()
- var stem=path.get_file().get_basename() if path.begins_with("res://models/") else ""
  if raw.size()<8 or raw.slice(0,4).get_string_from_ascii()!="HK02":
   push_error("Invalid geometry "+path)
-  return mesh
- var buf=raw.slice(8).decompress(raw.decode_u32(4),FileAccess.COMPRESSION_DEFLATE)
+  return PackedByteArray()
+ return raw.slice(8).decompress(raw.decode_u32(4),FileAccess.COMPRESSION_DEFLATE)
+
+# CPU-only parsing shared with the airport preload worker. Terrain colour
+# correction and per-scene LOD lookups still happen on their owning thread.
+static func unpack_surface(buf:PackedByteArray,offset:int)->Array:
+ var ln=buf.decode_u32(offset)
+ offset+=4
+ var key=buf.slice(offset,offset+ln).get_string_from_utf8()
+ offset+=ln
+ var v=buf.decode_u32(offset)
+ var ni=buf.decode_u32(offset+4)
+ offset+=8
+ var arr=[]
+ arr.resize(Mesh.ARRAY_MAX)
+ arr[Mesh.ARRAY_VERTEX]=buf.slice(offset,offset+v*12).to_vector3_array()
+ offset+=v*12
+ arr[Mesh.ARRAY_NORMAL]=buf.slice(offset,offset+v*12).to_vector3_array()
+ offset+=v*12
+ arr[Mesh.ARRAY_TEX_UV]=buf.slice(offset,offset+v*8).to_vector2_array()
+ offset+=v*8
+ arr[Mesh.ARRAY_TEX_UV2]=buf.slice(offset,offset+v*8).to_vector2_array()
+ offset+=v*8
+ var colors=buf.slice(offset,offset+v*4)
+ offset+=v*4
+ arr[Mesh.ARRAY_INDEX]=buf.slice(offset,offset+ni*4).to_int32_array()
+ offset+=ni*4
+ return [offset,key,v,ni,arr,colors]
+
+# Decode one immutable sector file per worker. Survey lookups, topology
+# changes, materials and ArrayMesh publication remain on the main thread.
+static func decode_surfaces(path:String)->Array:
+ var surfaces=[]
+ var buf=unpack_hkm(path)
+ if buf.size()<4:return surfaces
+ var offset=4
+ for idx in buf.decode_u32(0):
+  var row=unpack_surface(buf,offset)
+  offset=row[0]
+  # The ground and road masks still need the source RGBA8 bytes.
+  if row[1] not in ["terrain","road"]:
+   row[4][Mesh.ARRAY_COLOR]=Streams.normalized_colors(row[5],row[2])
+   row[5]=null
+  surfaces.append(row)
+ return surfaces
+
+func mesh_from(path:String,region=null,prepared=null,deadline:int=0) -> ArrayMesh:
+ var mesh:ArrayMesh
+ var stem=path.get_file().get_basename() if path.begins_with("res://models/") else ""
+ var buf:PackedByteArray
+ var count:int
+ if prepared==null:
+  mesh=ArrayMesh.new()
+  buf=unpack_hkm(path)
+  if buf.size()<4:return mesh
+  count=buf.decode_u32(0)
+ else:
+  if not prepared.mesh:prepared.mesh=ArrayMesh.new()
+  mesh=prepared.mesh
+  count=prepared.surfaces.size()
  var offset=4
  var coach_type=int(stem.right(1)) if not stem.is_empty() and stem.right(1).is_valid_int() else -1
  var car=coach_type>=0 and coach_type<7 and stem.trim_suffix(str(coach_type)) in ["auto","compact","body"]
- for idx in buf.decode_u32(0):
-  var ln=buf.decode_u32(offset)
-  offset+=4
-  var key=buf.slice(offset,offset+ln).get_string_from_utf8()
-  offset+=ln
-  var v=buf.decode_u32(offset)
-  var ni=buf.decode_u32(offset+4)
-  offset+=8
-  var arr=[]
-  arr.resize(Mesh.ARRAY_MAX)
-  arr[Mesh.ARRAY_VERTEX]=buf.slice(offset,offset+v*12).to_vector3_array()
-  offset+=v*12
-  arr[Mesh.ARRAY_NORMAL]=buf.slice(offset,offset+v*12).to_vector3_array()
-  offset+=v*12
-  arr[Mesh.ARRAY_TEX_UV]=buf.slice(offset,offset+v*8).to_vector2_array()
-  offset+=v*8
-  arr[Mesh.ARRAY_TEX_UV2]=buf.slice(offset,offset+v*8).to_vector2_array()
-  offset+=v*8
-  var colors=buf.slice(offset,offset+v*4)
-  if key=="terrain" and v==9409 and path.begins_with("res://world/territory/t"):
-   colors=fixtures.dry_ground(path,colors)
-  if key=="road" and path.begins_with("res://world/territory/d"):
-   colors=preload("res://scripts/street_kerbs.gd").road_colors(path,v,colors)
-  arr[Mesh.ARRAY_COLOR]=Streams.normalized_colors(colors,v)
-  offset+=v*4
-  arr[Mesh.ARRAY_INDEX]=buf.slice(offset,offset+ni*4).to_int32_array()
-  offset+=ni*4
+ for idx in range(mesh.get_surface_count(),count):
+  var fields=unpack_surface(buf,offset) if prepared==null else prepared.surfaces[idx]
+  offset=fields[0]
+  var key=fields[1]
+  var v=fields[2]
+  var ni=fields[3]
+  var arr=fields[4]
+  var colors=fields[5]
+  if colors!=null:
+   if key=="terrain" and v==9409 and path.begins_with("res://world/territory/t"):
+    colors=fixtures.dry_ground(path,colors)
+   if key=="road" and path.begins_with("res://world/territory/d"):
+    colors=preload("res://scripts/street_kerbs.gd").road_colors(path,v,colors)
+   arr[Mesh.ARRAY_COLOR]=Streams.normalized_colors(colors,v)
   var levels=streams.lookup(stem,idx,v,ni)
   if path in ["res://world/territory/b838.hkm","res://world/territory/u838.hkm"]:
    if preload("res://scripts/yul_clearance.gd").strip_mesh(key,arr):levels={}
@@ -482,6 +534,9 @@ func mesh_from(path:String,region=null) -> ArrayMesh:
   if stem in ["railing","railingd","splitrail0","splitrail1","railfoot"] and key in ["chrome","alloy"]:key="marine_"+key
   if not mats.has(key):push_error("Missing material "+key+" in "+path)
   mesh.surface_set_material(idx,mats.get(key,mats.solid))
+  # A partially assembled tile remains private until every surface and
+  # passage liner is present. Resuming never repeats a geometry patch.
+  if prepared!=null and deadline>0 and idx+1<count and Time.get_ticks_usec()>=deadline:return null
  passages.line_tunnel(path.trim_prefix("res://world/"),mesh)
  return mesh
 

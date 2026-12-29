@@ -37,7 +37,9 @@ static func portal(code):
 
 func reserve(field,jet,number):
  var home=jet.transform
- if jet.visible:reserves.append([jet,home,number*37.])
+ if jet.visible:
+  jet.set_instance_shader_parameter("presence",1.)
+  reserves.append([jet,home,number*37.])
 
 func traffic(field,dt):
  # Exterior reserve aircraft are stored on marked maintenance stands. They
@@ -46,9 +48,8 @@ func traffic(field,dt):
  for slot in reserves:
   var jet=slot[0]
   if is_instance_valid(jet):
-   jet.transform=slot[1]
-   jet.visible=true
-   jet.set_instance_shader_parameter("presence",1.)
+   if jet.transform!=slot[1]:jet.transform=slot[1]
+   if not jet.visible:jet.visible=true
 
 func setup(t):
  bays.clear()
@@ -234,7 +235,7 @@ func advance(t,dt=0.):
  if pinned<0 or bays.is_empty():return
  elapsed+=dt
  if movable.is_empty():
-  for code in bays:_park(t,bays[code])
+  for code in bays:_place_cart(bays[code])
   return
  var slot=floori(elapsed/PERIOD)
  if slot!=active_slot:
@@ -246,21 +247,24 @@ func advance(t,dt=0.):
   active_code=movable[slot%movable.size()]
   var fresh=bays[active_code]
   fresh.swapped=false
+  # Assignment, parking and changes of slot own these uniforms. The
+  # physical taxi pose must still be integrated on every catch-up tick.
+  fresh.jet.set_instance_shader_parameter("presence",1.)
+  fresh.jet.set_instance_shader_parameter("docking",0.)
  var local_t=clampf(elapsed-slot*PERIOD,0.,PERIOD)
  for code in GATES:
   if not bays.has(code):continue
   var bay=bays[code]
   if code!=active_code:
-   _park(t,bay)
-   if bay.pending and not bay.swapped and _outside_view(t,bay):
-    _next_roster(t,bay)
+   # select() and the slot transition above already parked the jet
+   # and tug. Only the baggage cart keeps moving between handovers.
+   if bay.pending and not bay.swapped and _outside_view(t,bay) and _next_roster(t,bay):
     _park(t,bay)
+   else:_place_cart(bay)
    continue
   var pose=_air_pose(bay,local_t)
   bay.jet.transform=pose
-  bay.jet.visible=true
-  bay.jet.set_instance_shader_parameter("presence",1.)
-  bay.jet.set_instance_shader_parameter("docking",0.)
+  if not bay.jet.visible:bay.jet.visible=true
   bay.tug.transform=Transform3D(pose.basis,pose.origin-pose.basis.z*TUG_REACH)
   _place_cart(bay)
   bay.occupied=pose.origin.distance_to(bay.home.origin)<.4
