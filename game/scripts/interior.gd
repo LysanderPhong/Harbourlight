@@ -162,6 +162,11 @@ func _exit_tree():
 
 
 func setup(scene):
+ begin_interior(scene)
+ build()
+ finish_interior()
+
+func begin_interior(scene):
  e=scene
  g=e.g
  b=e.b
@@ -173,7 +178,8 @@ func setup(scene):
  add_child(body)
  finishes(b)
  deck(.0)
- build()
+
+func finish_interior():
  if not trace_layout.is_empty() and not publish_surfaces:load_bounce()
  if trace_layout=="metro_air" or annex:
   preload("res://scripts/hkia_t1/hall_visibility.gd").build(self)
@@ -271,8 +277,11 @@ func load_bounce():
  var texels=w*h*4
  var buf=a.slice(20).decompress(length+texels,FileAccess.COMPRESSION_DEFLATE)
  if buf.size()!=length+texels:return
- var regions=ImageTexture.create_from_image(Image.create_from_data(512,rows,false,Image.FORMAT_RGBAF,buf.slice(0,length)))
- var img=Image.create_from_data(w,h,false,Image.FORMAT_RGBA8,buf.slice(length))
+ apply_bounce(w,h,rows,buf.slice(0,length),buf.slice(length))
+
+func apply_bounce(w:int,h:int,rows:int,charts:PackedByteArray,pixels:PackedByteArray):
+ var regions=ImageTexture.create_from_image(Image.create_from_data(512,rows,false,Image.FORMAT_RGBAF,charts))
+ var img=Image.create_from_data(w,h,false,Image.FORMAT_RGBA8,pixels)
  var gather=ImageTexture.create_from_image(img)
  for mat in [surface,reflected]:
   if mat:

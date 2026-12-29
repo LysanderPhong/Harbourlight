@@ -184,6 +184,7 @@ func show_cell(k:Vector2i):
   mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if quality==0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
   holder.add_child(mi)
  joinery.fill(holder,k,quality,city)
+ city.units.decorate(holder,k,quality,city)
  if not rich and not retail:return
  var batches={}
  var leaves={}

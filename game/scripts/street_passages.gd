@@ -18,6 +18,75 @@ const SHA_TIN_PODIUM=227755035
 static func removed(id:int)->bool:
  return id==ANNEX or id==SHA_TIN_PODIUM
 
+# Entry address and sign share the same transform. Keep the shop number
+# while moving the old shopfront to the rear wall of the widened pavement.
+const RECESSED={
+ 312192719:Vector4(-4190.06,1258.78,.74465,8.47),
+ 312192901:Vector4(-4182.04,1251.34,.74465,7.68),
+ 312192866:Vector4(-4173.0148,1238.1725,2.258883,6.28),
+ 183005388:Vector4(3648.3149,-3437.8101,.109426,5.72),
+ 184761789:Vector4(405.37,1262.655,1.699465,8.46)
+}
+
+static func align_entry(row:Array,addresses:Dictionary):
+ var tag=int(row[0])
+ if not RECESSED.has(tag):return
+ var p:Vector4=RECESSED[tag]
+ row[1]=p.x
+ row[2]=p.y
+ row[3]=p.z
+ row[4]=p.w
+ if addresses.has(str(tag)):addresses[str(tag)]=[p.x,p.y]
+
+# Only the secondary decorative frontage inside an actual street is removed.
+const CROSSED={
+ 312192719:[Vector2(-4197.53,1265.72)],
+ 155738167:[Vector2(-4280.29,1671.22)],
+ 25608721:[Vector2(-941.765,-1102.425)],
+ 200726114:[Vector2(-922.21,-1149.51)],
+ 221072462:[Vector2(1704.955,-4601.87),Vector2(1712.47,-4600.145),Vector2(1707.54,-4607.155)],
+ 1415166820:[Vector2(-958.21,-1124.575),Vector2(-949.385,-1147.005)],
+ 183005390:[Vector2(3623.35,-3452.895)]
+}
+
+static func shop_removed(row:Array)->bool:
+ if row.size()<6:return false
+ var tag=int(row[5])
+ if removed(tag):return true
+ if row.size()<11 or int(row[7])==0:return false
+ if CROSSED.has(tag):
+  for point in CROSSED[tag]:
+   if Vector2(row[0],row[1]).distance_squared_to(point)<.001:return true
+ if RECESSED.has(tag):
+  var p:Vector4=RECESSED[tag]
+  var at=Vector2(row[0],row[1])
+  var old=Vector2(p.x,p.y)
+  if tag==312192719:old=Vector2(-4188.785,1263.7)
+  if tag==312192901:old=Vector2(-4178.555,1255.225)
+  if old.distance_squared_to(at)<.001:
+   row[0]=p.x
+   row[1]=p.y
+   row[2]=p.z
+   row[8]=p.w
+   if tag in [312192719,312192901]:row[9]=minf(row[9],4.1)
+ return false
+
+static func trim_foyer(entries:Array,arr:Array)->bool:
+ var src:PackedInt32Array=arr[Mesh.ARRAY_INDEX]
+ var v:PackedVector3Array=arr[Mesh.ARRAY_VERTEX]
+ var keep=PackedInt32Array()
+ var start=0
+ for e in entries:
+  var i=int(e[0])*3
+  if i<start or i+30>src.size() or v[src[i]].distance_to(Vector3(e[1],e[2],e[3]))>.005:
+   push_error("Street foyer geometry changed")
+   return false
+  keep.append_array(src.slice(start,i))
+  start=i+30
+ keep.append_array(src.slice(start))
+ arr[Mesh.ARRAY_INDEX]=keep
+ return true
+
 # The Sha Tin podium and the tower above the MTR station are independent.
 # Only the lower extrusion spans the five lanes and both tunnel mouths.
 # Run after split() so the original facade indices remain valid there.
@@ -95,8 +164,9 @@ func occluders(verts:PackedVector3Array):
 
 # Split just the indexed vertical quads. Interpolate both UV sets in the
 # original frame so higher floors retain the same windows and night rooms.
-func split(path:String,arr:Array)->bool:
+func split(path:String,arr:Array,key:String="facade")->bool:
  if not plan.mesh.has(path):return false
+ if key=="foyer":return plan.mesh[path].has(key) and trim_foyer(plan.mesh[path][key],arr)
  var verts=arr[Mesh.ARRAY_VERTEX]
  var ids=arr[Mesh.ARRAY_INDEX]
  var uv=arr[Mesh.ARRAY_TEX_UV]

@@ -342,6 +342,7 @@ func read_life():
  for row in portals:
   var tag=int(row[0])
   if tag in Checker.CLEARED or StreetPassages.removed(tag):continue
+  StreetPassages.align_entry(row,tenant.front)
   fronts[tag]=row
   if tag==623740603:
    for dx in [-5.08,.0,5.08]:
@@ -378,7 +379,7 @@ func read_life():
   # Shop render rows are independent of both the footprint and the door.
   if block.has("s"):
    for j in range(block.s.size()-1,-1,-1):
-    if block.s[j].size()>5 and StreetPassages.removed(int(block.s[j][5])):block.s.remove_at(j)
+    if StreetPassages.shop_removed(block.s[j]):block.s.remove_at(j)
   if not block.has("b"):continue
   for i in range(block.b.size()-1,-1,-1):
    var f=block.b[i]

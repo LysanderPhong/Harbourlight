@@ -499,6 +499,8 @@ func travel_guide():
  return [ttl,stage,dest-pt]
 func moving_lift()->bool:return apm.on_board or super.moving_lift()
 func _exit_tree():
+ collect_charts()
+ if preparing and not carts.get_parent():carts.free()
  if apm.active:apm.reset(self)
  super._exit_tree()
 var apron
@@ -535,8 +537,49 @@ func build():
   public_hall=preload("res://scripts/hkia_t1/public_hall.gd").new()
   public_hall.install(self,"kai")
   return
+ for work in build_sections():work.call()
+
+# The synchronous and train-prefetch paths must emit the same primitive
+# order. Surface indices in metro_air.hkd depend on that order.
+var preparing=false
+func build_sections()->Array:
+ if preparing and not publish_surfaces and DisplayServer.get_name()!="headless" and not OS.get_cmdline_user_args().has("--no-gather"):
+  start_charts()
+ var work=[station_shell,load_flights,terminal_roofs,sky_gallery,surround,ground_terminal]
+ for j in counter_z.size():work.append(island_row.bind(j,counter_z[j]))
+ work.append_array([info_desk,passport,arrivals,finish_arrivals,piazza,terminal_dressing])
+ for i in spot.size():work.append(pier_gate.bind(i))
+ work.append(gate_seats)
+ if not publish_surfaces:
+  var first=[0]
+  work.append(func():first[0]=attendants.size())
+  for route0 in terminal_routes():work.append(populate_route.bind(route0,first))
+  work.append(index_routes)
+ work.append(airfield)
+ if not publish_surfaces:
+  for j in range(23,31):work.append(skyline_row.bind(j))
+  work.append(airfield_sea)
+ work.append(posters)
+ if not publish_surfaces:
+  for area in ["links","aisles"]:work.append(add_hall.bind(area))
+  work.append(begin_annex.bind("T2"))
+  for part0 in preload("res://scripts/airport_expansion.gd").T2_WORK:work.append(t2_part.bind(part0))
+  work.append(finish_annex.bind("T2"))
+  for area in ["west","east","mid","bus"]:work.append(add_hall.bind(area))
+  work.append(start_satellite)
+  for x in Satellite.WINGS:
+   work.append(satellite_pier.bind(x))
+   for side in [-1.,1.]:work.append(satellite_gates.bind(x,side))
+  work.append(finish_annex.bind("sat"))
+  work.append_array([install_public_hall,stands.init.bind(self),carts.install.bind(self),activate_flight])
+ work.append(finish_terminal)
+ if preparing:work.append(load_bounce)
+ return work
+
+func station_shell():
  super.build()
- load_flights()
+
+func terminal_roofs():
  radius=3430.
  polished_storeys=[h+LOWER,h,top,.0,SKY_LEVEL]
  deck(h,Vector4(8.11,5.817,11.39,.738),"ebf4fd")
@@ -544,18 +587,8 @@ func build():
  roof(32.,124.,48.,6,15.15,3.27)
  roof(124.,154.,21.,3,8.32,2.37)
  roof(154.,590.,21.,3,8.32,2.37)
- sky_gallery()
- surround()
- ground_terminal()
- for j in counter_z.size():island_row(j,counter_z[j])
- info_desk()
- passport()
- arrivals()
- finish_arrivals()
- piazza()
- terminal_dressing()
- gate_seats()
- airfield()
+
+func posters():
  for i in 8:
   var y=1. if i%2==0 else -1.
   var x=168.+floorf(i/2.)*119.
@@ -564,19 +597,82 @@ func build():
   for z in [-2.377,2.377]:rod(display+Vector3(.0,.96,z),display+Vector3(.0,4.967,z),.037,SILVER)
   for f in [-1.,1.]:
    preload("res://scripts/campaigns.gd").panel(self,display+Vector3.RIGHT*f*.119,PI*.5*f,6.104,1.902,[0,7,8,9,26,27,34,35][i])
- if not publish_surfaces:
-  for area in ["links","aisles","T2","west","east","mid","bus","sat"]:add_hall(area)
-  public_hall=preload("res://scripts/hkia_t1/public_hall.gd").new()
-  public_hall.install(self,"public")
-  stands.init(self)
-  carts.install(self)
-  choose(flight_pick)
- else:
+
+func begin_annex(area):
+ var annex0=preload("res://scripts/airport_expansion.gd").new()
+ wings[area]=annex0
+ annex0.begin_annex(self,area)
+
+func t2_part(section):
+ wings.T2.call(section)
+
+func start_satellite():
+ begin_annex("sat")
+ Satellite.new().concourse(wings.sat)
+
+func satellite_pier(x):
+ Satellite.new().pier(wings.sat,x)
+
+func satellite_gates(x,s):
+ Satellite.new().gate_row(wings.sat,x,s)
+
+func finish_annex(area):
+ wings[area].finish_interior()
+
+func install_public_hall():
+ public_hall=preload("res://scripts/hkia_t1/public_hall.gd").new()
+ public_hall.install(self,"public")
+
+func activate_flight():
+ choose(flight_pick)
+
+func finish_terminal():
+ if publish_surfaces:
   # A survey skips carts.install(). Still parent the empty fleet so its
   # collision shape is released with the hall.
   add_child(carts)
  detail="机场站    /    一号客运大楼"
  adapt()
+
+# This worker owns only a FileAccess and byte buffers. Uploading a chart
+# touches the renderer and remains a distinct main-thread preparation step.
+const AIR_CHART="res://world/illumination/metro_air_52644.hkd"
+const AIR_ROWS=824
+const AIR_WIDTH=3840
+const AIR_HEIGHT=3520
+var chart_worker:Thread
+var charts_applied=false
+
+static func decode_charts()->Array:
+ if not FileAccess.file_exists(AIR_CHART):return []
+ var data=FileAccess.get_file_as_bytes(AIR_CHART)
+ if data.size()<24 or data.slice(0,4).get_string_from_ascii()!="HGI2" or data.decode_u32(4)!=52644:return []
+ if data.decode_u32(8)!=AIR_WIDTH or data.decode_u32(12)!=AIR_HEIGHT or data.decode_u32(16)!=AIR_ROWS:return []
+ var size0=AIR_ROWS*512*16
+ var total_size=size0+AIR_WIDTH*AIR_HEIGHT*4
+ var raw=data.slice(20).decompress(total_size,FileAccess.COMPRESSION_DEFLATE)
+ if raw.size()!=total_size:return []
+ return [raw.slice(0,size0),raw.slice(size0)]
+
+func start_charts():
+ if chart_worker or OS.has_feature("web"):return
+ var job=Thread.new()
+ if job.start(decode_charts,Thread.PRIORITY_LOW)==OK:chart_worker=job
+
+func collect_charts()->Array:
+ if not chart_worker:return []
+ var data=chart_worker.wait_to_finish()
+ chart_worker=null
+ return data if data is Array else []
+
+func load_bounce():
+ if charts_applied:return
+ var data=collect_charts()
+ if trace_layout=="metro_air" and primitives==52644 and data.size()==2:
+  apply_bounce(AIR_WIDTH,AIR_HEIGHT,AIR_ROWS,data[0],data[1])
+ else:
+  super.load_bounce()
+ charts_applied=true
 
 func ground_terminal():
  # The playable decks sit at h above the apron. When seen from the remote
@@ -616,7 +712,7 @@ func ground_terminal():
  for xc in [96.,116.,136.,156.]:
   box(Vector3(xc,(BASE+LOW)*.5,80.19),Vector3(17.6,LOW-BASE,.08),"9a9f98",PANEL)
 func adapt():
- if not kai_service.is_empty():return
+ if preparing or not kai_service.is_empty():return
  super.adapt()
  if not apron:return
  g.cam.far=3430.
@@ -1570,7 +1666,6 @@ func pier_gate(i:int,local_code:String=""):
     box(hub+Vector3(.0,.798,-.183*s),Vector3(.165,.087,.032),SILVER,METAL)
  lamp(at+Vector3(0.,4.847,-3.722*s),"f6f2e1",2.29,11.)
 func gate_seats():
- for i in spot.size():pier_gate(i)
  # The two suspended blades separate the gate directions at eye height.
  for x0 in [149.36,205.4,289.11,372.5,451.,527.]:
   for s0 in [-1.,1.]:
@@ -1592,8 +1687,6 @@ func gate_seats():
     text3(("←" if side<.0 else "→") if sideways else ("↑" if side<.0 else "↓"),plate-Vector3.UP*1.063,.654,GOLD,face,.831)
  for x in [161.,194.,223.,275.,295.,319.,351.,379.,448.,475.,528.,572.]:
   for s in [-1.,1.]:plant(p(x,.0,17.228*s),1.542)
- if not publish_surfaces:
-  populate_terminal()
 
 # Baked on the level collision surfaces with Godot's Recast generator.
 # Each loop is a complete accessible circuit on one side of the checkpoint.
@@ -1601,7 +1694,7 @@ var flight_crowd=false
 var spacing_frame=.0
 var rollers=0
 var hold_error=.0
-func populate_terminal():
+func terminal_routes():
  var journeys=JSON.parse_string(FileAccess.get_file_as_string("res://world/t1flows.hkd"))
  # Short loops stay within the new islands' clear circulation strips.
  for side in [-1.,1.]:
@@ -1625,45 +1718,49 @@ func populate_terminal():
  journeys.append(["pierCoach",false,[[220.,-520.],[343.,-520.],[343.,-524.],[220.,-524.]],6,[[6,6]]])
  journeys.append(["pierInbound",true,[[-367.,-1.5],[-316.,-1.5],[-316.,1.5],[-367.,1.5]],6,[[7,7]]])
  journeys.append(["pierUpper",false,[[53.,105.],[82.,105.],[82.,112.],[53.,112.]],6,[[6,6]]])
- var seq=0
  T2Pier.flows(journeys)
  Satellite.flows(journeys)
- for plan0 in journeys:
-  var lower=plan0[1]
-  var sequence=[]
-  for a in plan0[2]:sequence.append(p(a[0],(LOWER if lower else 6.56 if plan0[0]=="pierUpper" else .0)+.018,a[1]))
-  var size0=int(plan0[3])
-  for j in size0:
-   var k=seq*31+j*47+11
-   var skin=["wai","yan","lei","lin","wan","chi","wing","ho","yat","cho"][posmod(seq*3+j*4,10)]
-   var slot=fposmod((j+.271+.13*sin(float(k)))/size0+.0357*(seq-j),1.)
-   var pace=1.12+fposmod(.061*(seq-j),.228)+.059*sin(k)
-   circulate(skin,sequence,slot,pace,1+posmod(k,7))
-   var a=attendants.back()
-   a.index=seq
-   # Spread the first off-screen movement sample across the interval.
-   # Never add fictitious elapsed time to a passenger's trip.
-   a.first_sample=(seq%18)/18.
-   a.label=plan0[0]
-   a.preferred=pace
-   a.idle=.0
-   a.needs=1.
-   a.offset=Vector3.ZERO
-   a.drift=Vector3.ZERO
-   a.room=plan0[4]
-   a.line=a.loop/float(size0)
-   a.flow=1.
-   a.yield_side=.0
-   a.actor_id=attendants.size()-1-j+(j+1)%size0
-   a.bag=null
-   if (plan0[0]=="central" or plan0[0].begins_with("pier")) and j%3!=2:
-    a.bag=b.instance("carryon"+str(posmod(k+j,4)),self,Vector3.ZERO,.0,Vector3.ONE,2)
-    a.bag_side=-1. if k%2==0 else 1.
-    a.actor.work("aboard",-1,slot)
-    a.actor.task=""
-    rollers+=1
-    roll_case(a)
-   seq+=1
+ return journeys
+
+func populate_route(plan0,first):
+ var seq=attendants.size()-first[0]
+ var lower=plan0[1]
+ var sequence=[]
+ for a in plan0[2]:sequence.append(p(a[0],(LOWER if lower else 6.56 if plan0[0]=="pierUpper" else .0)+.018,a[1]))
+ var size0=int(plan0[3])
+ for j in size0:
+  var k=seq*31+j*47+11
+  var skin=["wai","yan","lei","lin","wan","chi","wing","ho","yat","cho"][posmod(seq*3+j*4,10)]
+  var slot=fposmod((j+.271+.13*sin(float(k)))/size0+.0357*(seq-j),1.)
+  var pace=1.12+fposmod(.061*(seq-j),.228)+.059*sin(k)
+  circulate(skin,sequence,slot,pace,1+posmod(k,7))
+  var a=attendants.back()
+  a.index=seq
+  # Spread the first off-screen movement sample across the interval.
+  # Never add fictitious elapsed time to a passenger's trip.
+  a.first_sample=(seq%18)/18.
+  a.label=plan0[0]
+  a.preferred=pace
+  a.idle=.0
+  a.needs=1.
+  a.offset=Vector3.ZERO
+  a.drift=Vector3.ZERO
+  a.room=plan0[4]
+  a.line=a.loop/float(size0)
+  a.flow=1.
+  a.yield_side=.0
+  a.actor_id=attendants.size()-1-j+(j+1)%size0
+  a.bag=null
+  if (plan0[0]=="central" or plan0[0].begins_with("pier")) and j%3!=2:
+   a.bag=b.instance("carryon"+str(posmod(k+j,4)),self,Vector3.ZERO,.0,Vector3.ONE,2)
+   a.bag_side=-1. if k%2==0 else 1.
+   a.actor.work("aboard",-1,slot)
+   a.actor.task=""
+   rollers+=1
+   roll_case(a)
+  seq+=1
+
+func index_routes():
  flight_crowd=true
  # A path stays within the bounds of its segment endpoints. Include room
  # for yielding, the gate sensor and contact with the player.
@@ -1912,15 +2009,18 @@ func airfield():
  skyline=background
  apron.add_child(background)
  background.transform=Transform3D(Basis(Vector3.UP,apron.ROT),apron.WORLD).affine_inverse()
+
+func skyline_row(j):
  var region=g.city.region
- for j in range(23,31):
-  for i in range(8,15):
-   var key=j*63+i
-   if not region.index.has(key):continue
-   for kind in ["d","r","b"]:
-    if kind=="d" and (j<24 or j>26 or i<9 or i>11):continue
-    if not region.index[key].has(kind):continue
-    g.city.static_mesh(region.PATH+kind+str(key)+".hkm",background,2,false)
+ for i in range(8,15):
+  var key=j*63+i
+  if not region.index.has(key):continue
+  for kind in ["d","r","b"]:
+   if kind=="d" and (j<24 or j>26 or i<9 or i>11):continue
+   if not region.index[key].has(kind):continue
+   g.city.static_mesh(region.PATH+kind+str(key)+".hkm",skyline,2,false)
+
+func airfield_sea():
  var sea=PlaneMesh.new()
  sea.size=Vector2(14000,14000)
  var mat=StandardMaterial3D.new()
@@ -2789,3 +2889,50 @@ func satellite():
   box(at+Vector3.RIGHT*1.833,Vector3(3.67,6.58,.051),"afd5de",GLASS)
   if j%3==1:plant(at+Vector3(0.,-3.28,-1.28),1.394)
  invisible_proxy=false
+
+# Re-enter with the same session state as a fresh hall. AirportPlaces restores
+# a checked-in journey separately when a player comes back via the forecourt.
+func new_visit():
+ var lobby=public_hall
+ lobby.admitted=-1
+ lobby.meal=false
+ lobby.order_ready=false
+ lobby.case_t=.0
+ lobby.selected=-1
+ if lobby.case_node:lobby.case_node.visible=false
+ bag_motion=.0
+ bag_accepted=false
+ if luggage:luggage.visible=false
+ ticket=-1
+ passed=false
+ screened=false
+ entry_ok=false
+ case_two=false
+ channel_two=""
+ claimed=false
+ customs=""
+ souvenirs=0
+ landside=-1
+ zone_name=""
+ warm_index=-1
+ busy=false
+ refresh_crowd=.0
+ static_eye=Vector3.INF
+ var first=schedule.find_custom(func(row):return row[1]=="CX 135")
+ choose(maxi(0,first))
+ refresh_gates()
+ route_mark()
+ start=Vector3(.0,top+.033,END-2.291)
+ look=.0
+ tilt=-.173 if top>h else .037
+ if net.arrival:
+  start=Vector3(-2.506,.033,-.326)
+  look=PI
+  tilt=-.026
+ elif net.via_walk:
+  start=Vector3(half+transfer_dim-2.97,h+.033,36.15)
+  look=PI*.5
+  tilt=-.061
+ gate_state=1 if net.arrival else 0
+ detail="机场站    /    一号客运大楼"
+ adapt()

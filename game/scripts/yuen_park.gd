@@ -61,8 +61,8 @@ static func install(city0,parent:Node3D):
  return garden
 
 func elevation(v:Vector2)->float:
- if not contour_trails:return city.ground(BASE.x+v.x,BASE.y+v.y)
- if not rock.has(v):rock[v]=city.ground(BASE.x+v.x,BASE.y+v.y)
+ if not contour_trails:return city.ground(origin.x+v.x,origin.y+v.y)
+ if not rock.has(v):rock[v]=city.ground(origin.x+v.x,origin.y+v.y)
  return rock[v]
 
 func place(v:Vector2,yaw:float=0.):
@@ -79,7 +79,7 @@ func grade_polygon(poly:Array,kind:String,lift:float,tint:Color,axis:int=0):
    var m=axis2.dot(p)
    lo=minf(lo,m)
    hi=maxf(hi,m)
-  var offset=fposmod(-BASE.dot(axis2),12.)
+  var offset=fposmod(-origin.dot(axis2),12.)
   var stop=offset+12.*ceilf((lo+.001-offset)/12.)
   if stop>hi-.001:continue
   var a=[]

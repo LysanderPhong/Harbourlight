@@ -192,7 +192,7 @@ func terminal_enter(e,j:int):
  e.back_yaw=wrapf(ROT+PI*.5,-PI,PI)
  e.back_pitch=-.068
  e.g.notice("T1  ·  "+"ABC"[j]+" 入口     离港大堂   /   Departures")
-func assemble(lib,indoor=false):
+func assemble(lib,indoor=false,incremental_roads=false):
  bank=lib
  local_flight=indoor
  transform=Transform3D(Basis(Vector3.UP,ROT),WORLD) if not indoor else Transform3D(Basis.IDENTITY,Vector3(.0,-14.262,.0))
@@ -292,7 +292,7 @@ func assemble(lib,indoor=false):
    mobile_shapes.append(body)
  if not indoor:
   ground_routes=preload("res://scripts/hkia_t1/ground_routes.gd").new()
-  ground_routes.install(self)
+  ground_routes.install(self,incremental_roads)
  if not indoor:bridge=lib.instance("airbridges",self,Vector3.ZERO,.0,Vector3.ONE,2)
  for p in JSON.parse_string(FileAccess.get_file_as_string("res://world/hkia.hkd")):
   if indoor and (p[3]< -142. or p[3]>1080.):continue
